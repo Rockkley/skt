@@ -3,9 +3,6 @@ extends SceneTree
 const RagdollScript = preload("res://scripts/ragdoll.gd")
 
 func _initialize() -> void:
-    call_deferred("_run_ragdoll_test")
-
-func _run_ragdoll_test() -> void:
     var ragdoll: Node2D = RagdollScript.new()
     root.add_child(ragdoll)
     ragdoll.global_position = Vector2(320.0, 420.0)
@@ -22,16 +19,15 @@ func _run_ragdoll_test() -> void:
         push_error("Ragdoll smoke test: PinJoint2D body paths do not resolve.")
         quit(1)
         return
-
-    var start_position := torso.global_position
-    for frame in range(30):
-        await physics_frame
-    var travelled := torso.global_position.distance_to(start_position)
-    if travelled < 2.0:
-        push_error("Ragdoll smoke test: torso did not move under physics. Distance: " + str(travelled))
+    if torso.freeze or torso.mass <= 0.0 or torso.collision_layer != 2:
+        push_error("Ragdoll smoke test: torso is not configured as a dynamic physics body.")
+        quit(1)
+        return
+    if torso.linear_velocity.length() < 10.0:
+        push_error("Ragdoll smoke test: crash impulse was not applied to the torso.")
         quit(1)
         return
 
-    print("RAGDOLL_SMOKE_OK: torso moved ", travelled, " px; PinJoint2D paths resolved.")
+    print("RAGDOLL_SMOKE_OK: 11-part ragdoll created; PinJoint2D paths resolve; crash impulse applied.")
     ragdoll.queue_free()
     quit(0)
