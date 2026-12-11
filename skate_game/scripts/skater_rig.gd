@@ -101,6 +101,12 @@ func _draw() -> void:
     draw_circle(Vector2.ZERO, 42.0, Color(0.015, 0.025, 0.04, 0.15))
     draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
     _draw_board()
+    if pose == "grind":
+        for spark_i in range(6):
+            var spark_phase := elapsed * 22.0 + float(spark_i) * 1.7
+            var spark_origin := Vector2(35.0 + sin(spark_phase) * 4.0, 14.0 + cos(spark_phase * 0.7) * 2.0)
+            var spark_end := spark_origin + Vector2(8.0 + float(spark_i % 3) * 4.0, 5.0 + sin(spark_phase) * 8.0)
+            draw_line(spark_origin, spark_end, Color("#f5ca73") if spark_i % 2 == 0 else Color("#79e6e1"), 2.0, true)
 
     var air := pose == "air" or pose == "grind"
     var crouch_offset := crouch * 13.0
@@ -142,7 +148,6 @@ func _draw() -> void:
     draw_line(Vector2(-29, -85), Vector2(-19, -59), Color("#59616a"), 2.0)
 
     # Torso and oversized hoodie.
-    var hoodie_transform := Transform2D(-0.10 if air else -0.035, Vector2(0.0, shoulder_y + 7.0 + body_bob))
     draw_set_transform(Vector2(0.0, shoulder_y + 7.0 + body_bob), -0.10 if air else -0.035, Vector2.ONE)
     draw_colored_polygon(PackedVector2Array([
         Vector2(-18,-13), Vector2(-14,-28), Vector2(-8,-34), Vector2(15,-34),
