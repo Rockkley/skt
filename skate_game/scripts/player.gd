@@ -49,7 +49,7 @@ func _ready() -> void:
     add_child(player_collision)
 
     art = SkaterRigScript.new()
-    art.position = Vector2(0.0, -4.0)
+    art.position = Vector2(0.0, -22.0)
     add_child(art)
 
     camera = Camera2D.new()
