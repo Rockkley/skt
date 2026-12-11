@@ -3,6 +3,9 @@ extends SceneTree
 const RagdollScript = preload("res://scripts/ragdoll.gd")
 
 func _initialize() -> void:
+    call_deferred("_run_ragdoll_test")
+
+func _run_ragdoll_test() -> void:
     var ragdoll: Node2D = RagdollScript.new()
     root.add_child(ragdoll)
     ragdoll.global_position = Vector2(320.0, 420.0)
