@@ -189,7 +189,7 @@ func _register_trick(name: String, points: int, direction: float) -> void:
 func _try_grind() -> void:
     if level == null or not level.has_method("get_rail_near"):
         return
-    var rail: Dictionary = level.get_rail_near(global_position + Vector2(0.0, -22.0), 82.0)
+    var rail: Dictionary = level.call("get_rail_near", global_position + Vector2(0.0, -22.0), 82.0)
     if rail.is_empty():
         message_changed.emit("NO RAIL IN RANGE")
         return
