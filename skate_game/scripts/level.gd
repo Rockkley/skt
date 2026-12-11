@@ -209,3 +209,117 @@ func _draw() -> void:
 
     for rail in rails:
         _draw_rail(rail["a"], rail["b"], 7)
+    _draw_stage_details()
+
+func _draw_neon_sign(at: Vector2, sign_text: String, accent: Color, width: float = 280.0) -> void:
+    var rect := Rect2(at.x, at.y, width, 68.0)
+    draw_rect(rect.grow(7.0), Color(0.015, 0.025, 0.04, 0.9))
+    draw_rect(rect, Color(0.035, 0.055, 0.075, 0.96))
+    draw_rect(Rect2(at.x + 5.0, at.y + 5.0, width - 10.0, 58.0), Color(0.055, 0.08, 0.11, 0.98))
+    draw_rect(Rect2(at.x + 5.0, at.y + 5.0, width - 10.0, 2.0), accent)
+    draw_rect(Rect2(at.x + 5.0, at.y + 61.0, width - 10.0, 2.0), accent.darkened(0.2))
+    draw_string(font, Vector2(at.x + 18.0, at.y + 45.0), sign_text, HORIZONTAL_ALIGNMENT_LEFT, width - 30.0, 27, accent)
+    for i in range(4):
+        draw_circle(Vector2(at.x + 13.0 + float(i) * (width - 26.0) / 3.0, at.y + 34.0), 2.2, accent.lightened(0.15))
+
+func _draw_graffiti(at: Vector2, accent: Color, word: String) -> void:
+    draw_colored_polygon(PackedVector2Array([
+        at + Vector2(-5, 8), at + Vector2(32,-42), at + Vector2(68,-16),
+        at + Vector2(101,-49), at + Vector2(153,-2), at + Vector2(132,35),
+        at + Vector2(75,24), at + Vector2(29,43)
+    ]), Color(accent.r, accent.g, accent.b, 0.17))
+    draw_line(at + Vector2(2, 16), at + Vector2(42, -22), accent, 8.0, true)
+    draw_line(at + Vector2(42, -22), at + Vector2(75, 14), accent.lightened(0.2), 7.0, true)
+    draw_line(at + Vector2(75, 14), at + Vector2(112, -31), Color("#f1c56f"), 7.0, true)
+    draw_line(at + Vector2(112, -31), at + Vector2(145, 5), accent, 8.0, true)
+    draw_string(font, at + Vector2(5, 65), word, HORIZONTAL_ALIGNMENT_LEFT, 190.0, 27, accent.lightened(0.14))
+
+func _draw_trash_bin(x: float, y: float) -> void:
+    draw_rect(Rect2(x - 18, y - 54, 36, 55), Color("#111a24"))
+    draw_rect(Rect2(x - 14, y - 50, 28, 46), Color("#31505a"))
+    draw_rect(Rect2(x - 21, y - 58, 42, 8), Color("#83969a"))
+    draw_line(Vector2(x - 11, y - 35), Vector2(x + 11, y - 35), Color("#91a7a8"), 2.0)
+    draw_line(Vector2(x - 9, y - 17), Vector2(x + 9, y - 17), Color("#91a7a8"), 2.0)
+    draw_circle(Vector2(x - 10, y + 1), 3.0, Color("#101820"))
+    draw_circle(Vector2(x + 10, y + 1), 3.0, Color("#101820"))
+
+func _draw_bench(x: float, y: float) -> void:
+    draw_rect(Rect2(x - 48, y - 32, 96, 9), Color("#252e38"))
+    draw_rect(Rect2(x - 48, y - 41, 96, 8), Color("#8a6a4e"))
+    for i in range(4):
+        draw_line(Vector2(x - 42 + i * 28, y - 40), Vector2(x - 42 + i * 28, y - 32), Color("#bf9866"), 2.0)
+    draw_line(Vector2(x - 34, y - 30), Vector2(x - 40, y), Color("#53616b"), 5.0)
+    draw_line(Vector2(x + 34, y - 30), Vector2(x + 40, y), Color("#53616b"), 5.0)
+    draw_line(Vector2(x - 47, y - 1), Vector2(x + 47, y - 1), Color("#52616d"), 4.0)
+
+func _draw_light_pole(x: float, y: float, tint: Color) -> void:
+    draw_line(Vector2(x, y), Vector2(x, y - 205), Color("#202b36"), 11.0, true)
+    draw_line(Vector2(x - 2, y - 3), Vector2(x - 2, y - 200), Color("#687983"), 2.0, true)
+    draw_line(Vector2(x, y - 198), Vector2(x + 39, y - 215), Color("#202b36"), 7.0, true)
+    draw_line(Vector2(x + 15, y - 209), Vector2(x + 47, y - 209), tint, 8.0, true)
+    draw_circle(Vector2(x + 42, y - 209), 9.0, Color(tint.r, tint.g, tint.b, 0.28))
+
+func _draw_stage_details() -> void:
+    # Layered retaining wall: poured concrete, repair seams, vents and posters.
+    draw_rect(Rect2(0, 300, LEVEL_END, 168), Color("#202c38"))
+    draw_rect(Rect2(0, 305, LEVEL_END, 4), Color("#47525c"))
+    draw_rect(Rect2(0, 462, LEVEL_END, 7), Color("#101923"))
+    for i in range(32):
+        var x := float(i) * 410.0
+        draw_rect(Rect2(x, 310, 9, 151), Color("#34414b"))
+        draw_line(Vector2(x + 14, 338), Vector2(x + 385, 338), Color(0.55,0.63,0.66,0.07), 2.0)
+        draw_line(Vector2(x + 24, 451), Vector2(x + 385, 451), Color(0.01,0.02,0.03,0.28), 2.0)
+        draw_rect(Rect2(x + 24, 357, 118, 67), Color("#26343e"))
+        draw_rect(Rect2(x + 30, 363, 106, 55), Color("#141f2a"))
+        draw_line(Vector2(x + 38, 377), Vector2(x + 125, 377), Color(0.62,0.71,0.72,0.18), 2.0)
+        draw_line(Vector2(x + 38, 386), Vector2(x + 109, 386), Color(0.62,0.71,0.72,0.12), 2.0)
+    _draw_neon_sign(Vector2(270, 330), "NIGHT SHIFT", Color("#ff925f"), 300.0)
+    _draw_neon_sign(Vector2(2380, 330), "NO SLEEP", Color("#6de2db"), 244.0)
+    _draw_neon_sign(Vector2(6120, 330), "KEEP ROLLING", Color("#f5c66d"), 330.0)
+    _draw_neon_sign(Vector2(10180, 330), "NEON PUSH", Color("#70cfff"), 286.0)
+    _draw_graffiti(Vector2(1180, 415), Color("#50c8bc"), "NO BRAKES")
+    _draw_graffiti(Vector2(4650, 415), Color("#ec865d"), "AFTER DARK")
+    _draw_graffiti(Vector2(8070, 415), Color("#d5b66f"), "STAY LOOSE")
+    _draw_graffiti(Vector2(11200, 415), Color("#70cfff"), "GO FASTER")
+
+    # Structural lights and cable runs establish scale across the long park.
+    for x in [840.0, 2870.0, 4870.0, 7090.0, 9230.0, 11900.0]:
+        _draw_light_pole(x, 600.0, Color("#f0b66b") if int(x) % 2 == 0 else Color("#75d9ed"))
+    for i in range(8):
+        var x := float(i) * 1740.0
+        draw_line(Vector2(x, 286), Vector2(x + 880.0, 314), Color(0.04,0.07,0.10,0.78), 3.0)
+        draw_line(Vector2(x + 270.0, 297), Vector2(x + 270.0, 318), Color("#303e49"), 2.0)
+
+    # Street furniture makes the space feel inhabited rather than like a test track.
+    _draw_bench(970, 600)
+    _draw_trash_bin(1510, 600)
+    _draw_bench(2920, 430)
+    _draw_trash_bin(4870, 600)
+    _draw_bench(6200, 600)
+    _draw_trash_bin(8420, 600)
+    _draw_bench(9300, 600)
+    _draw_trash_bin(11760, 600)
+    for x in [600.0, 1600.0, 2570.0, 3170.0, 4880.0, 5900.0, 7940.0, 9440.0, 10920.0, 12420.0]:
+        draw_rect(Rect2(x - 5, 575, 10, 25), Color("#c17a4d"))
+        draw_rect(Rect2(x - 8, 573, 16, 5), Color("#e3b46e"))
+        draw_line(Vector2(x, 579), Vector2(x, 596), Color("#4f3430"), 2.0)
+
+    # Road paint, patched concrete, drain grates and scuff marks.
+    var detail_rng := RandomNumberGenerator.new()
+    detail_rng.seed = 20261211
+    for i in range(420):
+        var px := detail_rng.randf_range(25.0, LEVEL_END - 25.0)
+        var py := detail_rng.randf_range(610.0, 1060.0)
+        var width := detail_rng.randf_range(8.0, 46.0)
+        var alpha := detail_rng.randf_range(0.025, 0.09)
+        draw_line(Vector2(px, py), Vector2(px + width, py + detail_rng.randf_range(-1.5, 1.5)), Color(0.72,0.78,0.79,alpha), detail_rng.randf_range(1.0, 3.0))
+    for x in [720.0, 1960.0, 3060.0, 4760.0, 6380.0, 7840.0, 9470.0, 10820.0, 12200.0]:
+        draw_rect(Rect2(x, 608, 80, 13), Color("#29323a"))
+        for i in range(8):
+            draw_line(Vector2(x + 5 + i * 10, 611), Vector2(x + i * 10, 619), Color("#718188"), 2.0)
+        draw_line(Vector2(x - 10, 625), Vector2(x + 92, 625), Color(0.88,0.92,0.9,0.20), 2.0)
+
+    # Concrete edge chips and bright coping highlights around the bowl and ledges.
+    for x in [1700.0, 2280.0, 2730.0, 3150.0, 4250.0, 4700.0, 5050.0, 5550.0, 5780.0, 6500.0, 7710.0, 8650.0, 8970.0, 9360.0, 9600.0, 10400.0, 10680.0]:
+        draw_line(Vector2(x, 598), Vector2(x + 22, 590), Color(0.88,0.90,0.85,0.24), 2.0)
+        draw_line(Vector2(x + 8, 617), Vector2(x + 30, 623), Color(0.02,0.03,0.04,0.36), 2.0)
