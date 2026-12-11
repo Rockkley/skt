@@ -70,7 +70,7 @@ func _make_box(part_name: String, at: Vector2, size: Vector2, color: Color, mass
     body.angular_damp = 0.45
     body.collision_layer = 2
     body.collision_mask = 1
-    body.continuous_cd = true
+    body.continuous_cd = RigidBody2D.CCD_MODE_CAST_SHAPE
     var shape := RectangleShape2D.new()
     shape.size = size
     var collision := CollisionShape2D.new()
@@ -101,7 +101,7 @@ func _make_circle(part_name: String, at: Vector2, radius: float, color: Color, m
     body.angular_damp = 0.4
     body.collision_layer = 2
     body.collision_mask = 1
-    body.continuous_cd = true
+    body.continuous_cd = RigidBody2D.CCD_MODE_CAST_SHAPE
     var shape := CircleShape2D.new()
     shape.radius = radius
     var collision := CollisionShape2D.new()
@@ -130,7 +130,7 @@ func _make_limb(part_name: String, at: Vector2, length: float, width: float, col
     body.angular_damp = 0.35
     body.collision_layer = 2
     body.collision_mask = 1
-    body.continuous_cd = true
+    body.continuous_cd = RigidBody2D.CCD_MODE_CAST_SHAPE
     var shape := CapsuleShape2D.new()
     shape.radius = width * 0.5
     shape.height = length + width
@@ -161,7 +161,7 @@ func _make_board() -> RigidBody2D:
     body.angular_damp = 0.35
     body.collision_layer = 2
     body.collision_mask = 1
-    body.continuous_cd = true
+    body.continuous_cd = RigidBody2D.CCD_MODE_CAST_SHAPE
     var shape := RectangleShape2D.new()
     shape.size = Vector2(92, 7)
     var collision := CollisionShape2D.new()
