@@ -6,18 +6,20 @@ signal message_changed(text: String)
 const GRAVITY: float = 1800.0
 const MAX_SPEED: float = 850.0
 const JUMP_SPEED: float = -760.0
-const ART_TEXTURE: Texture2D = preload("res://assets/skater.svg")
+const SkaterRigScript = preload("res://scripts/skater_rig.gd")
+const RagdollScript = preload("res://scripts/ragdoll.gd")
 
 var level: Node
-var art: Sprite2D
+var art: Node2D
 var camera: Camera2D
+var player_collision: CollisionShape2D
+var active_ragdoll: Node2D
 var score: int = 0
 var combo_points: int = 0
 var combo_tricks: Array[String] = []
 var air_time: float = 0.0
 var trick_time: float = 0.0
 var trick_duration: float = 0.55
-var trick_direction: float = 1.0
 var trick_active: bool = false
 var grinding: bool = false
 var current_rail: Dictionary = {}
@@ -28,6 +30,7 @@ var bail_timer: float = 0.0
 var land_timer: float = 0.0
 var checkpoint_x: float = 240.0
 var current_trick: String = ""
+var facing_left: bool = false
 
 func _ready() -> void:
     _setup_controls()
@@ -40,18 +43,13 @@ func _ready() -> void:
     var capsule := CapsuleShape2D.new()
     capsule.radius = 17.0
     capsule.height = 78.0
-    var collision := CollisionShape2D.new()
-    collision.shape = capsule
-    collision.position = Vector2(0.0, -39.0)
-    add_child(collision)
+    player_collision = CollisionShape2D.new()
+    player_collision.shape = capsule
+    player_collision.position = Vector2(0.0, -39.0)
+    add_child(player_collision)
 
-    art = Sprite2D.new()
-    art.texture = ART_TEXTURE
-    art.hframes = 7
-    art.frame = 0
-    art.scale = Vector2(0.70, 0.70)
-    art.position = Vector2(0.0, -62.0)
-    art.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+    art = SkaterRigScript.new()
+    art.position = Vector2(0.0, -4.0)
     add_child(art)
 
     camera = Camera2D.new()
@@ -94,12 +92,8 @@ func _physics_process(delta: float) -> void:
 
     if bail_timer > 0.0:
         bail_timer -= delta
-        velocity.y += GRAVITY * delta
-        velocity.x = move_toward(velocity.x, 0.0, 1000.0 * delta)
-        move_and_slide()
         if bail_timer <= 0.0:
             _respawn()
-        _update_art()
         return
 
     if grinding:
@@ -134,19 +128,17 @@ func _physics_process(delta: float) -> void:
             velocity.x = move_toward(velocity.x, 0.0, 260.0 * delta)
 
         if Input.is_action_just_pressed("kickflip"):
-            _register_trick("KICKFLIP", 360, 1.0)
+            _register_trick("KICKFLIP", 360)
         elif Input.is_action_just_pressed("shove_it"):
-            _register_trick("SHOVE-IT", 300, -1.0)
+            _register_trick("SHOVE-IT", 300)
         if Input.is_action_just_pressed("grind"):
             _try_grind()
 
     if trick_active:
         trick_time += delta
-        var progress := clampf(trick_time / trick_duration, 0.0, 1.0)
-        art.rotation = TAU * progress * trick_direction
-        if progress >= 1.0:
+        if trick_time >= trick_duration:
             trick_active = false
-            art.rotation = 0.0
+            trick_time = trick_duration
 
     var impact_speed := velocity.y
     if not was_grounded:
@@ -170,21 +162,20 @@ func _ollie() -> void:
     combo_tricks.clear()
     current_trick = "OLLIE"
     trick_active = false
-    art.rotation = 0.0
+    trick_time = 0.0
     manual_clock = 0.0
-    message_changed.emit("OLLIE!  HIT KICKFLIP OR SHOVE-IT IN THE AIR")
+    message_changed.emit("OLLIE  /  TAP KICKFLIP OR SHOVE-IT IN THE AIR")
 
-func _register_trick(name: String, points: int, direction: float) -> void:
-    if combo_tricks.size() >= 4:
+func _register_trick(name: String, points: int) -> void:
+    if combo_tricks.size() >= 4 or trick_active:
         return
     combo_tricks.append(name)
     combo_points += points
     current_trick = name
     trick_time = 0.0
-    trick_duration = 0.56 if name == "KICKFLIP" else 0.46
-    trick_direction = direction
+    trick_duration = 0.72 if name == "KICKFLIP" else 0.62
     trick_active = true
-    message_changed.emit(name + "  /  LAND CLEAN")
+    message_changed.emit(name + "  /  SPOT THE LANDING")
 
 func _try_grind() -> void:
     if level == null or not level.has_method("get_rail_near"):
@@ -242,8 +233,8 @@ func _leave_grind(pop: bool) -> void:
     land_timer = 0.12
 
 func _land(impact_speed: float) -> void:
-    art.rotation = 0.0
     trick_active = false
+    trick_time = 0.0
     land_timer = 0.22
     if impact_speed > 1550.0:
         _bail("BAD LANDING")
@@ -272,14 +263,23 @@ func _bail(reason: String) -> void:
     grinding = false
     current_rail.clear()
     trick_active = false
-    art.rotation = 0.0
-    art.frame = 6
-    velocity = Vector2(-signf(velocity.x) * 110.0, -170.0)
-    bail_timer = 0.85
+    var crash_velocity := velocity
+    if crash_velocity.length() < 120.0:
+        crash_velocity = Vector2(320.0 * (-1.0 if facing_left else 1.0), -170.0)
+    if active_ragdoll != null and is_instance_valid(active_ragdoll):
+        active_ragdoll.queue_free()
+    active_ragdoll = RagdollScript.new()
+    get_parent().add_child(active_ragdoll)
+    active_ragdoll.global_position = global_position
+    active_ragdoll.call("start_crash", crash_velocity, facing_left)
+    player_collision.set_deferred("disabled", true)
+    art.visible = false
+    velocity = Vector2.ZERO
+    bail_timer = 1.55
     combo_points = 0
     combo_tricks.clear()
     current_trick = "BAIL"
-    message_changed.emit(reason + "  /  TRY AGAIN")
+    message_changed.emit(reason + "  /  WIPEOUT")
 
 func _respawn() -> void:
     if global_position.x >= 10000.0:
@@ -290,15 +290,27 @@ func _respawn() -> void:
         checkpoint_x = 6200.0
     elif global_position.x >= 3600.0:
         checkpoint_x = 3700.0
+    if active_ragdoll != null and is_instance_valid(active_ragdoll):
+        active_ragdoll.queue_free()
+    active_ragdoll = null
     global_position = Vector2(checkpoint_x, 600.0)
     velocity = Vector2.ZERO
+    player_collision.set_deferred("disabled", false)
+    art.visible = true
     air_time = 0.0
     grinding = false
     current_rail.clear()
-    art.rotation = 0.0
-    message_changed.emit("CHECKPOINT  /  BUILD SPEED AGAIN")
+    trick_active = false
+    trick_time = 0.0
+    current_trick = ""
+    message_changed.emit("CHECKPOINT  /  PUSH BACK IN")
 
 func _reset_session() -> void:
+    if active_ragdoll != null and is_instance_valid(active_ragdoll):
+        active_ragdoll.queue_free()
+    active_ragdoll = null
+    player_collision.set_deferred("disabled", false)
+    art.visible = true
     global_position = Vector2(240.0, 600.0)
     velocity = Vector2.ZERO
     score = 0
@@ -310,26 +322,25 @@ func _reset_session() -> void:
     checkpoint_x = 240.0
     bail_timer = 0.0
     trick_active = false
-    art.rotation = 0.0
+    trick_time = 0.0
+    current_trick = ""
     score_changed.emit(score, "SESSION RESET", 0)
     message_changed.emit("SESSION RESET  /  PUSH TO START")
 
 func _update_art() -> void:
-    if bail_timer > 0.0:
-        art.frame = 6
-    elif grinding:
-        art.frame = 5
+    facing_left = velocity.x < -20.0
+    var pose := "ride"
+    if grinding:
+        pose = "grind"
     elif not is_on_floor():
-        art.frame = 4 if trick_active else 3
+        pose = "air"
     elif land_timer > 0.0:
-        art.frame = 2
-    elif Input.is_action_pressed("manual") or Input.is_action_pressed("ollie"):
-        art.frame = 2
+        pose = "land"
+    elif Input.is_action_pressed("manual"):
+        pose = "manual"
     elif Input.is_action_pressed("push") and absf(velocity.x) > 80.0:
-        art.frame = 1
-    else:
-        art.frame = 0
-    art.flip_h = velocity.x < -20.0
+        pose = "push"
+    art.call("set_state", pose, current_trick if trick_active else "", trick_time / maxf(0.01, trick_duration), facing_left, velocity.x)
 
 func _emit_score() -> void:
     score_changed.emit(score, current_trick, combo_points)
