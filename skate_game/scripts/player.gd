@@ -340,7 +340,12 @@ func _update_art() -> void:
         pose = "manual"
     elif Input.is_action_pressed("push") and absf(velocity.x) > 80.0:
         pose = "push"
-    art.call("set_state", pose, current_trick if trick_active else "", trick_time / maxf(0.01, trick_duration), facing_left, velocity.x)
+    var visual_trick := current_trick if trick_active else ""
+    var visual_progress := trick_time / maxf(0.01, trick_duration)
+    if current_trick == "OLLIE" and not is_on_floor():
+        visual_trick = "OLLIE"
+        visual_progress = clampf(air_time / 0.55, 0.0, 1.0)
+    art.call("set_state", pose, visual_trick, visual_progress, facing_left, velocity.x)
 
 func _emit_score() -> void:
     score_changed.emit(score, current_trick, combo_points)
