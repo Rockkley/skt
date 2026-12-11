@@ -79,7 +79,7 @@ jobs:
       - name: Export APK
         run: |
           mkdir -p skate_game/build
-          "$GODOT_BIN" --headless --path skate_game --export-debug "Android" skate_game/build/neon-push.apk
+          "$GODOT_BIN" --headless --path skate_game --export-debug "Android" build/neon-push.apk
           test -s skate_game/build/neon-push.apk
           ls -lh skate_game/build/neon-push.apk
 
