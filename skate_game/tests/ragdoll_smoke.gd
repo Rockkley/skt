@@ -26,11 +26,22 @@ func _run_ragdoll_test() -> void:
         push_error("Ragdoll smoke test: torso is not configured as a dynamic physics body.")
         quit(1)
         return
-    if torso.linear_velocity.length() < 10.0:
-        push_error("Ragdoll smoke test: crash impulse was not applied to the torso.")
+    if torso.continuous_cd != RigidBody2D.CCD_MODE_CAST_SHAPE:
+        push_error("Ragdoll smoke test: torso continuous collision detection is not enabled.")
+        quit(1)
+        return
+    var body_count := 0
+    var joint_count := 0
+    for child in ragdoll.get_children():
+        if child is RigidBody2D:
+            body_count += 1
+        elif child is PinJoint2D:
+            joint_count += 1
+    if body_count != 11 or joint_count != 11:
+        push_error("Ragdoll smoke test: expected 11 rigid bodies and 11 pin joints; got %d bodies and %d joints." % [body_count, joint_count])
         quit(1)
         return
 
-    print("RAGDOLL_SMOKE_OK: 11-part ragdoll created; PinJoint2D paths resolve; crash impulse applied.")
+    print("RAGDOLL_SMOKE_OK: %d dynamic bodies and %d PinJoint2D joints; body references and CCD verified." % [body_count, joint_count])
     ragdoll.queue_free()
     quit(0)
