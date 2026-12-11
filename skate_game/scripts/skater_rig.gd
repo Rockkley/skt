@@ -80,8 +80,8 @@ func _draw_segment(a: Vector2, b: Vector2, width: float, color: Color, highlight
 
 func _draw_board() -> void:
     draw_set_transform(Vector2(0.0, 5.0), board_rotation, Vector2(board_scale_x, board_scale_y))
-    draw_rounded_rect(Rect2(-57.0, -4.0, 114.0, 8.0), 4.0, OUTLINE)
-    draw_rounded_rect(Rect2(-52.0, -3.0, 104.0, 5.0), 2.5, Color("#29313c") if not board_underside else Color("#b95b42"))
+    draw_rect(Rect2(-57.0, -4.0, 114.0, 8.0), OUTLINE)
+    draw_rect(Rect2(-52.0, -3.0, 104.0, 5.0), Color("#29313c") if not board_underside else Color("#b95b42"))
     if board_underside:
         draw_colored_polygon(PackedVector2Array([Vector2(-33,-2),Vector2(-8,-2),Vector2(5,2),Vector2(-25,2)]), Color("#e8bf69"))
         draw_circle(Vector2(18.0, -0.5), 1.8, Color("#f2d99b"))
@@ -143,7 +143,7 @@ func _draw() -> void:
 
     # Torso and oversized hoodie.
     var hoodie_transform := Transform2D(-0.10 if air else -0.035, Vector2(0.0, shoulder_y + 7.0 + body_bob))
-    draw_set_transform(hoodie_transform)
+    draw_set_transform(Vector2(0.0, shoulder_y + 7.0 + body_bob), -0.10 if air else -0.035, Vector2.ONE)
     draw_colored_polygon(PackedVector2Array([
         Vector2(-18,-13), Vector2(-14,-28), Vector2(-8,-34), Vector2(15,-34),
         Vector2(22,-23), Vector2(21,2), Vector2(14,15), Vector2(-18,13), Vector2(-23,2)
