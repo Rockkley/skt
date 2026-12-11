@@ -26,17 +26,17 @@ func _ready() -> void:
     player = PlayerScript.new()
     player.position = Vector2(240.0, 600.0)
     add_child(player)
-    player.set_level(level)
+    player.call("set_level", level)
 
     hud = HudScript.new()
     add_child(hud)
 
-    player.score_changed.connect(hud.set_score)
-    player.message_changed.connect(hud.show_message)
-    hud.show_message("PUSH TO BUILD SPEED  •  OLLIE  •  FLIP  •  LAND CLEAN")
+    player.connect("score_changed", Callable(hud, "set_score"))
+    player.connect("message_changed", Callable(hud, "show_message"))
+    hud.call("show_message", "PUSH TO BUILD SPEED  •  OLLIE  •  FLIP  •  LAND CLEAN")
 
 func _process(_delta: float) -> void:
     if is_instance_valid(background) and is_instance_valid(player):
-        background.set_camera_x(player.global_position.x)
+        background.call("set_camera_x", player.global_position.x)
     if is_instance_valid(hud) and is_instance_valid(player):
-        hud.set_speed(player.velocity.x)
+        hud.call("set_speed", player.velocity.x)
