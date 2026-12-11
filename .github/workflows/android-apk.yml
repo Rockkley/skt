@@ -76,6 +76,19 @@ jobs:
         run: |
           "$GODOT_BIN" --headless --editor --path skate_game --quit --import
 
+      - name: Smoke-test articulated ragdoll physics
+        run: |
+          "$GODOT_BIN" --headless --path skate_game --script res://tests/ragdoll_smoke.gd
+
+      - name: Smoke-test main game scene
+        run: |
+          set -o pipefail
+          "$GODOT_BIN" --headless --path skate_game --quit-after 30 2>&1 | tee game-smoke.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|Invalid call\." game-smoke.log; then
+            echo "Godot runtime smoke test reported an error."
+            exit 1
+          fi
+
       - name: Export APK
         run: |
           mkdir -p skate_game/build
