@@ -48,11 +48,13 @@ func _mat(color: Color, roughness: float = 0.7, metallic_value: float = 0.0) -> 
 	return material
 
 func _build_ground() -> void:
-	_add_static_box("Ground slab", Vector3(30.0, 0.5, 190.0), Vector3(0.0, -0.28, -86.0), concrete, Vector3.ZERO, asphalt)
-	for z in range(10, -181, -10):
-		_add_visual_box("Expansion joint", Vector3(29.8, 0.008, 0.025), Vector3(0, -0.026, z), dark_concrete)
-	_add_static_box("Left boundary", Vector3(0.35, 0.6, 190.0), Vector3(-15.2, 0.0, -86.0), dark_concrete)
-	_add_static_box("Right boundary", Vector3(0.35, 0.6, 190.0), Vector3(15.2, 0.0, -86.0), dark_concrete)
+	# A broad square plaza replaces the old 30-metre corridor. The player can
+	# carve, turn around and approach each obstacle line from several directions.
+	_add_static_box("Ground slab", Vector3(180.0, 0.5, 200.0), Vector3(0.0, -0.28, -72.0), concrete, Vector3.ZERO, asphalt)
+	for z in range(20, -171, -10):
+		_add_visual_box("Expansion joint", Vector3(179.8, 0.008, 0.025), Vector3(0, -0.026, z), dark_concrete)
+	for x in range(-80, 81, 10):
+		_add_visual_box("Cross plaza joint", Vector3(0.025, 0.008, 199.8), Vector3(x, -0.025, -72.0), dark_concrete)
 
 func _add_static_box(node_name: String, size: Vector3, position_value: Vector3, material: Material, rotation_value: Vector3 = Vector3.ZERO, override_material: Material = null) -> StaticBody3D:
 	var body := StaticBody3D.new()
@@ -171,6 +173,51 @@ func _add_ramp(name_value: String, size: Vector3, position_value: Vector3, pitch
 func _add_ledge(x: float, z: float, length: float, height: float = 0.48) -> void:
 	_add_static_box("Granite ledge", Vector3(0.82, height, length), Vector3(x, height * 0.5, z), dark_concrete)
 	_add_visual_box("Ledge waxed edge", Vector3(0.86, 0.035, length + 0.03), Vector3(x, height + 0.012, z), metal)
+
+func _add_rail_x(x_start: float, x_end: float, z: float, height: float = 0.76, radius: float = 0.04) -> void:
+	var length := absf(x_end - x_start)
+	var center_x := (x_start + x_end) * 0.5
+	var body := StaticBody3D.new()
+	body.name = "Crosswise skate rail"
+	body.position = Vector3(center_x, height, z)
+	body.rotation.z = PI * 0.5
+	add_child(body)
+	var rail_mesh := MeshInstance3D.new()
+	var cylinder := CylinderMesh.new()
+	cylinder.top_radius = radius
+	cylinder.bottom_radius = radius
+	cylinder.height = length
+	cylinder.radial_segments = 16
+	rail_mesh.mesh = cylinder
+	rail_mesh.material_override = metal
+	body.add_child(rail_mesh)
+	var rail_shape := CollisionShape3D.new()
+	var cylinder_shape := CylinderShape3D.new()
+	cylinder_shape.radius = radius
+	cylinder_shape.height = length
+	rail_shape.shape = cylinder_shape
+	body.add_child(rail_shape)
+	for x in [x_start + 0.18, x_end - 0.18]:
+		_add_visual_box("Cross rail support", Vector3(0.075, height, 0.075), Vector3(x, height * 0.5, z), metal)
+
+func _build_open_wings() -> void:
+	# Three lateral pockets branch off the central ride-in area. They are not
+	# decorative dead ends: each has its own approach, transfer and grind line.
+	_add_ramp("West launch bank", Vector3(5.6, 0.58, 6.2), Vector3(-23.0, 0.29, -15.0), -0.20, concrete)
+	_add_static_box("West manual pad", Vector3(5.0, 0.34, 7.2), Vector3(-24.0, 0.17, -34.0), dark_concrete)
+	_add_rail_x(-30.0, -18.0, -26.0, 0.76)
+	_add_ledge(-30.0, -47.0, 8.0, 0.54)
+	_add_static_box("West diagonal pad", Vector3(4.8, 0.42, 6.6), Vector3(-37.0, 0.21, -33.0), dark_concrete, Vector3(0.0, 0.0, -0.10))
+
+	_add_stair_set(Vector3(24.0, 0.0, -25.0), 6, 0.17, 0.40, 1.0)
+	_add_rail_x(18.0, 31.0, -34.5, 0.82)
+	_add_ramp("East quarter transition", Vector3(6.2, 0.66, 6.8), Vector3(29.0, 0.33, -51.0), 0.20, accent)
+	_add_ledge(35.0, -62.0, 9.0, 0.62)
+
+	_add_static_box("South transfer platform", Vector3(7.5, 0.28, 8.0), Vector3(0.0, 0.14, -12.5), dark_concrete)
+	_add_rail_x(-8.5, 8.5, -18.5, 0.68)
+	_add_ramp("Southwest kicker", Vector3(4.8, 0.44, 4.8), Vector3(-10.5, 0.22, -8.0), -0.16, concrete)
+	_add_ramp("Southeast kicker", Vector3(4.8, 0.44, 4.8), Vector3(10.5, 0.22, -8.0), 0.16, concrete)
 
 func _build_coastline() -> void:
 	# Ocean edge and promenade make this level read as a broad seaside skate plaza.
