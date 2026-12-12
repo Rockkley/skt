@@ -119,8 +119,8 @@ func _build_lighting(level_id: int) -> void:
 	sun.light_energy = 1.15 if level_id != 1 else 0.68
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 76.0
-	sun.directional_shadow_bias = 0.055
-	sun.directional_shadow_normal_bias = 1.2
+	sun.shadow_bias = 0.055
+	sun.shadow_normal_bias = 1.2
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	add_child(sun)
 
