@@ -17,6 +17,8 @@ var skater: CharacterBody3D
 var camera: Camera3D
 var hud_layer: CanvasLayer
 var menu_layer: CanvasLayer
+var pause_layer: CanvasLayer
+var game_paused := false
 var score_label: Label
 var trick_label: Label
 var spot_label: Label
@@ -36,6 +38,12 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	session_time += delta
+	if is_instance_valid(sun) and is_instance_valid(skater):
+		# A slow golden-hour drift keeps the world from feeling like a frozen test scene.
+		var daylight := sin(session_time * 0.0018)
+		sun.rotation_degrees.x = -47.0 + daylight * 13.0
+		sun.rotation_degrees.y = -32.0 + cos(session_time * 0.0011) * 7.0
+		sun.light_energy = 0.94 + (daylight + 1.0) * 0.13
 	if is_instance_valid(skater) and is_instance_valid(camera):
 		var horizontal_velocity := Vector3(skater.velocity.x, 0.0, skater.velocity.z)
 		var speed := horizontal_velocity.length()
@@ -106,6 +114,11 @@ func _build_lighting(level_id: int) -> void:
 	environment.glow_enabled = true
 	environment.glow_intensity = 0.20
 	environment.glow_strength = 0.50
+	environment.fog_enabled = true
+	environment.fog_mode = Environment.FOG_MODE_DEPTH
+	environment.fog_light_color = Color("9eacb3")
+	environment.fog_depth_begin = 68.0
+	environment.fog_depth_end = 220.0
 	environment.adjustment_enabled = true
 	environment.adjustment_brightness = 1.02
 	environment.adjustment_contrast = 1.08
@@ -126,7 +139,7 @@ func _build_lighting(level_id: int) -> void:
 	add_child(sun)
 
 func _clear_game_nodes() -> void:
-	for node in [level, skater, camera, hud_layer, menu_layer]:
+	for node in [level, skater, camera, hud_layer, menu_layer, pause_layer]:
 		if is_instance_valid(node):
 			node.queue_free()
 	level = null
@@ -134,8 +147,13 @@ func _clear_game_nodes() -> void:
 	camera = null
 	hud_layer = null
 	menu_layer = null
+	pause_layer = null
+	game_paused = false
+	get_tree().paused = false
 
 func _show_menu() -> void:
+	get_tree().paused = false
+	game_paused = false
 	_clear_game_nodes()
 	_build_lighting(0)
 	menu_layer = CanvasLayer.new()
@@ -243,6 +261,8 @@ func _show_menu() -> void:
 	content.add_child(footer)
 
 func _start_level(level_id: int) -> void:
+	get_tree().paused = false
+	game_paused = false
 	active_level = clampi(level_id, 0, LEVELS.size() - 1)
 	score = 0
 	lap = 1
@@ -276,6 +296,74 @@ func _start_level(level_id: int) -> void:
 
 	_build_hud()
 	_on_message_changed("PUSH TO BUILD SPEED  ·  SPACE TO OLLIE")
+
+func _toggle_pause() -> void:
+	if not is_instance_valid(skater):
+		return
+	if game_paused:
+		_resume_game()
+		return
+	game_paused = true
+	pause_layer = CanvasLayer.new()
+	pause_layer.name = "Pause Overlay"
+	pause_layer.layer = 40
+	pause_layer.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(pause_layer)
+	var root := Control.new()
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.process_mode = Node.PROCESS_MODE_ALWAYS
+	pause_layer.add_child(root)
+	var dim := ColorRect.new()
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.color = Color(0.008, 0.014, 0.02, 0.76)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	root.add_child(dim)
+	var panel := PanelContainer.new()
+	panel.set_anchors_preset(Control.PRESET_CENTER)
+	panel.position = Vector2(-210, -180)
+	panel.size = Vector2(420, 360)
+	var panel_style := StyleBoxFlat.new()
+	panel_style.bg_color = Color(0.035, 0.055, 0.072, 0.98)
+	panel_style.border_color = Color("c59b6c")
+	panel_style.set_border_width_all(1)
+	panel_style.set_corner_radius_all(14)
+	panel.add_theme_stylebox_override("panel", panel_style)
+	root.add_child(panel)
+	var stack := VBoxContainer.new()
+	stack.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	stack.add_theme_constant_override("separation", 14)
+	stack.add_theme_constant_override("margin_left", 24)
+	stack.add_theme_constant_override("margin_right", 24)
+	stack.add_theme_constant_override("margin_top", 22)
+	stack.add_theme_constant_override("margin_bottom", 22)
+	panel.add_child(stack)
+	var title := Label.new()
+	title.text = "SESSION PAUSED"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 26)
+	title.add_theme_color_override("font_color", Color("f0d3a9"))
+	stack.add_child(title)
+	_add_pause_option(stack, "RESUME SESSION", _resume_game)
+	_add_pause_option(stack, "RESTART SPOT", func(): _start_level(active_level))
+	_add_pause_option(stack, "CHANGE SPOT", _show_menu)
+	get_tree().paused = true
+
+func _add_pause_option(parent: VBoxContainer, caption: String, callback: Callable) -> void:
+	var button := Button.new()
+	button.text = caption
+	button.custom_minimum_size = Vector2(0, 58)
+	button.focus_mode = Control.FOCUS_NONE
+	button.add_theme_font_size_override("font_size", 17)
+	button.add_theme_color_override("font_color", Color("f2eee6"))
+	button.pressed.connect(callback)
+	parent.add_child(button)
+
+func _resume_game() -> void:
+	get_tree().paused = false
+	game_paused = false
+	if is_instance_valid(pause_layer):
+		pause_layer.queue_free()
+	pause_layer = null
 
 func _build_hud() -> void:
 	hud_layer = CanvasLayer.new()
@@ -362,6 +450,18 @@ func _build_hud() -> void:
 	trick_label.add_theme_font_size_override("font_size", 27)
 	trick_label.add_theme_color_override("font_color", Color("f6d5a4"))
 	root.add_child(trick_label)
+
+	var pause_button := Button.new()
+	pause_button.text = "Ⅱ"
+	pause_button.position = Vector2(0, 18)
+	pause_button.anchor_left = 1.0
+	pause_button.anchor_right = 1.0
+	pause_button.offset_left = -214
+	pause_button.offset_right = -126
+	pause_button.offset_bottom = 42
+	pause_button.focus_mode = Control.FOCUS_NONE
+	pause_button.pressed.connect(_toggle_pause)
+	root.add_child(pause_button)
 
 	var menu_button := Button.new()
 	menu_button.text = "MENU"
