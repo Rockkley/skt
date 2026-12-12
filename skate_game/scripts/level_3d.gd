@@ -34,24 +34,11 @@ func _build_materials() -> void:
 	wood = _mat(Color("b28a5d"), 0.82)
 	glass = _mat(Color(0.11, 0.27, 0.34, 0.68), 0.16, 0.45)
 	accent = _mat([Color("e6a85e"), Color("e46c50"), Color("d5a34e"), Color("b7c4c5")][level_id], 0.55, 0.18)
-	var shader := Shader.new()
-	shader.code = """
-shader_type spatial;
-render_mode diffuse_burley, specular_schlick_ggx;
-uniform vec3 base_tone : source_color = vec3(0.48, 0.49, 0.47);
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-void fragment() {
-    vec2 p = UV * 210.0;
-    float grain = hash(floor(p)) * 0.10 + hash(floor(p * 0.31)) * 0.06;
-    float fleck = smoothstep(0.91, 0.99, hash(floor(p * 2.7)));
-    float tone = 0.91 + grain - fleck * 0.08;
-    ALBEDO = base_tone * tone;
-    ROUGHNESS = 0.92;
-}
-"""
+	var shader := load("res://shaders/urban_surface.gdshader") as Shader
 	asphalt = ShaderMaterial.new()
 	asphalt.shader = shader
 	asphalt.set_shader_parameter("base_tone", [Color("747b78"), Color("575d60"), Color("64615a"), Color("4d555a")][level_id])
+	asphalt.set_shader_parameter("detail_strength", 0.82)
 
 func _mat(color: Color, roughness: float = 0.7, metallic_value: float = 0.0) -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()

@@ -47,12 +47,16 @@ var base_board_rotation := Vector3.ZERO
 var steer_amount := 0.0
 var wheel_nodes: Array[Node3D] = []
 var board_spin_offset := 0.0
+var ground_shadow: MeshInstance3D
+var ground_shadow_material: ShaderMaterial
+var steering_yaw := 0.0
 
 func _ready() -> void:
 	_setup_input()
 	_build_collision()
 	_build_board()
 	_build_skater()
+	_build_contact_shadow()
 	floor_snap_length = 0.28
 	floor_max_angle = deg_to_rad(48.0)
 	motion_mode = CharacterBody3D.MOTION_MODE_GROUNDED
@@ -102,6 +106,7 @@ func _build_board() -> void:
 		if imported_board != null:
 			imported_board.name = "Imported textured skateboard"
 			board.add_child(imported_board)
+			_normalize_board_model(imported_board)
 			_collect_wheels(imported_board)
 			return
 
@@ -152,14 +157,85 @@ func _build_skater() -> void:
 			imported_hero.rotation.y = PI
 			skater_visual.add_child(imported_hero)
 			_hide_imported_props(imported_hero)
-			hero_skeleton = _find_skeleton(imported_hero)
-			if hero_skeleton != null and hero_skeleton.get_bone_count() >= 15:
-				using_imported_hero = true
-				_cache_hero_bones()
-				return
+			if _normalize_character_model(imported_hero):
+				hero_skeleton = _find_skeleton(imported_hero)
+				if hero_skeleton != null and hero_skeleton.get_bone_count() >= 15:
+					using_imported_hero = true
+					_cache_hero_bones()
+					return
 			else:
 				skater_visual.free()
 	_build_procedural_skater()
+
+func _get_visual_bounds(root_node: Node3D) -> AABB:
+	var combined := AABB()
+	var has_bounds := false
+	var root_inverse := root_node.global_transform.affine_inverse()
+	for node in root_node.find_children("*", "VisualInstance3D", true, false):
+		if not node is VisualInstance3D:
+			continue
+		var visual := node as VisualInstance3D
+		var transform_to_root := root_inverse * visual.global_transform
+		var bounds := transform_to_root * visual.get_aabb()
+		if bounds.size.length() <= 0.0001:
+			continue
+		if has_bounds:
+			combined = combined.merge(bounds)
+		else:
+			combined = bounds
+			has_bounds = true
+	return combined
+
+func _normalize_character_model(model: Node3D) -> bool:
+	var bounds := _get_visual_bounds(model)
+	if bounds.size.y < 0.25 or bounds.size.y > 10.0:
+		return false
+	var target_height := 1.72
+	var scale_factor := target_height / bounds.size.y
+	model.scale = Vector3.ONE * scale_factor
+	model.position = Vector3(
+		-bounds.get_center().x * scale_factor,
+		-bounds.position.y * scale_factor,
+		-bounds.get_center().z * scale_factor
+	)
+	# The skater's sole plane now sits just above the deck's grip-tape surface.
+	skater_visual.position.y = 0.205
+	return true
+
+func _normalize_board_model(model: Node3D) -> void:
+	var bounds := _get_visual_bounds(model)
+	if bounds.size.length() < 0.05:
+		return
+	# Keep the imported model's proportions while matching a real skateboard length.
+	var longest_axis := maxf(bounds.size.x, bounds.size.z)
+	var scale_factor := 0.84 / maxf(longest_axis, 0.001)
+	model.scale = Vector3.ONE * scale_factor
+	var center := bounds.get_center() * scale_factor
+	model.position = Vector3(-center.x, -0.16 - bounds.position.y * scale_factor, -center.z)
+
+func _build_contact_shadow() -> void:
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(1.9, 2.35)
+	ground_shadow = MeshInstance3D.new()
+	ground_shadow.name = "Soft contact shadow"
+	ground_shadow.mesh = plane
+	ground_shadow.position.y = 0.008
+	ground_shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ground_shadow_material = ShaderMaterial.new()
+	ground_shadow_material.shader = load("res://shaders/contact_shadow.gdshader") as Shader
+	ground_shadow.material_override = ground_shadow_material
+	add_child(ground_shadow)
+
+func _update_contact_shadow(delta: float) -> void:
+	if not is_instance_valid(ground_shadow):
+		return
+	var height := maxf(global_position.y, 0.0)
+	ground_shadow.global_position = Vector3(global_position.x, 0.008, global_position.z)
+	var scale_factor := 1.0 + minf(height * 0.11, 0.48)
+	ground_shadow.scale = Vector3(scale_factor, 1.0, scale_factor)
+	var opacity := 0.34 * (1.0 - clampf(height / 3.2, 0.0, 0.82))
+	if ground_shadow_material != null:
+		ground_shadow_material.set_shader_parameter("opacity", opacity)
 
 func _build_procedural_skater() -> void:
 	skater_visual = Node3D.new()
@@ -198,6 +274,7 @@ func _build_procedural_skater() -> void:
 	backpack.height = 0.33
 	var bag := _add_mesh(torso, "Small backpack", backpack, _material(Color("37464c")), Vector3(0, -0.03, 0.215))
 	bag.scale = Vector3(1.0, 1.0, 0.56)
+	skater_visual.position.y = 0.205
 
 func _find_skeleton(root_node: Node) -> Skeleton3D:
 	if root_node is Skeleton3D:
@@ -241,10 +318,13 @@ func _update_hero_bones(delta: float, grounded: bool, crouch: float, stride: flo
 	_set_hero_bone_pose("rightarm", Vector3(air_spread, 0.0, 0.22 + push_swing), blend)
 	_set_hero_bone_pose("leftforearm", Vector3(0.0, 0.0, -0.10 - push_swing * 0.6), blend)
 	_set_hero_bone_pose("rightforearm", Vector3(0.0, 0.0, 0.10 + push_swing * 0.6), blend)
-	_set_hero_bone_pose("leftupleg", Vector3(0.10 + stride * 0.12 + push_swing, 0.0, 0.0), blend)
-	_set_hero_bone_pose("rightupleg", Vector3(-0.10 - stride * 0.12 - push_swing, 0.0, 0.0), blend)
-	_set_hero_bone_pose("leftleg", Vector3(-0.10 - push_swing * 0.5, 0.0, 0.0), blend)
-	_set_hero_bone_pose("rightleg", Vector3(0.10 + push_swing * 0.5, 0.0, 0.0), blend)
+	var knee_bend := 0.24 if grounded else 0.10
+	_set_hero_bone_pose("leftupleg", Vector3(0.13 + stride * 0.10 + push_swing, 0.0, 0.035), blend)
+	_set_hero_bone_pose("rightupleg", Vector3(-0.13 - stride * 0.10 - push_swing, 0.0, -0.035), blend)
+	_set_hero_bone_pose("leftleg", Vector3(-knee_bend - push_swing * 0.5, 0.0, 0.0), blend)
+	_set_hero_bone_pose("rightleg", Vector3(knee_bend + push_swing * 0.5, 0.0, 0.0), blend)
+	_set_hero_bone_pose("leftfoot", Vector3(0.02, 0.0, 0.04), blend)
+	_set_hero_bone_pose("rightfoot", Vector3(-0.02, 0.0, -0.04), blend)
 
 func _collect_wheels(root_node: Node) -> void:
 	for child in root_node.get_children():
@@ -327,6 +407,7 @@ func _physics_process(delta: float) -> void:
 		_reset_run()
 	if bailed_state:
 		bail_clock -= delta
+		_update_contact_shadow(delta)
 		if bail_clock <= 0.0:
 			_respawn()
 		return
@@ -388,6 +469,7 @@ func _physics_process(delta: float) -> void:
 		_complete_lap()
 
 	_update_pose(delta, is_on_floor())
+	_update_contact_shadow(delta)
 
 func _ollie() -> void:
 	velocity.y = OLLIE_IMPULSE + minf(absf(velocity.z) * 0.035, 1.2)
@@ -448,7 +530,7 @@ func _process_grind(delta: float) -> void:
 
 func _land(impact_speed: float) -> void:
 	trick_active = false
-	board.rotation = Vector3.ZERO
+	board.rotation = Vector3(0.0, steering_yaw, 0.0)
 	board.position.y = 0.16
 	landing_shake = clampf(impact_speed / 19.0, 0.0, 1.0)
 	if impact_speed > 16.7:
@@ -500,22 +582,31 @@ func _update_pose(delta: float, grounded: bool) -> void:
 		if push_pose:
 			right_target -= 0.58 + maxf(0.0, -stride) * 0.18
 		right_leg.rotation.x = lerpf(right_leg.rotation.x, right_target, 1.0 - exp(-9.0 * delta))
+	var steer_speed := clampf(absf(velocity.z) / MAX_SPEED, 0.0, 1.0)
+	steering_yaw = -steer_amount * lerpf(0.20, 0.38, steer_speed)
 	if trick_active:
 		var phase := clampf(trick_clock / trick_duration, 0.0, 1.0)
 		var wave := sin(phase * TAU)
-		board.rotation.z = wave * PI * trick_flip
-		board.rotation.y = phase * TAU * trick_shove + phase * PI * trick_spin
+		board.rotation.z = wave * PI * trick_flip - steer_amount * 0.06
+		board.rotation.y = phase * TAU * trick_shove + phase * PI * trick_spin + steering_yaw * 0.28
 		board.position.y = 0.22 + sin(phase * PI) * 0.13
 		if absf(trick_spin) > 0.0:
-			skater_visual.rotation.y = phase * PI * trick_spin
-	elif grounded and not grinding:
-		board.rotation = board.rotation.lerp(Vector3(0.0, 0.0, 0.0), 1.0 - exp(-10.0 * delta))
+			skater_visual.rotation.y = phase * PI * trick_spin + steering_yaw * 0.65
+	else:
+		var target_roll := -steer_amount * (0.08 + steer_speed * 0.10)
+		var target_pitch := -0.16 if grounded and Input.is_action_pressed("manual") else 0.0
+		if not grounded:
+			target_pitch = clampf(-velocity.y * 0.008, -0.10, 0.12)
+		var blend := 1.0 - exp(-9.0 * delta)
+		board.rotation.x = lerpf(board.rotation.x, target_pitch, blend)
+		board.rotation.y = lerp_angle(board.rotation.y, steering_yaw, blend)
+		board.rotation.z = lerpf(board.rotation.z, target_roll, blend)
 		board.position.y = lerpf(board.position.y, 0.16, 1.0 - exp(-10.0 * delta))
-		skater_visual.rotation.y = lerp_angle(skater_visual.rotation.y, 0.0, 1.0 - exp(-8.0 * delta))
-		if Input.is_action_pressed("manual"):
-			board.rotation.x = lerpf(board.rotation.x, -0.16, 1.0 - exp(-8.0 * delta))
+		var body_yaw := steering_yaw * 0.72
+		skater_visual.rotation.y = lerp_angle(skater_visual.rotation.y, body_yaw, 1.0 - exp(-7.0 * delta))
+		skater_visual.rotation.z = lerpf(skater_visual.rotation.z, -steer_amount * 0.045, blend)
 	if grounded and absf(velocity.z) > 0.6:
-		board.rotation.x = lerpf(board.rotation.x, 0.0, 1.0 - exp(-8.0 * delta))
+		board.rotation.x = lerpf(board.rotation.x, -0.025, 1.0 - exp(-8.0 * delta))
 	if using_imported_hero:
 		_update_hero_bones(delta, grounded, crouch, stride, push_pose)
 	for wheel in wheel_nodes:

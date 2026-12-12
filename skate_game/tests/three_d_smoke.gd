@@ -58,6 +58,11 @@ func _run_test() -> void:
 		push_error("3D smoke test: imported hero character missing")
 		quit(1)
 		return
+	var visual_root := found_skater.get_node_or_null("Skater model") as Node3D
+	if visual_root == null or absf(visual_root.position.y - 0.205) > 0.01:
+		push_error("3D smoke test: skater feet are not aligned to the skateboard deck")
+		quit(1)
+		return
 	var hero_skeleton := _find_skeleton(imported_character)
 	if hero_skeleton == null or hero_skeleton.get_bone_count() < 15:
 		push_error("3D smoke test: imported skater skeleton is missing or incomplete")

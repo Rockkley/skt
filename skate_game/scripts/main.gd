@@ -34,14 +34,26 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if is_instance_valid(skater) and is_instance_valid(camera):
 		var speed := absf(skater.velocity.z)
-		var target_position := skater.global_position + Vector3(0.0, 4.2 + minf(speed * 0.025, 0.45), 8.2 + minf(speed * 0.10, 1.6))
-		var blend := 1.0 - exp(-4.8 * delta)
-		camera.global_position = camera.global_position.lerp(target_position, blend)
-		var look_target := skater.global_position + Vector3(0.0, 1.05, -3.0 - minf(speed * 0.08, 1.2))
+		var speed_ratio := clampf(speed / Skater3D.MAX_SPEED, 0.0, 1.0)
+		var steer := skater.steer_amount
+		var airborne := not skater.is_on_floor()
+		# Tighter chase distance with speed-based breathing room for long transfers.
+		var camera_height := 2.75 + speed_ratio * 0.30 + (0.28 if airborne else 0.0)
+		var camera_distance := 5.25 + speed_ratio * 0.85
+		var camera_side := -steer * (0.30 + speed_ratio * 0.25)
+		var target_position := skater.global_position + Vector3(camera_side, camera_height, camera_distance)
+		var follow_blend := 1.0 - exp(-7.0 * delta)
+		camera.global_position = camera.global_position.lerp(target_position, follow_blend)
+		var velocity_lookahead := Vector3(skater.velocity.x * 0.12, clampf(skater.velocity.y * 0.035, -0.28, 0.55), 0.0)
+		var look_target := skater.global_position + velocity_lookahead + Vector3(steer * 0.34, 1.02, -1.72 - speed_ratio * 0.62)
 		if camera_shake > 0.0:
-			camera_shake = maxf(0.0, camera_shake - delta)
-			look_target.y += sin(Time.get_ticks_msec() * 0.06) * camera_shake * 0.10
+			camera_shake = maxf(0.0, camera_shake - delta * 2.8)
+			look_target.y += sin(Time.get_ticks_msec() * 0.06) * camera_shake * 0.09
 		camera.look_at(look_target, Vector3.UP)
+		var desired_bank := -steer * deg_to_rad(2.8) * speed_ratio
+		camera.rotation.z = lerpf(camera.rotation.z, desired_bank, 1.0 - exp(-5.5 * delta))
+		var desired_fov := 60.0 + speed_ratio * 5.5 + (1.0 if airborne else 0.0)
+		camera.fov = lerpf(camera.fov, desired_fov, 1.0 - exp(-2.8 * delta))
 		if is_instance_valid(speed_label):
 			speed_label.text = "%02d KM/H" % int(speed * 3.6)
 
@@ -66,13 +78,17 @@ func _build_lighting(level_id: int) -> void:
 	environment.background_mode = Environment.BG_SKY
 	environment.sky = sky
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	environment.ambient_light_energy = 0.72
+	environment.ambient_light_energy = 0.76
 	environment.reflected_light_source = Environment.REFLECTION_SOURCE_BG
 	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	environment.tonemap_exposure = 1.05
-	environment.glow_enabled = level_id == 1
-	environment.glow_intensity = 0.28
-	environment.glow_strength = 0.55
+	environment.tonemap_exposure = 1.02
+	environment.glow_enabled = true
+	environment.glow_intensity = 0.20
+	environment.glow_strength = 0.50
+	environment.ssao_enabled = true
+	environment.ssao_radius = 1.05
+	environment.ssao_intensity = 1.35
+	environment.ssao_power = 1.25
 	world_environment = WorldEnvironment.new()
 	world_environment.environment = environment
 	add_child(world_environment)
@@ -227,12 +243,12 @@ func _start_level(level_id: int) -> void:
 
 	camera = Camera3D.new()
 	camera.current = true
-	camera.fov = 68.0
-	camera.near = 0.08
+	camera.fov = 60.0
+	camera.near = 0.06
 	camera.far = 260.0
-	camera.position = skater.position + Vector3(0, 4.2, 8.2)
+	camera.position = skater.position + Vector3(0, 2.75, 5.25)
 	add_child(camera)
-	camera.look_at(skater.position + Vector3(0, 1.0, -3), Vector3.UP)
+	camera.look_at(skater.position + Vector3(0, 1.02, -1.72), Vector3.UP)
 
 	_build_hud()
 	_on_message_changed("PUSH TO BUILD SPEED  ·  SPACE TO OLLIE")
