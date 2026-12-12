@@ -1,10 +1,18 @@
 extends Node2D
 
-const LEVEL_END: float = 12800.0
+const LEVEL_END := 12800.0
 const LIGHT_GLOW: Texture2D = preload("res://assets/glow.svg")
 
+var level_id := 0
 var rails: Array[Dictionary] = []
+var surfaces: Array[Dictionary] = []
 var font: Font
+
+func configure(value: int) -> void:
+    level_id = clampi(value, 0, 3)
+
+func get_level_end() -> float:
+    return LEVEL_END
 
 func _ready() -> void:
     font = ThemeDB.fallback_font
@@ -13,7 +21,7 @@ func _ready() -> void:
     _add_lights()
     queue_redraw()
 
-func _add_rect_solid(x1: float, top: float, x2: float, bottom: float) -> void:
+func _add_rect_surface(x1: float, top: float, x2: float, bottom: float, color: Color = Color()) -> void:
     var body := StaticBody2D.new()
     body.collision_layer = 1
     body.collision_mask = 0
@@ -24,8 +32,9 @@ func _add_rect_solid(x1: float, top: float, x2: float, bottom: float) -> void:
     collision.position = Vector2((x1 + x2) * 0.5, (top + bottom) * 0.5)
     body.add_child(collision)
     add_child(body)
+    surfaces.append({"points":PackedVector2Array([Vector2(x1,top),Vector2(x2,top),Vector2(x2,bottom),Vector2(x1,bottom)]),"color":color})
 
-func _add_solid_polygon(points: PackedVector2Array) -> void:
+func _add_poly_surface(points: PackedVector2Array, color: Color = Color()) -> void:
     var body := StaticBody2D.new()
     body.collision_layer = 1
     body.collision_mask = 0
@@ -34,74 +43,143 @@ func _add_solid_polygon(points: PackedVector2Array) -> void:
     collision.polygon = points
     body.add_child(collision)
     add_child(body)
+    surfaces.append({"points":points,"color":color})
 
 func _build_collision() -> void:
-    _add_rect_solid(0.0, 600.0, 1700.0, 1100.0)
-    _add_solid_polygon(PackedVector2Array([
-        Vector2(1680, 600), Vector2(1880, 500), Vector2(2070, 430),
-        Vector2(2280, 430), Vector2(2280, 1100), Vector2(1680, 1100)
-    ]))
-    _add_rect_solid(2280.0, 430.0, 2730.0, 1100.0)
-    _add_solid_polygon(PackedVector2Array([
-        Vector2(2730, 430), Vector2(2940, 505), Vector2(3150, 600),
-        Vector2(3150, 1100), Vector2(2730, 1100)
-    ]))
-    _add_rect_solid(3150.0, 600.0, 3380.0, 1100.0)
+    match level_id:
+        0: _build_riverside()
+        1: _build_downtown()
+        2: _build_harbor()
+        3: _build_hillside()
+    _add_rect_surface(LEVEL_END - 300, 600, LEVEL_END, 1100)
 
+func _build_riverside() -> void:
+    var concrete := Color("#56616a")
+    _add_rect_surface(0,600,1420,1100)
+    _add_poly_surface(PackedVector2Array([Vector2(1420,600),Vector2(1720,500),Vector2(2020,445),Vector2(2260,445),Vector2(2260,1100),Vector2(1420,1100)]), concrete)
+    _add_rect_surface(2260,445,2800,1100,Color("#384650"))
+    _add_poly_surface(PackedVector2Array([Vector2(2800,445),Vector2(3020,510),Vector2(3230,600),Vector2(3230,1100),Vector2(2800,1100)]), concrete)
+    _add_rect_surface(3230,600,3460,1100)
     for i in range(9):
-        var x := 3380.0 + float(i) * 42.0
+        var x := 3460.0 + float(i) * 42.0
         var top := 600.0 - float(i) * 15.0
-        _add_rect_solid(x, top, x + 45.0, 1100.0)
-    _add_rect_solid(3760.0, 465.0, 4250.0, 1100.0)
-    _add_solid_polygon(PackedVector2Array([
-        Vector2(4250, 465), Vector2(4480, 530), Vector2(4700, 600),
-        Vector2(4700, 1100), Vector2(4250, 1100)
-    ]))
-    _add_rect_solid(4700.0, 600.0, 5050.0, 1100.0)
-
-    _add_solid_polygon(PackedVector2Array([
-        Vector2(5050, 600), Vector2(5350, 475), Vector2(5550, 475),
-        Vector2(5550, 1100), Vector2(5050, 1100)
-    ]))
-    _add_rect_solid(5550.0, 475.0, 5780.0, 1100.0)
-    _add_solid_polygon(PackedVector2Array([
-        Vector2(5780, 475), Vector2(6070, 600), Vector2(6070, 1100),
-        Vector2(5780, 1100)
-    ]))
-    _add_rect_solid(6070.0, 600.0, 6500.0, 1100.0)
-
-    _add_solid_polygon(PackedVector2Array([
-        Vector2(6500, 455), Vector2(6700, 505), Vector2(6910, 570),
-        Vector2(7110, 600), Vector2(7310, 570), Vector2(7510, 505),
-        Vector2(7710, 455), Vector2(7710, 1100), Vector2(6500, 1100)
-    ]))
-    _add_rect_solid(7710.0, 600.0, 8650.0, 1100.0)
-
+        _add_rect_surface(x,top,x+44,1100,concrete)
+    _add_rect_surface(3850,465,4350,1100,Color("#48555e"))
+    _add_poly_surface(PackedVector2Array([Vector2(4350,465),Vector2(4590,530),Vector2(4830,600),Vector2(4830,1100),Vector2(4350,1100)]), concrete)
+    _add_rect_surface(4830,600,5230,1100)
+    _add_poly_surface(PackedVector2Array([Vector2(5230,600),Vector2(5520,470),Vector2(5760,470),Vector2(5760,1100),Vector2(5230,1100)]), concrete)
+    _add_rect_surface(5760,470,5980,1100)
+    _add_poly_surface(PackedVector2Array([Vector2(5980,470),Vector2(6280,600),Vector2(6280,1100),Vector2(5980,1100)]), concrete)
+    _add_rect_surface(6280,600,6770,1100)
+    _add_poly_surface(PackedVector2Array([Vector2(6770,455),Vector2(6970,505),Vector2(7180,570),Vector2(7380,600),Vector2(7580,570),Vector2(7780,505),Vector2(7980,455),Vector2(7980,1100),Vector2(6770,1100)]), Color("#667178"))
+    _add_rect_surface(7980,600,8920,1100)
     for i in range(8):
-        var x2 := 8650.0 + float(i) * 40.0
+        var x2 := 8920.0 + float(i) * 40.0
         var top2 := 600.0 - float(i) * 16.0
-        _add_rect_solid(x2, top2, x2 + 43.0, 1100.0)
-    _add_rect_solid(8970.0, 488.0, 9360.0, 1100.0)
-    _add_rect_solid(9360.0, 600.0, 9600.0, 1100.0)
-    _add_rect_solid(9600.0, 515.0, 10400.0, 1100.0)
-    _add_solid_polygon(PackedVector2Array([
-        Vector2(10400, 515), Vector2(10680, 600), Vector2(10680, 1100),
-        Vector2(10400, 1100)
-    ]))
-    _add_rect_solid(10680.0, 600.0, LEVEL_END, 1100.0)
+        _add_rect_surface(x2,top2,x2+43,1100,concrete)
+    _add_rect_surface(9270,488,9670,1100,Color("#48555e"))
+    _add_rect_surface(9670,600,9910,1100)
+    _add_rect_surface(9910,515,10710,1100,concrete)
+    _add_poly_surface(PackedVector2Array([Vector2(10710,515),Vector2(10990,600),Vector2(10990,1100),Vector2(10710,1100)]), concrete)
+    _add_rect_surface(10990,600,LEVEL_END,1100)
+
+func _build_downtown() -> void:
+    var concrete := Color("#535e69")
+    _add_rect_surface(0,600,980,1100)
+    _add_rect_surface(980,525,1320,1100,Color("#6d7374"))
+    _add_rect_surface(1320,600,1820,1100)
+    _add_poly_surface(PackedVector2Array([Vector2(1820,600),Vector2(2060,555),Vector2(2290,490),Vector2(2520,490),Vector2(2520,1100),Vector2(1820,1100)]),concrete)
+    _add_rect_surface(2520,490,3030,1100,Color("#454f5b"))
+    _add_rect_surface(3030,600,3320,1100)
+    for i in range(11):
+        var x := 3320.0 + float(i) * 38.0
+        var top := 600.0 - float(i) * 14.0
+        _add_rect_surface(x,top,x+40,1100,concrete)
+    _add_rect_surface(3760,446,4230,1100,Color("#667178"))
+    _add_rect_surface(4230,600,4660,1100)
+    _add_poly_surface(PackedVector2Array([Vector2(4660,600),Vector2(4930,465),Vector2(5100,465),Vector2(5100,1100),Vector2(4660,1100)]),concrete)
+    _add_rect_surface(5100,465,5550,1100,Color("#46525d"))
+    _add_poly_surface(PackedVector2Array([Vector2(5550,465),Vector2(5800,530),Vector2(6040,600),Vector2(6040,1100),Vector2(5550,1100)]),concrete)
+    _add_rect_surface(6040,600,6720,1100)
+    _add_rect_surface(6720,500,7190,1100,Color("#72777a"))
+    _add_rect_surface(7190,600,7700,1100)
+    _add_poly_surface(PackedVector2Array([Vector2(7700,600),Vector2(7980,490),Vector2(8200,490),Vector2(8200,1100),Vector2(7700,1100)]),concrete)
+    _add_rect_surface(8200,490,8700,1100,Color("#45525d"))
+    _add_rect_surface(8700,600,LEVEL_END,1100)
+
+func _build_harbor() -> void:
+    var concrete := Color("#5e6566")
+    _add_rect_surface(0,600,1150,1100)
+    _add_rect_surface(1150,535,1650,1100,Color("#69716e"))
+    _add_rect_surface(1650,600,2230,1100)
+    _add_poly_surface(PackedVector2Array([Vector2(2230,600),Vector2(2450,535),Vector2(2650,470),Vector2(3040,470),Vector2(3040,1100),Vector2(2230,1100)]),concrete)
+    _add_rect_surface(3040,470,3690,1100,Color("#485a60"))
+    _add_rect_surface(3690,600,4110,1100)
+    _add_rect_surface(4110,510,4860,1100,Color("#8a6c51"))
+    _add_rect_surface(4860,600,5270,1100)
+    _add_poly_surface(PackedVector2Array([Vector2(5270,600),Vector2(5500,480),Vector2(5730,480),Vector2(5730,1100),Vector2(5270,1100)]),concrete)
+    _add_rect_surface(5730,480,6320,1100,Color("#4e6063"))
+    _add_rect_surface(6320,600,6900,1100)
+    _add_rect_surface(6900,515,7420,1100,Color("#8a6c51"))
+    _add_rect_surface(7420,600,8020,1100)
+    _add_poly_surface(PackedVector2Array([Vector2(8020,600),Vector2(8240,505),Vector2(8420,505),Vector2(8420,1100),Vector2(8020,1100)]),concrete)
+    _add_rect_surface(8420,505,9010,1100,Color("#4a6065"))
+    _add_rect_surface(9010,600,LEVEL_END,1100)
+
+func _build_hillside() -> void:
+    var concrete := Color("#606d6b")
+    _add_rect_surface(0,600,1050,1100)
+    _add_poly_surface(PackedVector2Array([Vector2(1050,600),Vector2(1340,565),Vector2(1600,505),Vector2(1950,475),Vector2(1950,1100),Vector2(1050,1100)]),concrete)
+    _add_rect_surface(1950,475,2530,1100,Color("#485d60"))
+    _add_poly_surface(PackedVector2Array([Vector2(2530,475),Vector2(2820,520),Vector2(3100,600),Vector2(3100,1100),Vector2(2530,1100)]),concrete)
+    _add_rect_surface(3100,600,3750,1100)
+    _add_poly_surface(PackedVector2Array([Vector2(3750,600),Vector2(4040,515),Vector2(4300,465),Vector2(4600,465),Vector2(4600,1100),Vector2(3750,1100)]),concrete)
+    _add_rect_surface(4600,465,5050,1100,Color("#4d625d"))
+    _add_poly_surface(PackedVector2Array([Vector2(5050,465),Vector2(5300,530),Vector2(5560,600),Vector2(5560,1100),Vector2(5050,1100)]),concrete)
+    _add_rect_surface(5560,600,6100,1100)
+    _add_poly_surface(PackedVector2Array([Vector2(6100,600),Vector2(6410,480),Vector2(6700,480),Vector2(6700,1100),Vector2(6100,1100)]),Color("#6c7870"))
+    _add_rect_surface(6700,480,7260,1100,Color("#4d625d"))
+    _add_poly_surface(PackedVector2Array([Vector2(7260,480),Vector2(7560,550),Vector2(7850,600),Vector2(7850,1100),Vector2(7260,1100)]),concrete)
+    _add_rect_surface(7850,600,LEVEL_END,1100)
 
 func _build_rails() -> void:
-    rails = [
-        {"a": Vector2(3330, 510), "b": Vector2(3790, 365), "name": "STAIR RAIL"},
-        {"a": Vector2(3880, 445), "b": Vector2(4230, 445), "name": "LEDGE"},
-        {"a": Vector2(5260, 450), "b": Vector2(5520, 450), "name": "KICKER RAIL"},
-        {"a": Vector2(6500, 455), "b": Vector2(6700, 505), "name": "BOWL COPING"},
-        {"a": Vector2(7510, 505), "b": Vector2(7710, 455), "name": "BOWL COPING"},
-        {"a": Vector2(8620, 520), "b": Vector2(9000, 390), "name": "STAIR RAIL"},
-        {"a": Vector2(9580, 490), "b": Vector2(10380, 490), "name": "LONG LEDGE"}
-    ]
+    match level_id:
+        0:
+            rails = [
+                {"a":Vector2(3360,510),"b":Vector2(3860,355),"name":"STAIR RAIL"},
+                {"a":Vector2(3900,445),"b":Vector2(4350,445),"name":"LOW LEDGE"},
+                {"a":Vector2(5400,455),"b":Vector2(5750,455),"name":"KICKER RAIL"},
+                {"a":Vector2(6790,455),"b":Vector2(7000,510),"name":"BOWL COPING"},
+                {"a":Vector2(7770,510),"b":Vector2(7980,455),"name":"BOWL COPING"},
+                {"a":Vector2(8850,515),"b":Vector2(9300,375),"name":"STAIR RAIL"}
+            ]
+        1:
+            rails = [
+                {"a":Vector2(970,500),"b":Vector2(1320,500),"name":"BANK LEDGE"},
+                {"a":Vector2(3340,510),"b":Vector2(3800,355),"name":"DOUBLE SET"},
+                {"a":Vector2(3800,435),"b":Vector2(4230,435),"name":"PLAZA LEDGE"},
+                {"a":Vector2(4930,455),"b":Vector2(5100,455),"name":"ROOFTOP RAIL"},
+                {"a":Vector2(6740,480),"b":Vector2(7190,480),"name":"PLAZA LEDGE"},
+                {"a":Vector2(7980,480),"b":Vector2(8200,480),"name":"DOWN RAIL"}
+            ]
+        2:
+            rails = [
+                {"a":Vector2(1130,465),"b":Vector2(1650,465),"name":"CONTAINER EDGE"},
+                {"a":Vector2(4110,455),"b":Vector2(4860,455),"name":"LOADING DOCK"},
+                {"a":Vector2(5480,440),"b":Vector2(5730,440),"name":"DOCK RAIL"},
+                {"a":Vector2(6900,460),"b":Vector2(7420,460),"name":"CONTAINER TOP"},
+                {"a":Vector2(8240,450),"b":Vector2(8420,450),"name":"SHIP RAIL"}
+            ]
+        3:
+            rails = [
+                {"a":Vector2(1260,535),"b":Vector2(1950,425),"name":"DOWNHILL RAIL"},
+                {"a":Vector2(4040,480),"b":Vector2(4600,430),"name":"RIDGE RAIL"},
+                {"a":Vector2(5050,480),"b":Vector2(5560,550),"name":"BANK COPING"},
+                {"a":Vector2(6410,465),"b":Vector2(6700,465),"name":"HILLTOP LEDGE"},
+                {"a":Vector2(7260,450),"b":Vector2(7850,560),"name":"DOWNHILL COPING"}
+            ]
 
-func get_rail_near(point: Vector2, max_distance: float = 78.0) -> Dictionary:
+func get_rail_near(point: Vector2, max_distance: float = 82.0) -> Dictionary:
     var best: Dictionary = {}
     var best_distance := max_distance
     for rail in rails:
@@ -114,212 +192,73 @@ func get_rail_near(point: Vector2, max_distance: float = 78.0) -> Dictionary:
     return best
 
 func _add_lights() -> void:
-    var positions: Array[Vector2] = [
-        Vector2(620, 315), Vector2(2480, 280), Vector2(4430, 300),
-        Vector2(6240, 300), Vector2(8200, 285), Vector2(10000, 290),
-        Vector2(11720, 310)
-    ]
+    var positions: Array[Vector2] = [Vector2(620,315),Vector2(2480,280),Vector2(4430,300),Vector2(6240,300),Vector2(8200,285),Vector2(10000,290),Vector2(11720,310)]
     for i in range(positions.size()):
         var lamp := PointLight2D.new()
         lamp.texture = LIGHT_GLOW
         lamp.position = positions[i]
-        lamp.color = Color(0.32, 0.76, 1.0) if i % 2 == 0 else Color(1.0, 0.48, 0.27)
-        lamp.energy = 0.85
-        lamp.texture_scale = 3.1
+        lamp.color = Color(0.32,0.76,1.0) if i % 2 == 0 else Color(1.0,0.48,0.27)
+        lamp.energy = 0.68
+        lamp.texture_scale = 2.7
         lamp.shadow_enabled = false
         add_child(lamp)
 
-func _draw_surface(points: PackedVector2Array, color: Color) -> void:
-    draw_colored_polygon(points, color)
-    var edge := PackedVector2Array()
-    for point in points:
-        if point.y < 800.0:
-            edge.append(point)
-    if edge.size() > 1:
-        draw_polyline(edge, Color(0.76, 0.82, 0.82, 0.78), 5.0, true)
-
-func _draw_rail(a: Vector2, b: Vector2, posts: int = 6) -> void:
-    draw_line(a + Vector2(0, 7), b + Vector2(0, 7), Color(0.025, 0.035, 0.05), 13.0, true)
-    draw_line(a, b, Color(0.43, 0.56, 0.63), 8.0, true)
-    draw_line(a + Vector2(0, -2), b + Vector2(0, -2), Color(0.88, 0.94, 0.91), 2.0, true)
-    for i in range(posts):
-        var t := float(i) / maxf(1.0, float(posts - 1))
-        var p := a.lerp(b, t)
-        draw_line(p + Vector2(0, 5), p + Vector2(0, 52), Color(0.22, 0.31, 0.38), 6.0, true)
+func _surface_color(index: int) -> Color:
+    var value: Color = surfaces[index]["color"]
+    if value == Color():
+        match level_id:
+            0: value = Color("#59656d")
+            1: value = Color("#505b67")
+            2: value = Color("#56666a")
+            3: value = Color("#626e68")
+    return value
 
 func _draw() -> void:
-    draw_rect(Rect2(0, 300, LEVEL_END, 300), Color(0.11, 0.13, 0.19))
-    draw_rect(Rect2(0, 565, LEVEL_END, 170), Color(0.035, 0.05, 0.075))
-    for row in range(4):
-        var y := 325.0 + float(row) * 58.0
-        for col in range(92):
-            var x := float(col) * 142.0 + (71.0 if row % 2 == 1 else 0.0)
-            draw_rect(Rect2(x, y, 135.0, 3.0), Color(0.24, 0.28, 0.38, 0.55))
-            draw_line(Vector2(x + 65.0, y + 3.0), Vector2(x + 65.0, y + 52.0), Color(0.24, 0.28, 0.38, 0.35), 2.0)
+    draw_rect(Rect2(0,300,LEVEL_END,300), Color("#1b2731"))
+    for i in range(surfaces.size()):
+        var points: PackedVector2Array = surfaces[i]["points"]
+        var color := _surface_color(i)
+        draw_colored_polygon(points, color)
+        var top := PackedVector2Array()
+        for p in points:
+            if p.y < 800.0:
+                top.append(p)
+        if top.size() > 1:
+            draw_polyline(top, Color("#c3c5bd"), 4.5, true)
+            draw_polyline(top, Color(0.98,0.83,0.63,0.18), 1.3, true)
 
-    draw_string(font, Vector2(180, 420), "KEEP YOUR WHEELS MOVING", HORIZONTAL_ALIGNMENT_LEFT, -1, 31, Color(0.20, 0.82, 0.82, 0.75))
-    draw_string(font, Vector2(2380, 392), "NIGHT SHIFT", HORIZONTAL_ALIGNMENT_LEFT, -1, 34, Color(1.0, 0.48, 0.28, 0.82))
-    draw_string(font, Vector2(6200, 420), "NO RULES / JUST LINES", HORIZONTAL_ALIGNMENT_LEFT, -1, 30, Color(0.89, 0.74, 0.37, 0.78))
-    draw_string(font, Vector2(10420, 420), "PUSH FURTHER", HORIZONTAL_ALIGNMENT_LEFT, -1, 32, Color(0.25, 0.78, 0.92, 0.78))
-
-    var ground := Color(0.15, 0.18, 0.22)
-    var concrete := Color(0.34, 0.39, 0.43)
-    _draw_surface(PackedVector2Array([Vector2(0, 600), Vector2(1700, 600), Vector2(1700, 1100), Vector2(0, 1100)]), ground)
-    _draw_surface(PackedVector2Array([Vector2(1680, 600), Vector2(1880, 500), Vector2(2070, 430), Vector2(2280, 430), Vector2(2280, 1100), Vector2(1680, 1100)]), concrete)
-    _draw_surface(PackedVector2Array([Vector2(2280, 430), Vector2(2730, 430), Vector2(2730, 1100), Vector2(2280, 1100)]), ground.darkened(0.12))
-    _draw_surface(PackedVector2Array([Vector2(2730, 430), Vector2(2940, 505), Vector2(3150, 600), Vector2(3150, 1100), Vector2(2730, 1100)]), concrete)
-    _draw_surface(PackedVector2Array([Vector2(3150, 600), Vector2(3380, 600), Vector2(3380, 1100), Vector2(3150, 1100)]), ground)
-    for i in range(9):
-        var x := 3380.0 + float(i) * 42.0
-        var top := 600.0 - float(i) * 15.0
-        draw_rect(Rect2(x, top, 45, 1100.0 - top), concrete)
-        draw_rect(Rect2(x, top, 45, 7), Color(0.72, 0.77, 0.78))
-        draw_line(Vector2(x, top + 11), Vector2(x + 42, top + 11), Color(0.12, 0.17, 0.21), 2.0)
-    draw_rect(Rect2(3760, 465, 490, 635), concrete)
-    draw_rect(Rect2(3760, 465, 490, 6), Color(0.78, 0.82, 0.81))
-
-    _draw_surface(PackedVector2Array([Vector2(4250, 465), Vector2(4480, 530), Vector2(4700, 600), Vector2(4700, 1100), Vector2(4250, 1100)]), concrete)
-    _draw_surface(PackedVector2Array([Vector2(4700, 600), Vector2(5050, 600), Vector2(5050, 1100), Vector2(4700, 1100)]), ground)
-    _draw_surface(PackedVector2Array([Vector2(5050, 600), Vector2(5350, 475), Vector2(5550, 475), Vector2(5550, 1100), Vector2(5050, 1100)]), concrete)
-    draw_rect(Rect2(5550, 475, 230, 625), ground.darkened(0.1))
-    _draw_surface(PackedVector2Array([Vector2(5780, 475), Vector2(6070, 600), Vector2(6070, 1100), Vector2(5780, 1100)]), concrete)
-    _draw_surface(PackedVector2Array([Vector2(6070, 600), Vector2(6500, 600), Vector2(6500, 1100), Vector2(6070, 1100)]), ground)
-    _draw_surface(PackedVector2Array([Vector2(6500, 455), Vector2(6700, 505), Vector2(6910, 570), Vector2(7110, 600), Vector2(7310, 570), Vector2(7510, 505), Vector2(7710, 455), Vector2(7710, 1100), Vector2(6500, 1100)]), concrete)
-    _draw_surface(PackedVector2Array([Vector2(7710, 600), Vector2(8650, 600), Vector2(8650, 1100), Vector2(7710, 1100)]), ground)
-    for i in range(8):
-        var x2 := 8650.0 + float(i) * 40.0
-        var top2 := 600.0 - float(i) * 16.0
-        draw_rect(Rect2(x2, top2, 43, 1100.0 - top2), concrete)
-        draw_rect(Rect2(x2, top2, 43, 7), Color(0.72, 0.77, 0.78))
-    draw_rect(Rect2(8970, 488, 390, 612), concrete)
-    draw_rect(Rect2(8970, 488, 390, 6), Color(0.78, 0.82, 0.81))
-    draw_rect(Rect2(9360, 600, 240, 500), ground)
-    draw_rect(Rect2(9600, 515, 800, 585), concrete)
-    draw_rect(Rect2(9600, 515, 800, 6), Color(0.78, 0.82, 0.81))
-    _draw_surface(PackedVector2Array([Vector2(10400, 515), Vector2(10680, 600), Vector2(10680, 1100), Vector2(10400, 1100)]), concrete)
-    _draw_surface(PackedVector2Array([Vector2(10680, 600), Vector2(LEVEL_END, 600), Vector2(LEVEL_END, 1100), Vector2(10680, 1100)]), ground)
+    var title := ["RIVERSIDE PARK","DOWNTOWN","THE HARBOR","HILLSIDE RUN"][level_id]
+    var subtitle := ["PARK FLOW / NIGHT SESSION","CITY LINES / STREET TECH","DOCKS / STEEL / SPEED","DOWNHILL / TRANSITIONS"][level_id]
+    draw_string(font, Vector2(180,420), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 33, Color("#f4c789"))
+    draw_string(font, Vector2(182,448), subtitle, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.78,0.86,0.85,0.74))
 
     var rng := RandomNumberGenerator.new()
-    rng.seed = 4812026
-    for i in range(1900):
-        var px := rng.randf_range(0.0, LEVEL_END)
-        var py := rng.randf_range(610.0, 1050.0)
-        var shade := rng.randf_range(0.04, 0.13)
-        draw_circle(Vector2(px, py), rng.randf_range(0.6, 1.8), Color(shade, shade * 1.1, shade * 1.25, 0.45))
+    rng.seed = 4812026 + level_id * 99
+    for i in range(1150):
+        var x := rng.randf_range(0.0,LEVEL_END)
+        var y := rng.randf_range(612.0,1080.0)
+        var length := rng.randf_range(4.0,32.0)
+        var alpha := rng.randf_range(0.025,0.11)
+        draw_line(Vector2(x,y),Vector2(x+length,y+rng.randf_range(-1.0,1.0)),Color(0.85,0.89,0.86,alpha),rng.randf_range(0.7,2.0),true)
+
+    # Curbs, expansion seams and drainage give the pavement scale.
+    for x in range(200, int(LEVEL_END), 340):
+        draw_line(Vector2(x,610),Vector2(x+18,615),Color(0.03,0.04,0.05,0.26),2.0)
+        draw_line(Vector2(x+120,625),Vector2(x+210,625),Color(0.82,0.85,0.82,0.10),1.4)
+    for x in [720.0,1960.0,3060.0,4760.0,6380.0,7840.0,9470.0,10820.0,12200.0]:
+        draw_rect(Rect2(x,608,80,13),Color("#27333b"))
+        for i in range(8):
+            draw_line(Vector2(x+5+i*10,611),Vector2(x+i*10,619),Color("#91a0a0"),1.8)
 
     for rail in rails:
-        _draw_rail(rail["a"], rail["b"], 7)
-    _draw_stage_details()
+        _draw_rail(rail["a"],rail["b"])
 
-func _draw_neon_sign(at: Vector2, sign_text: String, accent: Color, width: float = 280.0) -> void:
-    var rect := Rect2(at.x, at.y, width, 68.0)
-    draw_rect(rect.grow(7.0), Color(0.015, 0.025, 0.04, 0.9))
-    draw_rect(rect, Color(0.035, 0.055, 0.075, 0.96))
-    draw_rect(Rect2(at.x + 5.0, at.y + 5.0, width - 10.0, 58.0), Color(0.055, 0.08, 0.11, 0.98))
-    draw_rect(Rect2(at.x + 5.0, at.y + 5.0, width - 10.0, 2.0), accent)
-    draw_rect(Rect2(at.x + 5.0, at.y + 61.0, width - 10.0, 2.0), accent.darkened(0.2))
-    draw_string(font, Vector2(at.x + 18.0, at.y + 45.0), sign_text, HORIZONTAL_ALIGNMENT_LEFT, width - 30.0, 27, accent)
-    for i in range(4):
-        draw_circle(Vector2(at.x + 13.0 + float(i) * (width - 26.0) / 3.0, at.y + 34.0), 2.2, accent.lightened(0.15))
-
-func _draw_graffiti(at: Vector2, accent: Color, word: String) -> void:
-    draw_colored_polygon(PackedVector2Array([
-        at + Vector2(-5, 8), at + Vector2(32,-42), at + Vector2(68,-16),
-        at + Vector2(101,-49), at + Vector2(153,-2), at + Vector2(132,35),
-        at + Vector2(75,24), at + Vector2(29,43)
-    ]), Color(accent.r, accent.g, accent.b, 0.17))
-    draw_line(at + Vector2(2, 16), at + Vector2(42, -22), accent, 8.0, true)
-    draw_line(at + Vector2(42, -22), at + Vector2(75, 14), accent.lightened(0.2), 7.0, true)
-    draw_line(at + Vector2(75, 14), at + Vector2(112, -31), Color("#f1c56f"), 7.0, true)
-    draw_line(at + Vector2(112, -31), at + Vector2(145, 5), accent, 8.0, true)
-    draw_string(font, at + Vector2(5, 65), word, HORIZONTAL_ALIGNMENT_LEFT, 190.0, 27, accent.lightened(0.14))
-
-func _draw_trash_bin(x: float, y: float) -> void:
-    draw_rect(Rect2(x - 18, y - 54, 36, 55), Color("#111a24"))
-    draw_rect(Rect2(x - 14, y - 50, 28, 46), Color("#31505a"))
-    draw_rect(Rect2(x - 21, y - 58, 42, 8), Color("#83969a"))
-    draw_line(Vector2(x - 11, y - 35), Vector2(x + 11, y - 35), Color("#91a7a8"), 2.0)
-    draw_line(Vector2(x - 9, y - 17), Vector2(x + 9, y - 17), Color("#91a7a8"), 2.0)
-    draw_circle(Vector2(x - 10, y + 1), 3.0, Color("#101820"))
-    draw_circle(Vector2(x + 10, y + 1), 3.0, Color("#101820"))
-
-func _draw_bench(x: float, y: float) -> void:
-    draw_rect(Rect2(x - 48, y - 32, 96, 9), Color("#252e38"))
-    draw_rect(Rect2(x - 48, y - 41, 96, 8), Color("#8a6a4e"))
-    for i in range(4):
-        draw_line(Vector2(x - 42 + i * 28, y - 40), Vector2(x - 42 + i * 28, y - 32), Color("#bf9866"), 2.0)
-    draw_line(Vector2(x - 34, y - 30), Vector2(x - 40, y), Color("#53616b"), 5.0)
-    draw_line(Vector2(x + 34, y - 30), Vector2(x + 40, y), Color("#53616b"), 5.0)
-    draw_line(Vector2(x - 47, y - 1), Vector2(x + 47, y - 1), Color("#52616d"), 4.0)
-
-func _draw_light_pole(x: float, y: float, tint: Color) -> void:
-    draw_line(Vector2(x, y), Vector2(x, y - 205), Color("#202b36"), 11.0, true)
-    draw_line(Vector2(x - 2, y - 3), Vector2(x - 2, y - 200), Color("#687983"), 2.0, true)
-    draw_line(Vector2(x, y - 198), Vector2(x + 39, y - 215), Color("#202b36"), 7.0, true)
-    draw_line(Vector2(x + 15, y - 209), Vector2(x + 47, y - 209), tint, 8.0, true)
-    draw_circle(Vector2(x + 42, y - 209), 9.0, Color(tint.r, tint.g, tint.b, 0.28))
-
-func _draw_stage_details() -> void:
-    # Layered retaining wall: poured concrete, repair seams, vents and posters.
-    draw_rect(Rect2(0, 300, LEVEL_END, 168), Color("#202c38"))
-    draw_rect(Rect2(0, 305, LEVEL_END, 4), Color("#47525c"))
-    draw_rect(Rect2(0, 462, LEVEL_END, 7), Color("#101923"))
-    for i in range(32):
-        var x := float(i) * 410.0
-        draw_rect(Rect2(x, 310, 9, 151), Color("#34414b"))
-        draw_line(Vector2(x + 14, 338), Vector2(x + 385, 338), Color(0.55,0.63,0.66,0.07), 2.0)
-        draw_line(Vector2(x + 24, 451), Vector2(x + 385, 451), Color(0.01,0.02,0.03,0.28), 2.0)
-        draw_rect(Rect2(x + 24, 357, 118, 67), Color("#26343e"))
-        draw_rect(Rect2(x + 30, 363, 106, 55), Color("#141f2a"))
-        draw_line(Vector2(x + 38, 377), Vector2(x + 125, 377), Color(0.62,0.71,0.72,0.18), 2.0)
-        draw_line(Vector2(x + 38, 386), Vector2(x + 109, 386), Color(0.62,0.71,0.72,0.12), 2.0)
-    _draw_neon_sign(Vector2(270, 330), "NIGHT SHIFT", Color("#ff925f"), 300.0)
-    _draw_neon_sign(Vector2(2380, 330), "NO SLEEP", Color("#6de2db"), 244.0)
-    _draw_neon_sign(Vector2(6120, 330), "KEEP ROLLING", Color("#f5c66d"), 330.0)
-    _draw_neon_sign(Vector2(10180, 330), "NEON PUSH", Color("#70cfff"), 286.0)
-    _draw_graffiti(Vector2(1180, 415), Color("#50c8bc"), "NO BRAKES")
-    _draw_graffiti(Vector2(4650, 415), Color("#ec865d"), "AFTER DARK")
-    _draw_graffiti(Vector2(8070, 415), Color("#d5b66f"), "STAY LOOSE")
-    _draw_graffiti(Vector2(11200, 415), Color("#70cfff"), "GO FASTER")
-
-    # Structural lights and cable runs establish scale across the long park.
-    for x in [840.0, 2870.0, 4870.0, 7090.0, 9230.0, 11900.0]:
-        _draw_light_pole(x, 600.0, Color("#f0b66b") if int(x) % 2 == 0 else Color("#75d9ed"))
-    for i in range(8):
-        var x := float(i) * 1740.0
-        draw_line(Vector2(x, 286), Vector2(x + 880.0, 314), Color(0.04,0.07,0.10,0.78), 3.0)
-        draw_line(Vector2(x + 270.0, 297), Vector2(x + 270.0, 318), Color("#303e49"), 2.0)
-
-    # Street furniture makes the space feel inhabited rather than like a test track.
-    _draw_bench(970, 600)
-    _draw_trash_bin(1510, 600)
-    _draw_bench(2920, 430)
-    _draw_trash_bin(4870, 600)
-    _draw_bench(6200, 600)
-    _draw_trash_bin(8420, 600)
-    _draw_bench(9300, 600)
-    _draw_trash_bin(11760, 600)
-    for x in [600.0, 1600.0, 2570.0, 3170.0, 4880.0, 5900.0, 7940.0, 9440.0, 10920.0, 12420.0]:
-        draw_rect(Rect2(x - 5, 575, 10, 25), Color("#c17a4d"))
-        draw_rect(Rect2(x - 8, 573, 16, 5), Color("#e3b46e"))
-        draw_line(Vector2(x, 579), Vector2(x, 596), Color("#4f3430"), 2.0)
-
-    # Road paint, patched concrete, drain grates and scuff marks.
-    var detail_rng := RandomNumberGenerator.new()
-    detail_rng.seed = 20261211
-    for i in range(420):
-        var px := detail_rng.randf_range(25.0, LEVEL_END - 25.0)
-        var py := detail_rng.randf_range(610.0, 1060.0)
-        var width := detail_rng.randf_range(8.0, 46.0)
-        var alpha := detail_rng.randf_range(0.025, 0.09)
-        draw_line(Vector2(px, py), Vector2(px + width, py + detail_rng.randf_range(-1.5, 1.5)), Color(0.72,0.78,0.79,alpha), detail_rng.randf_range(1.0, 3.0))
-    for x in [720.0, 1960.0, 3060.0, 4760.0, 6380.0, 7840.0, 9470.0, 10820.0, 12200.0]:
-        draw_rect(Rect2(x, 608, 80, 13), Color("#29323a"))
-        for i in range(8):
-            draw_line(Vector2(x + 5 + i * 10, 611), Vector2(x + i * 10, 619), Color("#718188"), 2.0)
-        draw_line(Vector2(x - 10, 625), Vector2(x + 92, 625), Color(0.88,0.92,0.9,0.20), 2.0)
-
-    # Concrete edge chips and bright coping highlights around the bowl and ledges.
-    for x in [1700.0, 2280.0, 2730.0, 3150.0, 4250.0, 4700.0, 5050.0, 5550.0, 5780.0, 6500.0, 7710.0, 8650.0, 8970.0, 9360.0, 9600.0, 10400.0, 10680.0]:
-        draw_line(Vector2(x, 598), Vector2(x + 22, 590), Color(0.88,0.90,0.85,0.24), 2.0)
-        draw_line(Vector2(x + 8, 617), Vector2(x + 30, 623), Color(0.02,0.03,0.04,0.36), 2.0)
+func _draw_rail(a: Vector2, b: Vector2) -> void:
+    draw_line(a+Vector2(0,7),b+Vector2(0,7),Color("#101820"),13.0,true)
+    draw_line(a,b,Color("#64777f"),8.0,true)
+    draw_line(a+Vector2(0,-2),b+Vector2(0,-2),Color("#e3dfce"),2.0,true)
+    var posts := maxi(3,int(a.distance_to(b)/85.0))
+    for i in range(posts):
+        var t := float(i)/maxf(1.0,float(posts-1))
+        var p := a.lerp(b,t)
+        draw_line(p+Vector2(0,5),p+Vector2(0,52),Color("#384954"),5.0,true)
