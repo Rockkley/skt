@@ -87,7 +87,7 @@ func _run_test() -> void:
 		push_error("3D smoke test: Mixamo bone-name normalization did not map the skater rig")
 		quit(1)
 		return
-	found_skater.call("_update_hero_bones", 1.0 / 60.0, true, 0.18, 0.0, false)
+	found_skater.call("_update_hero_bones", 0.15, true, 0.18, 0.0, false)
 	var left_arm_pose := hero_skeleton.get_bone_pose_rotation(int(bone_map["leftarm"]))
 	var right_arm_pose := hero_skeleton.get_bone_pose_rotation(int(bone_map["rightarm"]))
 	if left_arm_pose.get_angle() < 0.35 or right_arm_pose.get_angle() < 0.35:
