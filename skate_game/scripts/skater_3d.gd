@@ -730,7 +730,6 @@ func _spawn_skeletal_ragdoll(inherited_velocity: Vector3) -> void:
 	await get_tree().process_frame
 
 	print("RAGDOLL_DIAGNOSTIC skeleton_count=", hero_skeleton.get_bone_count(),
-		" simulator_count=", ragdoll_simulator.get_bone_count(),
 		" simulator_parent=", ragdoll_simulator.get_parent().get_path())
 	for bone_index in range(hero_skeleton.get_bone_count()):
 		var exact_bone_name := String(hero_skeleton.get_bone_name(bone_index))
