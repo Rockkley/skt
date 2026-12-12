@@ -12,6 +12,9 @@ const OLLIE_IMPULSE := 7.6
 var level: Node3D
 var board: Node3D
 var skater_visual: Node3D
+var hero_skeleton: Skeleton3D
+var hero_bones: Dictionary = {}
+var using_imported_hero := false
 var torso: Node3D
 var head: Node3D
 var left_arm: Node3D
@@ -93,6 +96,15 @@ func _build_board() -> void:
 	board.position = Vector3(0.0, 0.16, 0.0)
 	add_child(board)
 
+	var board_resource := load("res://assets/skateboard.glb")
+	if board_resource is PackedScene:
+		var imported_board := (board_resource as PackedScene).instantiate() as Node3D
+		if imported_board != null:
+			imported_board.name = "Imported textured skateboard"
+			board.add_child(imported_board)
+			_collect_wheels(imported_board)
+			return
+
 	var deck_mesh := BoxMesh.new()
 	deck_mesh.size = Vector3(0.245, 0.055, 0.82)
 	var deck_material := _material(Color("252b31"), 0.58, 0.12)
@@ -129,6 +141,27 @@ func _build_board() -> void:
 			hub_node.rotation.z = PI * 0.5
 
 func _build_skater() -> void:
+	var hero_resource := load("res://assets/skateboarder.glb")
+	if hero_resource is PackedScene:
+		skater_visual = Node3D.new()
+		skater_visual.name = "Skater model"
+		add_child(skater_visual)
+		var imported_hero := (hero_resource as PackedScene).instantiate() as Node3D
+		if imported_hero != null:
+			imported_hero.name = "Skater character mesh"
+			imported_hero.rotation.y = PI
+			skater_visual.add_child(imported_hero)
+			_hide_imported_props(imported_hero)
+			hero_skeleton = _find_skeleton(imported_hero)
+			if hero_skeleton != null and hero_skeleton.get_bone_count() >= 15:
+				using_imported_hero = true
+				_cache_hero_bones()
+				return
+			else:
+				skater_visual.free()
+	_build_procedural_skater()
+
+func _build_procedural_skater() -> void:
 	skater_visual = Node3D.new()
 	skater_visual.name = "Skater model"
 	add_child(skater_visual)
@@ -165,6 +198,59 @@ func _build_skater() -> void:
 	backpack.height = 0.33
 	var bag := _add_mesh(torso, "Small backpack", backpack, _material(Color("37464c")), Vector3(0, -0.03, 0.215))
 	bag.scale = Vector3(1.0, 1.0, 0.56)
+
+func _find_skeleton(root_node: Node) -> Skeleton3D:
+	if root_node is Skeleton3D:
+		return root_node as Skeleton3D
+	for child in root_node.get_children():
+		var found := _find_skeleton(child)
+		if found != null:
+			return found
+	return null
+
+func _hide_imported_props(root_node: Node) -> void:
+	for child in root_node.get_children():
+		if child is VisualInstance3D:
+			var lower_name := str(child.name).to_lower()
+			if lower_name.contains("skateboard") or lower_name == "prop" or lower_name.contains("board_prop"):
+				(child as VisualInstance3D).visible = false
+		_hide_imported_props(child)
+
+func _cache_hero_bones() -> void:
+	hero_bones.clear()
+	for index in range(hero_skeleton.get_bone_count()):
+		var bone_name := hero_skeleton.get_bone_name(index).to_lower().replace("mixamorig:", "")
+		hero_bones[bone_name] = index
+
+func _set_hero_bone_pose(bone_name: String, euler: Vector3, blend: float) -> void:
+	if not hero_bones.has(bone_name):
+		return
+	var index := int(hero_bones[bone_name])
+	var current := hero_skeleton.get_bone_pose_rotation(index)
+	var target := Quaternion.from_euler(euler)
+	hero_skeleton.set_bone_pose_rotation(index, current.slerp(target, blend))
+
+func _update_hero_bones(delta: float, grounded: bool, crouch: float, stride: float, push_pose: bool) -> void:
+	var blend := 1.0 - exp(-10.0 * delta)
+	var air_spread := 0.28 if not grounded else 0.0
+	var push_swing := 0.24 if push_pose else 0.0
+	_set_hero_bone_pose("hips", Vector3(crouch * 0.62, 0.0, -steer_amount * 0.08), blend)
+	_set_hero_bone_pose("spine", Vector3(crouch * 0.38, 0.0, -steer_amount * 0.10), blend)
+	_set_hero_bone_pose("spine1", Vector3(crouch * 0.18, 0.0, -steer_amount * 0.06), blend)
+	_set_hero_bone_pose("leftarm", Vector3(-air_spread, 0.0, -0.22 - push_swing), blend)
+	_set_hero_bone_pose("rightarm", Vector3(air_spread, 0.0, 0.22 + push_swing), blend)
+	_set_hero_bone_pose("leftforearm", Vector3(0.0, 0.0, -0.10 - push_swing * 0.6), blend)
+	_set_hero_bone_pose("rightforearm", Vector3(0.0, 0.0, 0.10 + push_swing * 0.6), blend)
+	_set_hero_bone_pose("leftupleg", Vector3(0.10 + stride * 0.12 + push_swing, 0.0, 0.0), blend)
+	_set_hero_bone_pose("rightupleg", Vector3(-0.10 - stride * 0.12 - push_swing, 0.0, 0.0), blend)
+	_set_hero_bone_pose("leftleg", Vector3(-0.10 - push_swing * 0.5, 0.0, 0.0), blend)
+	_set_hero_bone_pose("rightleg", Vector3(0.10 + push_swing * 0.5, 0.0, 0.0), blend)
+
+func _collect_wheels(root_node: Node) -> void:
+	for child in root_node.get_children():
+		if child is Node3D and str(child.name).to_lower().contains("wheel"):
+			wheel_nodes.append(child as Node3D)
+		_collect_wheels(child)
 
 func _make_leg(side: float, pants: Material, shoes: Material) -> Node3D:
 	var hip := Node3D.new()
@@ -430,6 +516,8 @@ func _update_pose(delta: float, grounded: bool) -> void:
 			board.rotation.x = lerpf(board.rotation.x, -0.16, 1.0 - exp(-8.0 * delta))
 	if grounded and absf(velocity.z) > 0.6:
 		board.rotation.x = lerpf(board.rotation.x, 0.0, 1.0 - exp(-8.0 * delta))
+	if using_imported_hero:
+		_update_hero_bones(delta, grounded, crouch, stride, push_pose)
 	for wheel in wheel_nodes:
 		wheel.rotation.x += velocity.z * delta / 0.066
 

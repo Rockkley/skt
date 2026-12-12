@@ -1,5 +1,14 @@
 extends SceneTree
 
+func _find_skeleton(root_node: Node) -> Skeleton3D:
+	if root_node is Skeleton3D:
+		return root_node as Skeleton3D
+	for child in root_node.get_children():
+		var found := _find_skeleton(child)
+		if found != null:
+			return found
+	return null
+
 func _initialize() -> void:
 	call_deferred("_run_test")
 
@@ -33,8 +42,18 @@ func _run_test() -> void:
 		push_error("3D smoke test: generated skate spot is incomplete")
 		quit(1)
 		return
-	if found_skater.get_node_or_null("Skateboard") == null or found_skater.get_node_or_null("Skater model") == null:
-		push_error("3D smoke test: 3D board or skater model missing")
+	if found_skater.get_node_or_null("Skateboard/Imported textured skateboard") == null:
+		push_error("3D smoke test: imported textured skateboard missing")
+		quit(1)
+		return
+	var imported_character := found_skater.get_node_or_null("Skater model/Skater character mesh")
+	if imported_character == null:
+		push_error("3D smoke test: imported hero character missing")
+		quit(1)
+		return
+	var hero_skeleton := _find_skeleton(imported_character)
+	if hero_skeleton == null or hero_skeleton.get_bone_count() < 15:
+		push_error("3D smoke test: imported skater skeleton is missing or incomplete")
 		quit(1)
 		return
 	print("3D smoke test passed: third-person scene, skater, board, camera and skate spot instantiated")
