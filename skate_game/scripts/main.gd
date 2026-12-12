@@ -35,12 +35,12 @@ func _process(delta: float) -> void:
 	if is_instance_valid(skater) and is_instance_valid(camera):
 		var speed := absf(skater.velocity.z)
 		var speed_ratio := clampf(speed / Skater3D.MAX_SPEED, 0.0, 1.0)
-		var steer := skater.steer_amount
+		var steer: float = skater.steer_amount
 		var airborne := not skater.is_on_floor()
 		# Tighter chase distance with speed-based breathing room for long transfers.
 		var camera_height := 2.75 + speed_ratio * 0.30 + (0.28 if airborne else 0.0)
 		var camera_distance := 5.25 + speed_ratio * 0.85
-		var camera_side := -steer * (0.30 + speed_ratio * 0.25)
+		var camera_side: float = -steer * (0.30 + speed_ratio * 0.25)
 		var target_position := skater.global_position + Vector3(camera_side, camera_height, camera_distance)
 		var follow_blend := 1.0 - exp(-7.0 * delta)
 		camera.global_position = camera.global_position.lerp(target_position, follow_blend)
@@ -50,7 +50,7 @@ func _process(delta: float) -> void:
 			camera_shake = maxf(0.0, camera_shake - delta * 2.8)
 			look_target.y += sin(Time.get_ticks_msec() * 0.06) * camera_shake * 0.09
 		camera.look_at(look_target, Vector3.UP)
-		var desired_bank := -steer * deg_to_rad(2.8) * speed_ratio
+		var desired_bank: float = -steer * deg_to_rad(2.8) * speed_ratio
 		camera.rotation.z = lerpf(camera.rotation.z, desired_bank, 1.0 - exp(-5.5 * delta))
 		var desired_fov := 60.0 + speed_ratio * 5.5 + (1.0 if airborne else 0.0)
 		camera.fov = lerpf(camera.fov, desired_fov, 1.0 - exp(-2.8 * delta))

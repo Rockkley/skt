@@ -601,7 +601,8 @@ func _update_pose(delta: float, grounded: bool) -> void:
 		board.rotation.x = lerpf(board.rotation.x, target_pitch, blend)
 		board.rotation.y = lerp_angle(board.rotation.y, steering_yaw, blend)
 		board.rotation.z = lerpf(board.rotation.z, target_roll, blend)
-		board.position.y = lerpf(board.position.y, 0.16, 1.0 - exp(-10.0 * delta))
+		var target_deck_height := 0.16 if grounded else 0.23
+		board.position.y = lerpf(board.position.y, target_deck_height, 1.0 - exp(-10.0 * delta))
 		var body_yaw := steering_yaw * 0.72
 		skater_visual.rotation.y = lerp_angle(skater_visual.rotation.y, body_yaw, 1.0 - exp(-7.0 * delta))
 		skater_visual.rotation.z = lerpf(skater_visual.rotation.z, -steer_amount * 0.045, blend)
