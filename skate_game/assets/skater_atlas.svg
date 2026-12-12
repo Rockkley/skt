@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="340" viewBox="0 0 512 340">
+<defs>
+  <linearGradient id="hood" x1="0" y1="0" x2=".9" y2="1">
+    <stop offset="0" stop-color="#f7cd79"/><stop offset=".48" stop-color="#d9983f"/><stop offset="1" stop-color="#9e5c2c"/>
+  </linearGradient>
+  <linearGradient id="pants" x1="0" y1="0" x2=".6" y2="1">
+    <stop offset="0" stop-color="#53535a"/><stop offset="1" stop-color="#242933"/>
+  </linearGradient>
+  <linearGradient id="skin" x1="0" y1="0" x2=".9" y2="1">
+    <stop offset="0" stop-color="#edbd98"/><stop offset="1" stop-color="#b9795f"/>
+  </linearGradient>
+  <linearGradient id="deck" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#edca84"/><stop offset="1" stop-color="#9d553b"/>
+  </linearGradient>
+  <filter id="soft"><feGaussianBlur stdDeviation="1.2"/></filter>
+  <g id="board">
+    <path d="M10 146 Q64 139 118 146 L112 153 Q64 164 16 153Z" fill="#1c2630" stroke="#111922" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M15 147 Q64 141 113 147 L108 152 Q64 160 20 152Z" fill="url(#deck)" stroke="#f0d5a2" stroke-width="1.3"/>
+    <path d="M30 149 Q64 145 99 149" fill="none" stroke="#4c3030" stroke-width="1.4" opacity=".75"/>
+    <path d="M51 151 L48 157 M79 151 L82 157" stroke="#aab7b8" stroke-width="3"/>
+    <circle cx="42" cy="159" r="5.2" fill="#252d35" stroke="#c4c9bf" stroke-width="2"/>
+    <circle cx="88" cy="159" r="5.2" fill="#252d35" stroke="#c4c9bf" stroke-width="2"/>
+    <circle cx="42" cy="159" r="1.6" fill="#d2a761"/><circle cx="88" cy="159" r="1.6" fill="#d2a761"/>
+    <path d="M21 151 Q64 160 108 151" fill="none" stroke="#f5dbab" stroke-width="1" opacity=".8"/>
+  </g>
+  <g id="rider">
+    <!-- backpack and far-side leg -->
+    <path d="M44 76 Q30 74 28 93 L35 117 L51 111 L55 86Z" fill="#252d35" stroke="#17202a" stroke-width="3"/>
+    <path d="M35 86 L44 108 M41 82 L51 105" fill="none" stroke="#707a7f" stroke-width="1.4"/>
+    <path d="M53 100 L43 116 L36 137 L49 143 L63 121 L68 105Z" fill="url(#pants)" stroke="#202631" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M43 117 L57 121 M39 130 L52 132" stroke="#77777a" stroke-width="1.8" opacity=".7"/>
+    <path d="M35 135 Q48 133 59 140 L62 146 L37 147 L29 143Z" fill="#a94e47" stroke="#222832" stroke-width="3"/>
+    <path d="M34 140 L56 141" stroke="#f2e5d1" stroke-width="2.3"/>
+    <!-- near-side leg -->
+    <path d="M70 101 L88 104 L88 124 L99 137 L85 145 L68 128 L59 114Z" fill="url(#pants)" stroke="#202631" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M72 115 L86 119 M83 126 L92 132" stroke="#70757b" stroke-width="1.6"/>
+    <path d="M82 137 Q96 134 108 142 L111 148 L86 149 L77 144Z" fill="#aa4e45" stroke="#202631" stroke-width="3"/>
+    <path d="M86 142 L105 143" stroke="#f2e4cf" stroke-width="2.3"/>
+    <!-- hoodie silhouette -->
+    <path d="M48 57 Q53 47 68 45 L87 52 Q100 60 98 83 L94 109 Q72 119 45 107 L42 83Z" fill="#222831" stroke="#19232c" stroke-width="3.5" stroke-linejoin="round"/>
+    <path d="M51 59 Q57 50 70 49 L84 54 Q94 61 93 82 L90 104 Q72 111 49 103 L47 82Z" fill="url(#hood)" stroke="#754627" stroke-width="2.2" stroke-linejoin="round"/>
+    <path d="M52 63 Q63 72 88 66 M51 92 Q72 101 91 92" fill="none" stroke="#f5d087" stroke-width="2" opacity=".8"/>
+    <path d="M69 53 L68 89" stroke="#89582f" stroke-width="1.7"/>
+    <path d="M59 98 Q70 94 82 100 L83 106 L58 107Z" fill="#b87734" opacity=".75"/>
+    <path d="M62 56 L78 60" stroke="#fff0c9" stroke-width="1.2" opacity=".65"/>
+    <!-- far arm -->
+    <path d="M49 63 Q38 61 34 71 L24 93 Q22 99 29 103 L36 101 L48 82Z" fill="url(#hood)" stroke="#704728" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M26 94 L21 103 Q19 108 25 110 L33 106 L36 99Z" fill="url(#skin)" stroke="#643f34" stroke-width="2.2"/>
+    <!-- near arm -->
+    <path d="M89 62 Q103 58 109 70 L117 91 Q117 99 110 101 L103 97 L91 81Z" fill="url(#hood)" stroke="#704728" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M111 93 L119 100 Q122 106 115 109 L108 103 L104 97Z" fill="url(#skin)" stroke="#643f34" stroke-width="2.2"/>
+    <!-- neck, face, hair and beanie -->
+    <path d="M68 47 L69 56 L83 58 L85 47Z" fill="url(#skin)" stroke="#68463a" stroke-width="2"/>
+    <path d="M57 27 Q59 9 78 10 Q96 12 99 30 L94 52 Q85 61 69 53 Q57 45 57 27Z" fill="url(#skin)" stroke="#56382f" stroke-width="2.8"/>
+    <path d="M59 32 Q62 13 78 15 Q95 18 98 36 L93 39 Q84 26 72 30 L61 43Z" fill="#302a2a"/>
+    <path d="M57 27 Q54 7 77 4 Q101 5 103 28 L97 32 Q79 20 59 33Z" fill="#36515d" stroke="#1c2d37" stroke-width="3"/>
+    <path d="M58 27 Q81 19 101 27" fill="none" stroke="#91aeb6" stroke-width="2.4"/>
+    <path d="M61 39 L55 47" stroke="#252b31" stroke-width="3"/>
+    <circle cx="86" cy="38" r="1.8" fill="#1e252c"/>
+    <path d="M91 47 Q86 51 80 48" fill="none" stroke="#8e5246" stroke-width="1.7"/>
+    <!-- hand-drawn hatch and cloth stitching -->
+    <path d="M53 75 l-5 8 M58 79 l-6 8 M84 79 l6 5 M82 85 l8 5 M49 98 l8 3 M87 99 l-5 3" stroke="#704728" stroke-width="1.1" opacity=".65"/>
+    <path d="M32 115 l5 5 M36 112 l6 5 M95 115 l5 5" stroke="#a5a2a0" stroke-width="1.1" opacity=".7"/>
+  </g>
+</defs>
+
+<!-- IDLE / ROLL -->
+<g transform="translate(0 0)"><use href="#board"/><use href="#rider"/></g>
+<!-- PUSH -->
+<g transform="translate(128 0)"><use href="#board"/><use href="#rider" transform="translate(-3 1) rotate(-4 70 95)"/><path d="M28 141 l-8 5 M30 137 l-9 5" stroke="#e9b96d" stroke-width="1.4" opacity=".7"/></g>
+<!-- CROUCH / MANUAL -->
+<g transform="translate(256 0)"><use href="#board"/><use href="#rider" transform="translate(5 12) scale(.96 .91) translate(3 8)"/><path d="M15 136 Q64 151 113 136" stroke="#f3d58f" stroke-width="1.3" fill="none" opacity=".55"/></g>
+<!-- OLLIE -->
+<g transform="translate(384 0)"><g transform="translate(0 -20)"><use href="#board" transform="rotate(-7 64 150)"/><use href="#rider" transform="translate(0 -6) rotate(-5 67 100)"/></g><path d="M16 151 l-5 7 M22 151 l-6 9 M104 146 l6 9" stroke="#e5bb75" stroke-width="2" opacity=".55"/></g>
+<!-- KICKFLIP -->
+<g transform="translate(0 170)"><use href="#rider" transform="translate(0 -14) rotate(-2 65 100)"/><use href="#board" transform="translate(0 -28) rotate(155 64 150)"/><path d="M12 133 l-9 -3 M114 132 l9 -3 M12 139 l-8 2" stroke="#e8b76a" stroke-width="2.2" fill="none"/></g>
+<!-- GRIND -->
+<g transform="translate(128 170)"><use href="#board"/><use href="#rider" transform="translate(0 8) scale(1 .95) rotate(-3 70 108)"/><path d="M100 153 l13 -8 M103 158 l16 -3 M96 148 l6 -10 M109 150 l12 -7" stroke="#f3cf81" stroke-width="2.4" fill="none"/></g>
+<!-- NOSE MANUAL -->
+<g transform="translate(256 170)"><use href="#board" transform="rotate(-7 64 150)"/><use href="#rider" transform="translate(-2 -3) rotate(7 62 108)"/><path d="M21 148 Q64 135 110 146" fill="none" stroke="#e6be7a" stroke-width="1.5"/></g>
+<!-- WIPEOUT / BAIL -->
+<g transform="translate(384 170)"><use href="#board" transform="translate(0 4) rotate(23 64 150)"/><g transform="translate(0 16) rotate(28 67 92)"><use href="#rider"/></g><path d="M16 126 l-9 -9 M20 118 l-5 -11 M108 122 l10 -9 M105 130 l14 -3" stroke="#f0c16d" stroke-width="2.5" fill="none"/></g>
+</svg>
