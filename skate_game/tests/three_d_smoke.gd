@@ -73,8 +73,9 @@ func _run_test() -> void:
 		quit(1)
 		return
 	var unwanted_prop := character.find_child("skateboarder_prop", true, false) as VisualInstance3D
-	if unwanted_prop == null or unwanted_prop.visible:
-		push_error("3D smoke test: hand-held duplicate skateboard prop is still visible")
+	var unwanted_outline := character.find_child("skateboarder_outline", true, false) as VisualInstance3D
+	if unwanted_prop == null or unwanted_prop.visible or unwanted_outline == null or unwanted_outline.visible:
+		push_error("3D smoke test: hand-held board mesh or its duplicate outline is still visible")
 		quit(1)
 		return
 	var hero_skeleton := _find_skeleton(character)
@@ -90,8 +91,32 @@ func _run_test() -> void:
 	found_skater.call("_update_hero_bones", 0.15, true, 0.18, 0.0, false)
 	var left_arm_pose := hero_skeleton.get_bone_pose_rotation(int(bone_map["leftarm"]))
 	var right_arm_pose := hero_skeleton.get_bone_pose_rotation(int(bone_map["rightarm"]))
-	if left_arm_pose.get_angle() < 0.35 or right_arm_pose.get_angle() < 0.35:
+	if left_arm_pose.get_angle() < 0.55 or right_arm_pose.get_angle() < 0.55:
 		push_error("3D smoke test: imported skater arms remain in a T-pose")
+		quit(1)
+		return
+	var left_knee_index := int(bone_map["leftleg"])
+	var right_knee_index := int(bone_map["rightleg"])
+	var left_knee_x := hero_skeleton.get_bone_pose_rotation(left_knee_index).get_euler().x
+	var right_knee_x := hero_skeleton.get_bone_pose_rotation(right_knee_index).get_euler().x
+	if left_knee_x < 0.25 or right_knee_x < 0.25 or absf(left_knee_x - right_knee_x) > 0.18:
+		push_error("3D smoke test: skate stance knees are not symmetrically loaded")
+		quit(1)
+		return
+	var elbow_left := hero_skeleton.get_bone_pose_rotation(int(bone_map["leftforearm"]))
+	var elbow_right := hero_skeleton.get_bone_pose_rotation(int(bone_map["rightforearm"]))
+	if elbow_left.get_angle() < 0.45 or elbow_right.get_angle() < 0.45:
+		push_error("3D smoke test: elbow balance pose is missing")
+		quit(1)
+		return
+	found_skater.set("push_side", 1.0)
+	found_skater.set("push_cycle", 0.5)
+	found_skater.set("longitudinal_speed", 8.0)
+	found_skater.call("_update_hero_bones", 0.15, true, 0.18, 0.0, true)
+	var left_thigh_x := hero_skeleton.get_bone_pose_rotation(int(bone_map["leftupleg"])).get_euler().x
+	var right_thigh_x := hero_skeleton.get_bone_pose_rotation(int(bone_map["rightupleg"])).get_euler().x
+	if right_thigh_x > left_thigh_x - 0.25:
+		push_error("3D smoke test: active pushing leg does not extend behind the stance foot")
 		quit(1)
 		return
 	var visual_root := found_skater.get_node_or_null("Skater model") as Node3D
