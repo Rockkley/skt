@@ -134,14 +134,21 @@ func _run_test() -> void:
 	found_skater.set("trick_active", false)
 
 	found_skater.call("_trigger_bail", "SMOKE TEST FALL", Vector3(0.0, 0.0, -8.0))
-	await physics_frame
-	await physics_frame
-	var simulator := found_skater.get("ragdoll_simulator") as PhysicalBoneSimulator3D
+	var simulator: PhysicalBoneSimulator3D
+	var physical_nodes: Array[Node] = []
+	# Ragdoll construction yields twice while binding real Mixamo bones.
+	# Wait for the actual condition rather than assuming two physics ticks are enough.
+	for wait_frame in range(12):
+		await process_frame
+		simulator = found_skater.get("ragdoll_simulator") as PhysicalBoneSimulator3D
+		if simulator != null and simulator.is_inside_tree():
+			physical_nodes = simulator.find_children("*", "PhysicalBone3D", true, false)
+			if physical_nodes.size() >= 10:
+				break
 	if simulator == null or not simulator.is_inside_tree():
 		push_error("3D smoke test: PhysicalBoneSimulator3D was not created")
 		quit(1)
 		return
-	var physical_nodes := simulator.find_children("*", "PhysicalBone3D", true, false)
 	if physical_nodes.size() < 10:
 		push_error("3D smoke test: detailed ragdoll has too few physical bones: " + str(physical_nodes.size()))
 		quit(1)
