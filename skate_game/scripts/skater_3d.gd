@@ -164,12 +164,13 @@ func _build_skater() -> void:
 			imported_hero.rotation.y = PI
 			skater_visual.add_child(imported_hero)
 			_hide_imported_props(imported_hero)
-			var visible_mesh_count := _force_character_rendering(imported_hero)
+			_force_character_rendering(imported_hero)
 			if _normalize_character_model(imported_hero):
 				hero_skeleton = _find_skeleton(imported_hero)
-				if hero_skeleton != null and hero_skeleton.get_bone_count() >= 15 and visible_mesh_count > 0:
+				if hero_skeleton != null and hero_skeleton.get_bone_count() >= 15:
 					skater_visual.visible = true
 					imported_hero.visible = true
+					print("SKATER_RENDER_CHECK meshes=", _force_character_rendering(imported_hero), " model_bounds=", _get_visual_bounds(imported_hero).size)
 					using_imported_hero = true
 					_cache_hero_bones()
 					skater_visual_home_transform = skater_visual.transform
@@ -308,17 +309,18 @@ func _hide_imported_props(root_node: Node) -> void:
 		_hide_imported_props(child)
 
 func _force_character_rendering(root_node: Node) -> int:
+	root_node.visible = true
 	var renderable_count := 0
-	for child in root_node.get_children():
-		if child is VisualInstance3D:
-			var lower_name := str(child.name).to_lower()
-			var is_board_prop := lower_name.contains("skateboard") or lower_name == "prop" or lower_name.contains("board_prop")
-			var visual := child as VisualInstance3D
-			visual.visible = not is_board_prop
-			visual.layers = 1
-			if not is_board_prop:
-				renderable_count += 1
-		renderable_count += _force_character_rendering(child)
+	for node in root_node.find_children("*", "VisualInstance3D", true, false):
+		if not node is VisualInstance3D:
+			continue
+		var lower_name := str(node.name).to_lower()
+		var is_board_prop := lower_name.contains("skateboard") or lower_name == "prop" or lower_name.contains("board_prop")
+		var visual := node as VisualInstance3D
+		visual.visible = not is_board_prop
+		visual.layers = 1
+		if not is_board_prop:
+			renderable_count += 1
 	return renderable_count
 
 func _cache_hero_bones() -> void:
