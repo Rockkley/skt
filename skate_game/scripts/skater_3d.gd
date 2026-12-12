@@ -752,19 +752,27 @@ func _spawn_skeletal_ragdoll(inherited_velocity: Vector3) -> void:
 		physical.joint_type = PhysicalBone3D.JOINT_TYPE_CONE
 		physical.joint_rotation = Vector3.ZERO
 		ragdoll_simulator.add_child(physical)
+		# Godot requires the explicit bone_name property; the scene node name alone
+		# does not bind a PhysicalBone3D to the Skeleton3D.
+		physical.set("bone_name", exact_bone_name)
 		physical.global_transform = hero_skeleton.global_transform * hero_skeleton.get_bone_global_pose(bone_index)
 		_add_physical_bone_shape(physical, bone_index, normalized_name)
-		if physical.get_bone_id() >= 0:
-			ragdoll_physical_bones.append(physical)
-		else:
-			push_warning("Ragdoll bone was not mapped to skeleton: " + exact_bone_name)
-			physical.queue_free()
+		ragdoll_physical_bones.append(physical)
 
+	# Binding occurs on entering the tree. Wait one frame before validating bone IDs.
+	await get_tree().process_frame
+	var mapped_bones: Array[PhysicalBone3D] = []
+	for physical in ragdoll_physical_bones:
+		if is_instance_valid(physical) and physical.get_bone_id() >= 0:
+			mapped_bones.append(physical)
+		else:
+			push_warning("Ragdoll bone was not mapped to skeleton: " + str(physical.get("bone_name")))
+	ragdoll_physical_bones = mapped_bones
 	if ragdoll_physical_bones.size() < 10:
-		push_error("Skater ragdoll setup failed: less than 10 skeleton bones were mapped.")
+		push_error("Skater ragdoll setup failed: only " + str(ragdoll_physical_bones.size()) + " skeleton bones were mapped.")
 		return
 	ragdoll_simulator.active = true
-	ragdoll_simulator.call_deferred("physical_bones_start_simulation")
+	ragdoll_simulator.physical_bones_start_simulation()
 	_apply_ragdoll_impulse.call_deferred(inherited_velocity)
 
 func _ragdoll_bone_mass(bone_name: String) -> float:

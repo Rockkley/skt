@@ -90,10 +90,6 @@ func _build_lighting(level_id: int) -> void:
 	environment.glow_enabled = true
 	environment.glow_intensity = 0.20
 	environment.glow_strength = 0.50
-	environment.ssao_enabled = true
-	environment.ssao_radius = 1.05
-	environment.ssao_intensity = 1.35
-	environment.ssao_power = 1.25
 	world_environment = WorldEnvironment.new()
 	world_environment.environment = environment
 	add_child(world_environment)
