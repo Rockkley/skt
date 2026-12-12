@@ -227,8 +227,8 @@ func _draw() -> void:
             draw_polyline(top, Color("#c3c5bd"), 4.5, true)
             draw_polyline(top, Color(0.98,0.83,0.63,0.18), 1.3, true)
 
-    var title := ["RIVERSIDE PARK","DOWNTOWN","THE HARBOR","HILLSIDE RUN"][level_id]
-    var subtitle := ["PARK FLOW / NIGHT SESSION","CITY LINES / STREET TECH","DOCKS / STEEL / SPEED","DOWNHILL / TRANSITIONS"][level_id]
+    var title: String = ["RIVERSIDE PARK","DOWNTOWN","THE HARBOR","HILLSIDE RUN"][level_id]
+    var subtitle: String = ["PARK FLOW / NIGHT SESSION","CITY LINES / STREET TECH","DOCKS / STEEL / SPEED","DOWNHILL / TRANSITIONS"][level_id]
     draw_string(font, Vector2(180,420), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 33, Color("#f4c789"))
     draw_string(font, Vector2(182,448), subtitle, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.78,0.86,0.85,0.74))
 
