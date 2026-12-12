@@ -158,9 +158,15 @@ func get_rail_near(position_value: Vector3, max_distance: float = 1.25) -> Dicti
 	var best: Dictionary = {}
 	var best_distance := max_distance
 	for rail in rail_records:
-		if position_value.z < float(rail.z_min) - 0.6 or position_value.z > float(rail.z_max) + 0.6:
-			continue
-		var distance := absf(position_value.x - float(rail.x))
+		var distance := 0.0
+		if str(rail.get("orientation", "z")) == "x":
+			if position_value.x < float(rail.x_min) - 0.6 or position_value.x > float(rail.x_max) + 0.6:
+				continue
+			distance = absf(position_value.z - float(rail.z))
+		else:
+			if position_value.z < float(rail.z_min) - 0.6 or position_value.z > float(rail.z_max) + 0.6:
+				continue
+			distance = absf(position_value.x - float(rail.x))
 		if distance < best_distance:
 			best_distance = distance
 			best = rail.duplicate()
@@ -199,6 +205,7 @@ func _add_rail_x(x_start: float, x_end: float, z: float, height: float = 0.76, r
 	body.add_child(rail_shape)
 	for x in [x_start + 0.18, x_end - 0.18]:
 		_add_visual_box("Cross rail support", Vector3(0.075, height, 0.075), Vector3(x, height * 0.5, z), metal)
+	rail_records.append({"orientation": "x", "x_min": minf(x_start, x_end), "x_max": maxf(x_start, x_end), "x": center_x, "z": z, "height": height})
 
 func _build_open_wings() -> void:
 	# Three lateral pockets branch off the central ride-in area. They are not
