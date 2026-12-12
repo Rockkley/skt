@@ -30,6 +30,7 @@ var lap := 1
 var camera_shake := 0.0
 var speed_meter: ColorRect
 var combo_label: Label
+var state_label: Label
 var session_time := 0.0
 
 func _ready() -> void:
@@ -85,6 +86,13 @@ func _process(delta: float) -> void:
 			speed_label.text = "%02d KM/H" % int(speed * 3.6)
 		if is_instance_valid(speed_meter):
 			speed_meter.size.x = 176.0 * speed_ratio
+			var meter_color := Color("56c6ad").lerp(Color("e8b16d"), clampf(speed_ratio * 1.2, 0.0, 1.0))
+			if speed_ratio > 0.82:
+				meter_color = meter_color.lerp(Color("e56b55"), (speed_ratio - 0.82) / 0.18)
+			speed_meter.color = meter_color
+		if is_instance_valid(state_label):
+			state_label.text = "WIPEOUT" if skater.bailed_state else ("GRIND" if skater.grinding else ("AIR" if airborne else "RIDE"))
+			state_label.add_theme_color_override("font_color", Color("e56b55") if skater.bailed_state else (Color("e8b16d") if airborne or skater.grinding else Color("82cdbb")))
 
 func _build_lighting(level_id: int) -> void:
 	if is_instance_valid(world_environment):
@@ -374,7 +382,7 @@ func _build_hud() -> void:
 	hud_layer.add_child(root)
 
 	var top_panel := PanelContainer.new()
-	top_panel.position = Vector2(20, 18)
+	top_panel.position = Vector2(20, 50)
 	top_panel.size = Vector2(340, 102)
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.025, 0.04, 0.05, 0.78)
@@ -407,25 +415,25 @@ func _build_hud() -> void:
 	top.add_child(lap_label)
 
 	speed_label = Label.new()
-	speed_label.position = Vector2(20, 134)
+	speed_label.position = Vector2(20, 164)
 	speed_label.size = Vector2(190, 38)
 	speed_label.add_theme_font_size_override("font_size", 22)
 	speed_label.add_theme_color_override("font_color", Color("f2eee6"))
 	root.add_child(speed_label)
 
 	var speed_meter_bg := ColorRect.new()
-	speed_meter_bg.position = Vector2(20, 174)
+	speed_meter_bg.position = Vector2(20, 204)
 	speed_meter_bg.size = Vector2(176, 7)
 	speed_meter_bg.color = Color(0.06, 0.09, 0.10, 0.72)
 	root.add_child(speed_meter_bg)
 	speed_meter = ColorRect.new()
-	speed_meter.position = Vector2(20, 174)
+	speed_meter.position = Vector2(20, 204)
 	speed_meter.size = Vector2.ZERO
 	speed_meter.color = Color("e8b16d")
 	root.add_child(speed_meter)
 
 	var session_hint := Label.new()
-	session_hint.position = Vector2(20, 184)
+	session_hint.position = Vector2(20, 214)
 	session_hint.size = Vector2(290, 24)
 	session_hint.text = "CARVE  ·  POP  ·  COMBO"
 	session_hint.add_theme_font_size_override("font_size", 12)
@@ -433,12 +441,23 @@ func _build_hud() -> void:
 	root.add_child(session_hint)
 
 	combo_label = Label.new()
-	combo_label.position = Vector2(20, 208)
+	combo_label.position = Vector2(20, 238)
 	combo_label.size = Vector2(220, 24)
 	combo_label.text = "COMBO  x1.0"
 	combo_label.add_theme_font_size_override("font_size", 13)
 	combo_label.add_theme_color_override("font_color", Color("e8b16d"))
 	root.add_child(combo_label)
+
+	state_label = Label.new()
+	state_label.anchor_left = 1.0
+	state_label.anchor_right = 1.0
+	state_label.position = Vector2(-218, 74)
+	state_label.size = Vector2(110, 22)
+	state_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	state_label.text = "RIDE"
+	state_label.add_theme_font_size_override("font_size", 13)
+	state_label.add_theme_color_override("font_color", Color("82cdbb"))
+	root.add_child(state_label)
 
 	trick_label = Label.new()
 	trick_label.anchor_left = 0.28
@@ -453,7 +472,7 @@ func _build_hud() -> void:
 
 	var pause_button := Button.new()
 	pause_button.text = "Ⅱ"
-	pause_button.position = Vector2(0, 18)
+	pause_button.position = Vector2(0, 50)
 	pause_button.anchor_left = 1.0
 	pause_button.anchor_right = 1.0
 	pause_button.offset_left = -214
@@ -465,7 +484,7 @@ func _build_hud() -> void:
 
 	var menu_button := Button.new()
 	menu_button.text = "MENU"
-	menu_button.position = Vector2(0, 18)
+	menu_button.position = Vector2(0, 50)
 	menu_button.anchor_left = 1.0
 	menu_button.anchor_right = 1.0
 	menu_button.offset_left = -112
