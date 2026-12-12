@@ -57,6 +57,14 @@ var board_spin_offset := 0.0
 var ground_shadow: MeshInstance3D
 var ground_shadow_material: ShaderMaterial
 var steering_yaw := 0.0
+var anim_clock := 0.0
+var push_cycle := 0.0
+var jump_buffer := 0.0
+var coyote_clock := 0.0
+var landing_pose_clock := 0.0
+var grind_spark_clock := 0.0
+var dust_trail_clock := 0.0
+var combo_multiplier := 1.0
 
 func _ready() -> void:
 	_setup_input()
@@ -302,10 +310,9 @@ func _find_skeleton(root_node: Node) -> Skeleton3D:
 
 func _is_imported_board_prop(node_name: String) -> bool:
 	var normalized := node_name.to_lower().replace("_", "").replace("-", "").replace(" ", "")
-	# The character asset itself is named "Skateboarder"; never classify it as a board.
-	if "skateboarder" in normalized:
-		return false
-	return normalized == "prop" or normalized == "skateboard" or normalized.contains("boardprop") or normalized.contains("skateboardprop") or normalized.contains("boardmesh")
+	# This asset names the unwanted hand-held board mesh "skateboarder_prop".
+	# The root and body meshes do not end in "prop" and remain visible.
+	return normalized == "prop" or normalized == "skateboard" or normalized.ends_with("prop") or normalized.contains("boardmesh")
 
 func _hide_imported_props(root_node: Node) -> void:
 	for child in root_node.get_children():
@@ -331,7 +338,9 @@ func _force_character_rendering(root_node: Node) -> int:
 func _cache_hero_bones() -> void:
 	hero_bones.clear()
 	for index in range(hero_skeleton.get_bone_count()):
-		var bone_name := hero_skeleton.get_bone_name(index).to_lower().replace("mixamorig:", "")
+		# Mixamo exports may use either mixamorig:LeftArm or mixamorig_LeftArm.
+		# Normalize both formats to the exact short names used by the pose rig.
+		var bone_name := _canonical_bone_name(hero_skeleton.get_bone_name(index))
 		hero_bones[bone_name] = index
 
 func _set_hero_bone_pose(bone_name: String, euler: Vector3, blend: float) -> void:
@@ -343,24 +352,55 @@ func _set_hero_bone_pose(bone_name: String, euler: Vector3, blend: float) -> voi
 	hero_skeleton.set_bone_pose_rotation(index, current.slerp(target, blend))
 
 func _update_hero_bones(delta: float, grounded: bool, crouch: float, stride: float, push_pose: bool) -> void:
-	var blend := 1.0 - exp(-10.0 * delta)
-	var air_spread := 0.28 if not grounded else 0.0
-	var push_swing := 0.24 if push_pose else 0.0
+	var blend := 1.0 - exp(-13.0 * delta)
+	var speed_ratio := clampf(absf(longitudinal_speed) / MAX_SPEED, 0.0, 1.0)
+	var carve := steer_amount * speed_ratio
+	var air_phase := clampf(air_time / 0.72, 0.0, 1.0)
 	var trick_balance := sin(clampf(trick_clock / maxf(trick_duration, 0.01), 0.0, 1.0) * PI) if trick_active else 0.0
-	_set_hero_bone_pose("hips", Vector3(crouch * 0.62, 0.0, -steer_amount * 0.08), blend)
-	_set_hero_bone_pose("spine", Vector3(crouch * 0.38, 0.0, -steer_amount * 0.10), blend)
-	_set_hero_bone_pose("spine1", Vector3(crouch * 0.18, 0.0, -steer_amount * 0.06), blend)
-	_set_hero_bone_pose("leftarm", Vector3(-air_spread - trick_balance * 0.38, 0.0, -0.28 - push_swing - trick_balance * 0.20), blend)
-	_set_hero_bone_pose("rightarm", Vector3(air_spread + trick_balance * 0.38, 0.0, 0.28 + push_swing + trick_balance * 0.20), blend)
-	_set_hero_bone_pose("leftforearm", Vector3(0.0, 0.0, -0.10 - push_swing * 0.6), blend)
-	_set_hero_bone_pose("rightforearm", Vector3(0.0, 0.0, 0.10 + push_swing * 0.6), blend)
-	var knee_bend := 0.24 if grounded else 0.10
-	_set_hero_bone_pose("leftupleg", Vector3(0.13 + stride * 0.10 + push_swing, 0.0, 0.035), blend)
-	_set_hero_bone_pose("rightupleg", Vector3(-0.13 - stride * 0.10 - push_swing, 0.0, -0.035), blend)
-	_set_hero_bone_pose("leftleg", Vector3(-knee_bend - push_swing * 0.5, 0.0, 0.0), blend)
-	_set_hero_bone_pose("rightleg", Vector3(knee_bend + push_swing * 0.5, 0.0, 0.0), blend)
-	_set_hero_bone_pose("leftfoot", Vector3(0.02, 0.0, 0.04), blend)
-	_set_hero_bone_pose("rightfoot", Vector3(-0.02, 0.0, -0.04), blend)
+	var landing_compress := clampf(landing_pose_clock / 0.18, 0.0, 1.0)
+	var push_wave := sin(push_cycle * TAU) if push_pose else 0.0
+	var knee_bend := (0.23 + speed_ratio * 0.09) if grounded else (0.26 + sin(air_phase * PI) * 0.20)
+	var crouch_pose := crouch + landing_compress * 0.25
+	var arm_balance := 0.18 if not grounded else 0.0
+	var arm_tuck := trick_balance * 0.18
+	var manual_lean := 0.22 if grounded and Input.is_action_pressed("manual") else 0.0
+	var grind_pose := 0.18 if grinding else 0.0
+
+	# A stable skate stance: shoulders drop, elbows bend, knees stay loaded.
+	# Arms no longer inherit the asset's rigid horizontal T-pose.
+	_set_hero_bone_pose("hips", Vector3(0.20 + crouch_pose * 0.56, 0.0, -carve * 0.18), blend)
+	_set_hero_bone_pose("spine", Vector3(0.12 + crouch_pose * 0.32 - manual_lean, 0.0, -carve * 0.24), blend)
+	_set_hero_bone_pose("spine1", Vector3(crouch_pose * 0.18 - manual_lean * 0.45, 0.0, -carve * 0.13), blend)
+	_set_hero_bone_pose("spine2", Vector3(-crouch_pose * 0.10, 0.0, -carve * 0.08), blend)
+	_set_hero_bone_pose("neck", Vector3(-0.03, carve * 0.12, 0.0), blend)
+	_set_hero_bone_pose("head", Vector3(0.02, carve * 0.20, 0.0), blend)
+
+	# Upper arms rotate down from the T-pose; forearms create a natural elbow bend.
+	var left_arm_z := -0.62 - arm_balance + carve * 0.18 - arm_tuck - grind_pose
+	var right_arm_z := 0.62 + arm_balance + carve * 0.18 + arm_tuck + grind_pose
+	if push_pose:
+		left_arm_z -= push_wave * 0.22
+		right_arm_z += push_wave * 0.22
+	_set_hero_bone_pose("leftshoulder", Vector3(0.02, 0.0, -0.10 - carve * 0.08), blend)
+	_set_hero_bone_pose("rightshoulder", Vector3(-0.02, 0.0, 0.10 - carve * 0.08), blend)
+	_set_hero_bone_pose("leftarm", Vector3(-0.06 - arm_balance * 0.2, 0.0, left_arm_z), blend)
+	_set_hero_bone_pose("rightarm", Vector3(0.06 + arm_balance * 0.2, 0.0, right_arm_z), blend)
+	_set_hero_bone_pose("leftforearm", Vector3(-0.04, 0.0, -0.50 + arm_tuck * 0.65), blend)
+	_set_hero_bone_pose("rightforearm", Vector3(0.04, 0.0, 0.50 - arm_tuck * 0.65), blend)
+	_set_hero_bone_pose("lefthand", Vector3(0.0, 0.0, -0.08), blend)
+	_set_hero_bone_pose("righthand", Vector3(0.0, 0.0, 0.08), blend)
+
+	var left_leg_swing := push_wave * 0.40 if push_pose else stride * 0.06
+	var right_leg_swing := -push_wave * 0.40 if push_pose else -stride * 0.06
+	var air_tuck := sin(air_phase * PI) * 0.26 if not grounded else 0.0
+	_set_hero_bone_pose("leftupleg", Vector3(0.12 + left_leg_swing + air_tuck + landing_compress * 0.18, 0.0, 0.04 + carve * 0.08), blend)
+	_set_hero_bone_pose("rightupleg", Vector3(-0.12 + right_leg_swing + air_tuck + landing_compress * 0.18, 0.0, -0.04 + carve * 0.08), blend)
+	_set_hero_bone_pose("leftleg", Vector3(-knee_bend - left_leg_swing * 0.22, 0.0, 0.0), blend)
+	_set_hero_bone_pose("rightleg", Vector3(knee_bend - right_leg_swing * 0.22, 0.0, 0.0), blend)
+	_set_hero_bone_pose("leftfoot", Vector3(0.08 + air_tuck * 0.25, 0.0, 0.04), blend)
+	_set_hero_bone_pose("rightfoot", Vector3(-0.08 - air_tuck * 0.25, 0.0, -0.04), blend)
+	_set_hero_bone_pose("lefttoebase", Vector3(0.02, 0.0, 0.0), blend)
+	_set_hero_bone_pose("righttoebase", Vector3(-0.02, 0.0, 0.0), blend)
 
 func _collect_wheels(root_node: Node) -> void:
 	for child in root_node.get_children():
@@ -439,6 +479,12 @@ func set_level(value: Node3D) -> void:
 	finish_z = -124.0
 
 func _physics_process(delta: float) -> void:
+	anim_clock += delta
+	landing_pose_clock = maxf(0.0, landing_pose_clock - delta)
+	if Input.is_action_just_pressed("ollie"):
+		jump_buffer = 0.14
+	else:
+		jump_buffer = maxf(0.0, jump_buffer - delta)
 	if Input.is_action_just_pressed("reset_run"):
 		_reset_run()
 	if bailed_state:
@@ -449,6 +495,10 @@ func _physics_process(delta: float) -> void:
 		return
 
 	var was_grounded := is_on_floor()
+	if was_grounded:
+		coyote_clock = 0.12
+	else:
+		coyote_clock = maxf(0.0, coyote_clock - delta)
 	var impact_speed := absf(velocity.y)
 	if grinding:
 		_process_grind(delta)
@@ -460,8 +510,14 @@ func _physics_process(delta: float) -> void:
 	steer_amount = lerpf(steer_amount, steer, 1.0 - exp(-8.0 * delta))
 	var speed_ratio := clampf(absf(longitudinal_speed) / MAX_SPEED, 0.0, 1.0)
 	if was_grounded:
-		if Input.is_action_just_pressed("ollie"):
+		if jump_buffer > 0.0 and coyote_clock > 0.0:
 			_ollie()
+			jump_buffer = 0.0
+			coyote_clock = 0.0
+		if Input.is_action_pressed("push"):
+			push_cycle = fmod(push_cycle + delta * lerpf(1.25, 2.1, speed_ratio), 1.0)
+		else:
+			push_cycle = move_toward(push_cycle, 0.0, delta * 0.55)
 		if Input.is_action_pressed("push"):
 			longitudinal_speed = move_toward(longitudinal_speed, MAX_SPEED, 11.5 * delta)
 		elif Input.is_action_pressed("brake"):
@@ -526,7 +582,7 @@ func _physics_process(delta: float) -> void:
 	if _check_hard_collision(impact_velocity):
 		return
 	if not was_grounded and is_on_floor():
-		_land(impact_speed)
+		_land(absf(impact_velocity.y))
 	elif not is_on_floor() and position.y < -14.0:
 		_trigger_bail("MISSED THE LANDING", impact_velocity)
 
@@ -551,8 +607,10 @@ func _check_hard_collision(pre_collision_velocity: Vector3) -> bool:
 	return false
 
 func _ollie() -> void:
-	velocity.y = OLLIE_IMPULSE + minf(absf(velocity.z) * 0.035, 1.2)
+	var horizontal_speed := Vector2(velocity.x, velocity.z).length()
+	velocity.y = OLLIE_IMPULSE + minf(horizontal_speed * 0.035, 1.2)
 	air_time = 0.0
+	landing_pose_clock = 0.0
 	combo_points = 0
 	combo_names.clear()
 	trick_active = false
@@ -601,6 +659,10 @@ func _try_grind() -> void:
 	message_changed.emit("50-50 GRIND  ·  OLLIE TO EXIT")
 
 func _process_grind(delta: float) -> void:
+	grind_spark_clock += delta
+	if grind_spark_clock >= 0.16:
+		grind_spark_clock = 0.0
+		_spawn_grind_sparks()
 	if Input.is_action_just_pressed("ollie") or Input.is_action_just_pressed("brake"):
 		grinding = false
 		velocity.y = OLLIE_IMPULSE * 0.7
@@ -629,6 +691,7 @@ func _process_grind(delta: float) -> void:
 		velocity.y = -0.5
 
 func _land(impact_speed: float) -> void:
+	landing_pose_clock = 0.18
 	var missed_trick := trick_active and not combo_names.is_empty()
 	var board_not_under_feet := absf(board.rotation.z) > 0.48 or absf(board.rotation.x) > 0.48
 	trick_active = false
@@ -642,7 +705,10 @@ func _land(impact_speed: float) -> void:
 		var clean_bonus := int(100.0 + air_time * 130.0 + absf(longitudinal_speed) * 8.0)
 		var points := clean_bonus + combo_points
 		if combo_names.size() > 1:
-			points = int(float(points) * (1.0 + float(combo_names.size() - 1) * 0.22))
+			combo_multiplier = minf(1.0 + float(combo_names.size() - 1) * 0.22, 2.2)
+			points = int(float(points) * combo_multiplier)
+		else:
+			combo_multiplier = 1.0
 		var label := "CLEAN OLLIE" if combo_names.is_empty() else " + ".join(combo_names) + "  ·  CLEAN"
 		_add_points(points, label)
 		message_changed.emit(label + "  +" + str(points))
@@ -656,6 +722,41 @@ func _add_points(points: int, label: String) -> void:
 	score += points
 	trick_name = label
 	score_changed.emit(score, label, points)
+
+func _spawn_grind_sparks() -> void:
+	var particles := GPUParticles3D.new()
+	particles.name = "Rail grind sparks"
+	particles.amount = 12
+	particles.lifetime = 0.22
+	particles.one_shot = true
+	particles.explosiveness = 1.0
+	var process := ParticleProcessMaterial.new()
+	process.direction = Vector3(0.0, 1.0, 0.0)
+	process.spread = 42.0
+	process.initial_velocity_min = 1.2
+	process.initial_velocity_max = 3.8
+	process.gravity = Vector3(0.0, -9.0, 0.0)
+	process.scale_min = 0.018
+	process.scale_max = 0.038
+	process.color = Color(1.0, 0.66, 0.24, 1.0)
+	particles.process_material = process
+	var spark_mesh := SphereMesh.new()
+	spark_mesh.radius = 0.018
+	spark_mesh.height = 0.036
+	var spark_material := StandardMaterial3D.new()
+	spark_material.albedo_color = Color(1.0, 0.70, 0.28)
+	spark_material.emission_enabled = true
+	spark_material.emission = Color(1.0, 0.42, 0.10)
+	spark_material.emission_energy_multiplier = 2.2
+	spark_mesh.material = spark_material
+	particles.draw_pass_1 = spark_mesh
+	get_parent().add_child(particles)
+	particles.global_position = global_position + Vector3(0.0, 0.72, 0.0)
+	var timer := get_tree().create_timer(0.5)
+	timer.timeout.connect(func():
+		if is_instance_valid(particles):
+			particles.queue_free()
+	)
 
 func _spawn_landing_dust(impact_speed: float) -> void:
 	var particles := GPUParticles3D.new()
@@ -693,13 +794,13 @@ func _spawn_landing_dust(impact_speed: float) -> void:
 	)
 
 func _update_pose(delta: float, grounded: bool) -> void:
-	var crouch := 0.0
+	var crouch := 0.12 + clampf(absf(longitudinal_speed) / MAX_SPEED, 0.0, 1.0) * 0.10 if grounded else 0.10 + clampf(air_time * 0.10, 0.0, 0.16)
 	if grounded and Input.is_action_pressed("ollie"):
-		crouch = 0.25
-	if not grounded:
-		crouch = 0.10 + clampf(air_time * 0.10, 0.0, 0.16)
+		crouch += 0.16
+	if landing_pose_clock > 0.0:
+		crouch += landing_pose_clock * 1.0
 	var speed_ratio := clampf(absf(longitudinal_speed) / MAX_SPEED, 0.0, 1.0)
-	var stride := sin(Time.get_ticks_msec() * 0.014) * speed_ratio
+	var stride := sin(anim_clock * 8.0) * speed_ratio
 	var speed_sway := sin(Time.get_ticks_msec() * 0.009) * minf(speed_ratio, 0.10)
 	if is_instance_valid(torso):
 		torso.rotation.x = lerpf(torso.rotation.x, -crouch - speed_sway, 1.0 - exp(-9.0 * delta))
@@ -1039,6 +1140,11 @@ func _respawn() -> void:
 	air_time = 0.0
 	trick_clock = 0.0
 	trick_active = false
+	jump_buffer = 0.0
+	coyote_clock = 0.0
+	landing_pose_clock = 0.0
+	push_cycle = 0.0
+	combo_multiplier = 1.0
 	message_changed.emit("BACK ON THE BOARD  ·  PUSH")
 
 func _complete_lap() -> void:
@@ -1060,6 +1166,12 @@ func _complete_lap() -> void:
 func _reset_run() -> void:
 	score = 0
 	run_number = 1
+	jump_buffer = 0.0
+	coyote_clock = 0.0
+	landing_pose_clock = 0.0
+	push_cycle = 0.0
+	anim_clock = 0.0
+	combo_multiplier = 1.0
 	global_position = Vector3(0, 0.04, 7.0)
 	rotation.y = 0.0
 	heading_yaw = 0.0
