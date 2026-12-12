@@ -33,19 +33,24 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	if is_instance_valid(skater) and is_instance_valid(camera):
-		var speed := absf(skater.velocity.z)
+		var horizontal_velocity := Vector3(skater.velocity.x, 0.0, skater.velocity.z)
+		var speed := horizontal_velocity.length()
 		var speed_ratio := clampf(speed / Skater3D.MAX_SPEED, 0.0, 1.0)
 		var steer: float = skater.steer_amount
 		var airborne := not skater.is_on_floor()
-		# Tighter chase distance with speed-based breathing room for long transfers.
-		var camera_height := 2.75 + speed_ratio * 0.30 + (0.28 if airborne else 0.0)
-		var camera_distance := 5.25 + speed_ratio * 0.85
-		var camera_side: float = -steer * (0.30 + speed_ratio * 0.25)
-		var target_position := skater.global_position + Vector3(camera_side, camera_height, camera_distance)
-		var follow_blend := 1.0 - exp(-7.0 * delta)
+		var travel_direction := horizontal_velocity.normalized()
+		if speed < 0.35:
+			travel_direction = -skater.global_transform.basis.z.normalized()
+		var camera_behind := -travel_direction
+		var camera_right := skater.global_transform.basis.x.normalized()
+		var camera_height := 2.70 + speed_ratio * 0.34 + (0.30 if airborne else 0.0)
+		var camera_distance := 5.0 + speed_ratio * 0.95
+		var camera_side: float = -steer * (0.28 + speed_ratio * 0.22)
+		var target_position := skater.global_position + camera_behind * camera_distance + camera_right * camera_side + Vector3.UP * camera_height
+		var follow_blend := 1.0 - exp(-7.5 * delta)
 		camera.global_position = camera.global_position.lerp(target_position, follow_blend)
-		var velocity_lookahead := Vector3(skater.velocity.x * 0.12, clampf(skater.velocity.y * 0.035, -0.28, 0.55), 0.0)
-		var look_target := skater.global_position + velocity_lookahead + Vector3(steer * 0.34, 1.02, -1.72 - speed_ratio * 0.62)
+		var velocity_lookahead := horizontal_velocity * 0.14 + Vector3(0.0, clampf(skater.velocity.y * 0.035, -0.28, 0.55), 0.0)
+		var look_target := skater.global_position + travel_direction * (1.72 + speed_ratio * 0.72) + velocity_lookahead + Vector3.UP * 1.0
 		if camera_shake > 0.0:
 			camera_shake = maxf(0.0, camera_shake - delta * 2.8)
 			look_target.y += sin(Time.get_ticks_msec() * 0.06) * camera_shake * 0.09
@@ -324,15 +329,18 @@ func _build_hud() -> void:
 	menu_button.pressed.connect(_show_menu)
 	root.add_child(menu_button)
 
-	_add_touch_button(root, "STEER ◀", "steer_left", Vector2(20, -118), Vector2(110, 86), true)
-	_add_touch_button(root, "STEER ▶", "steer_right", Vector2(140, -118), Vector2(110, 86), true)
-	_add_touch_button(root, "PUSH", "push", Vector2(-505, -118), Vector2(90, 86), true)
-	_add_touch_button(root, "BRAKE", "brake", Vector2(-405, -118), Vector2(90, 86), true)
-	_add_touch_button(root, "OLLIE", "ollie", Vector2(-305, -118), Vector2(90, 86), false)
-	_add_touch_button(root, "FLIP", "flip", Vector2(-205, -118), Vector2(90, 86), false)
-	_add_touch_button(root, "SHOVE", "shove", Vector2(-105, -118), Vector2(90, 86), false)
-	_add_touch_button(root, "GRIND", "grind", Vector2(-205, -218), Vector2(90, 78), false)
-	_add_touch_button(root, "MANUAL", "manual", Vector2(-105, -218), Vector2(90, 78), true)
+	# LEFT: propulsion, braking/reverse and steering. RIGHT: ollie and tricks.
+	_add_touch_button(root, "PUSH", "push", Vector2(22, -122), Vector2(126, 94), true)
+	_add_touch_button(root, "BRAKE / REVERSE", "brake", Vector2(162, -122), Vector2(138, 94), true)
+	_add_touch_button(root, "STEER ◀", "steer_left", Vector2(22, -224), Vector2(126, 86), true)
+	_add_touch_button(root, "STEER ▶", "steer_right", Vector2(162, -224), Vector2(138, 86), true)
+
+	_add_touch_button(root, "OLLIE", "ollie", Vector2(-154, -122), Vector2(132, 96), false)
+	_add_touch_button(root, "FLIP", "flip", Vector2(-300, -122), Vector2(132, 96), false)
+	_add_touch_button(root, "SHOVE", "shove", Vector2(-446, -122), Vector2(132, 96), false)
+	_add_touch_button(root, "MANUAL", "manual", Vector2(-154, -226), Vector2(132, 88), true)
+	_add_touch_button(root, "GRIND", "grind", Vector2(-300, -226), Vector2(132, 88), false)
+	_add_touch_button(root, "SPIN", "spin", Vector2(-446, -226), Vector2(132, 88), false)
 
 func _add_touch_button(root: Control, text_value: String, action: String, offset: Vector2, size: Vector2, hold: bool) -> void:
 	var button := Button.new()
@@ -346,9 +354,14 @@ func _add_touch_button(root: Control, text_value: String, action: String, offset
 	button.offset_right = offset.x + size.x
 	button.offset_bottom = offset.y + size.y
 	button.focus_mode = Control.FOCUS_NONE
-	button.add_theme_font_size_override("font_size", 15)
+	button.add_theme_font_size_override("font_size", 16)
+	button.add_theme_color_override("font_color", Color("f3f1eb"))
+	button.add_theme_color_override("font_hover_color", Color("ffffff"))
+	button.add_theme_color_override("font_pressed_color", Color("ffffff"))
+	button.add_theme_color_override("font_outline_color", Color(0.01, 0.02, 0.025, 0.9))
+	button.add_theme_constant_override("outline_size", 1)
 	var normal := StyleBoxFlat.new()
-	normal.bg_color = Color(0.035, 0.06, 0.075, 0.78)
+	normal.bg_color = Color(0.035, 0.06, 0.075, 0.88)
 	normal.border_color = Color(0.72, 0.79, 0.77, 0.56)
 	normal.set_border_width_all(1)
 	normal.set_corner_radius_all(8)

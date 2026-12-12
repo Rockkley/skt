@@ -22,6 +22,12 @@ var right_arm: Node3D
 var left_leg: Node3D
 var right_leg: Node3D
 var camera_target: Node3D
+var player_collision: CollisionShape3D
+var longitudinal_speed := 0.0
+var heading_yaw := 0.0
+var skater_visual_home_transform := Transform3D.IDENTITY
+var ragdoll_simulator: PhysicalBoneSimulator3D
+var ragdoll_physical_bones: Array[PhysicalBone3D] = []
 var score := 0
 var combo_points := 0
 var combo_names: Array[String] = []
@@ -84,13 +90,13 @@ func _bind_action(action_name: String, keys: Array) -> void:
 			InputMap.action_add_event(action_name, event)
 
 func _build_collision() -> void:
-	var collision := CollisionShape3D.new()
+	player_collision = CollisionShape3D.new()
 	var capsule := CapsuleShape3D.new()
 	capsule.radius = 0.25
 	capsule.height = 1.78
-	collision.shape = capsule
-	collision.position.y = 0.90
-	add_child(collision)
+	player_collision.shape = capsule
+	player_collision.position.y = 0.90
+	add_child(player_collision)
 	collision_layer = 2
 	collision_mask = 1
 
@@ -162,6 +168,7 @@ func _build_skater() -> void:
 				if hero_skeleton != null and hero_skeleton.get_bone_count() >= 15:
 					using_imported_hero = true
 					_cache_hero_bones()
+					skater_visual_home_transform = skater_visual.transform
 					return
 			else:
 				skater_visual.free()
@@ -275,6 +282,7 @@ func _build_procedural_skater() -> void:
 	var bag := _add_mesh(torso, "Small backpack", backpack, _material(Color("37464c")), Vector3(0, -0.03, 0.215))
 	bag.scale = Vector3(1.0, 1.0, 0.56)
 	skater_visual.position.y = 0.205
+	skater_visual_home_transform = skater_visual.transform
 
 func _find_skeleton(root_node: Node) -> Skeleton3D:
 	if root_node is Skeleton3D:
@@ -417,21 +425,34 @@ func _physics_process(delta: float) -> void:
 	if grinding:
 		_process_grind(delta)
 		_update_pose(delta, false)
+		_update_contact_shadow(delta)
 		return
 
 	var steer := Input.get_axis("steer_left", "steer_right")
 	steer_amount = lerpf(steer_amount, steer, 1.0 - exp(-8.0 * delta))
+	var speed_ratio := clampf(absf(longitudinal_speed) / MAX_SPEED, 0.0, 1.0)
 	if was_grounded:
 		if Input.is_action_just_pressed("ollie"):
 			_ollie()
 		if Input.is_action_pressed("push"):
-			velocity.z = move_toward(velocity.z, -MAX_SPEED, 11.5 * delta)
+			longitudinal_speed = move_toward(longitudinal_speed, MAX_SPEED, 11.5 * delta)
 		elif Input.is_action_pressed("brake"):
-			velocity.z = move_toward(velocity.z, 0.0, 17.0 * delta)
+			if longitudinal_speed > 0.45:
+				longitudinal_speed = move_toward(longitudinal_speed, 0.0, 19.0 * delta)
+			else:
+				longitudinal_speed = move_toward(longitudinal_speed, -10.5, 7.0 * delta)
 		else:
-			velocity.z = move_toward(velocity.z, 0.0, 0.55 * delta)
-		velocity.x = move_toward(velocity.x, steer_amount * 5.2, 17.0 * delta)
-		if Input.is_action_pressed("manual") and absf(velocity.z) > 4.0:
+			longitudinal_speed = move_toward(longitudinal_speed, 0.0, 0.72 * delta)
+
+		var travel_sign := -1.0 if longitudinal_speed < -0.45 else 1.0
+		var turn_rate := lerpf(0.30, 1.05, speed_ratio)
+		heading_yaw = wrapf(heading_yaw - steer_amount * turn_rate * travel_sign * delta, -TAU, TAU)
+		rotation.y = heading_yaw
+		var forward_direction := -global_transform.basis.z.normalized()
+		velocity.x = forward_direction.x * longitudinal_speed
+		velocity.z = forward_direction.z * longitudinal_speed
+
+		if Input.is_action_pressed("manual") and absf(longitudinal_speed) > 4.0:
 			manual_clock += delta
 			if manual_clock >= 0.62:
 				manual_clock = 0.0
@@ -440,7 +461,11 @@ func _physics_process(delta: float) -> void:
 			manual_clock = 0.0
 	else:
 		air_time += delta
-		velocity.x = move_toward(velocity.x, steer_amount * 4.4, 5.0 * delta)
+		heading_yaw = wrapf(heading_yaw - steer_amount * 0.40 * delta, -TAU, TAU)
+		rotation.y = heading_yaw
+		var air_forward := -global_transform.basis.z.normalized()
+		velocity.x = move_toward(velocity.x, air_forward.x * longitudinal_speed, 4.5 * delta)
+		velocity.z = move_toward(velocity.z, air_forward.z * longitudinal_speed, 4.5 * delta)
 		if Input.is_action_just_pressed("flip"):
 			_start_trick("KICKFLIP", 420, 1.0, 0.0, 0.0)
 		elif Input.is_action_just_pressed("shove"):
@@ -458,18 +483,38 @@ func _physics_process(delta: float) -> void:
 
 	if not was_grounded and not grinding:
 		velocity.y -= GRAVITY * delta
+	var impact_velocity := velocity
 	move_and_slide()
 	position.x = clampf(position.x, -13.2, 13.2)
 
+	if _check_hard_collision(impact_velocity):
+		return
 	if not was_grounded and is_on_floor():
 		_land(impact_speed)
 	elif not is_on_floor() and position.y < -14.0:
-		_trigger_bail("MISSED THE LANDING")
-	elif is_on_floor() and position.z <= finish_z:
+		_trigger_bail("MISSED THE LANDING", impact_velocity)
+	elif is_on_floor() and longitudinal_speed > 0.5 and position.z <= finish_z:
 		_complete_lap()
 
 	_update_pose(delta, is_on_floor())
 	_update_contact_shadow(delta)
+
+func _check_hard_collision(pre_collision_velocity: Vector3) -> bool:
+	if bailed_state or get_slide_collision_count() == 0:
+		return false
+	var horizontal_velocity := Vector3(pre_collision_velocity.x, 0.0, pre_collision_velocity.z)
+	if horizontal_velocity.length() < 6.0:
+		return false
+	for index in range(get_slide_collision_count()):
+		var hit := get_slide_collision(index)
+		var normal := hit.get_normal()
+		if absf(normal.y) > 0.48:
+			continue
+		var impact := absf(horizontal_velocity.dot(normal))
+		if impact >= 6.2:
+			_trigger_bail("HARD COLLISION", pre_collision_velocity)
+			return true
+	return false
 
 func _ollie() -> void:
 	velocity.y = OLLIE_IMPULSE + minf(absf(velocity.z) * 0.035, 1.2)
@@ -499,7 +544,7 @@ func _try_grind() -> void:
 	if not is_instance_valid(level) or not level.has_method("get_rail_near"):
 		return
 	var rail: Dictionary = level.call("get_rail_near", global_position, 1.25)
-	if rail.is_empty() or absf(velocity.z) < 5.0:
+	if rail.is_empty() or longitudinal_speed < 5.0 or absf(heading_yaw) > 0.75:
 		message_changed.emit("MOVE CLOSER TO A RAIL")
 		return
 	current_rail = rail
@@ -518,8 +563,11 @@ func _process_grind(delta: float) -> void:
 		position.y += 0.08
 		air_time = 0.0
 		return
-	velocity.z = move_toward(velocity.z, -minf(MAX_SPEED, 14.0), 3.0 * delta)
-	position.z += velocity.z * delta
+	longitudinal_speed = move_toward(longitudinal_speed, 14.0, 3.0 * delta)
+	var grind_direction := -global_transform.basis.z.normalized()
+	velocity.x = grind_direction.x * longitudinal_speed
+	velocity.z = grind_direction.z * longitudinal_speed
+	position += velocity * delta
 	grind_clock += delta
 	if grind_clock >= 0.5:
 		grind_clock = 0.0
@@ -529,15 +577,17 @@ func _process_grind(delta: float) -> void:
 		velocity.y = -0.5
 
 func _land(impact_speed: float) -> void:
+	var missed_trick := trick_active and not combo_names.is_empty()
+	var board_not_under_feet := absf(board.rotation.z) > 0.48 or absf(board.rotation.x) > 0.48
 	trick_active = false
-	board.rotation = Vector3(0.0, steering_yaw, 0.0)
 	board.position.y = 0.16
 	landing_shake = clampf(impact_speed / 19.0, 0.0, 1.0)
-	if impact_speed > 16.7:
-		_trigger_bail("HEAVY LANDING")
+	if impact_speed > 16.7 or missed_trick or (not combo_names.is_empty() and board_not_under_feet):
+		_trigger_bail("FAILED TRICK" if missed_trick or board_not_under_feet else "HEAVY LANDING", velocity)
 		return
+	board.rotation = Vector3(0.0, steering_yaw, 0.0)
 	if air_time > 0.14:
-		var clean_bonus := int(100.0 + air_time * 130.0 + absf(velocity.z) * 8.0)
+		var clean_bonus := int(100.0 + air_time * 130.0 + absf(longitudinal_speed) * 8.0)
 		var points := clean_bonus + combo_points
 		if combo_names.size() > 1:
 			points = int(float(points) * (1.0 + float(combo_names.size() - 1) * 0.22))
@@ -559,7 +609,7 @@ func _update_pose(delta: float, grounded: bool) -> void:
 		crouch = 0.25
 	if not grounded:
 		crouch = 0.10 + clampf(air_time * 0.10, 0.0, 0.16)
-	var speed_ratio := clampf(absf(velocity.z) / MAX_SPEED, 0.0, 1.0)
+	var speed_ratio := clampf(absf(longitudinal_speed) / MAX_SPEED, 0.0, 1.0)
 	var stride := sin(Time.get_ticks_msec() * 0.014) * speed_ratio
 	var speed_sway := sin(Time.get_ticks_msec() * 0.009) * minf(speed_ratio, 0.10)
 	if is_instance_valid(torso):
@@ -582,8 +632,8 @@ func _update_pose(delta: float, grounded: bool) -> void:
 		if push_pose:
 			right_target -= 0.58 + maxf(0.0, -stride) * 0.18
 		right_leg.rotation.x = lerpf(right_leg.rotation.x, right_target, 1.0 - exp(-9.0 * delta))
-	var steer_speed := clampf(absf(velocity.z) / MAX_SPEED, 0.0, 1.0)
-	steering_yaw = -steer_amount * lerpf(0.20, 0.38, steer_speed)
+	var steer_speed := clampf(absf(longitudinal_speed) / MAX_SPEED, 0.0, 1.0)
+	steering_yaw = -steer_amount * lerpf(0.12, 0.24, steer_speed)
 	if trick_active:
 		var phase := clampf(trick_clock / trick_duration, 0.0, 1.0)
 		var wave := sin(phase * TAU)
@@ -603,17 +653,16 @@ func _update_pose(delta: float, grounded: bool) -> void:
 		board.rotation.z = lerpf(board.rotation.z, target_roll, blend)
 		var target_deck_height := 0.16 if grounded else 0.23
 		board.position.y = lerpf(board.position.y, target_deck_height, 1.0 - exp(-10.0 * delta))
-		var body_yaw := steering_yaw * 0.72
-		skater_visual.rotation.y = lerp_angle(skater_visual.rotation.y, body_yaw, 1.0 - exp(-7.0 * delta))
+		skater_visual.rotation.y = lerp_angle(skater_visual.rotation.y, 0.0, 1.0 - exp(-7.0 * delta))
 		skater_visual.rotation.z = lerpf(skater_visual.rotation.z, -steer_amount * 0.045, blend)
-	if grounded and absf(velocity.z) > 0.6:
+	if grounded and absf(longitudinal_speed) > 0.6:
 		board.rotation.x = lerpf(board.rotation.x, -0.025, 1.0 - exp(-8.0 * delta))
 	if using_imported_hero:
 		_update_hero_bones(delta, grounded, crouch, stride, push_pose)
 	for wheel in wheel_nodes:
-		wheel.rotation.x += velocity.z * delta / 0.066
+		wheel.rotation.x += longitudinal_speed * delta / 0.066
 
-func _trigger_bail(reason: String) -> void:
+func _trigger_bail(reason: String, impact_velocity: Vector3 = Vector3.ZERO) -> void:
 	if bailed_state:
 		return
 	bailed_state = true
@@ -621,18 +670,27 @@ func _trigger_bail(reason: String) -> void:
 	message_changed.emit(reason + "  ·  WIPEOUT")
 	trick_active = false
 	grinding = false
+	var inherited_velocity := impact_velocity if impact_velocity.length() > 0.1 else velocity
 	velocity = Vector3.ZERO
-	visible = false
-	bail_clock = 1.75
-	_spawn_flying_board()
-	_spawn_ragdoll()
+	longitudinal_speed = 0.0
+	if is_instance_valid(player_collision):
+		player_collision.disabled = true
+	collision_layer = 0
+	collision_mask = 0
+	bail_clock = 2.45
+	_spawn_flying_board(inherited_velocity)
+	if using_imported_hero and is_instance_valid(hero_skeleton):
+		_spawn_skeletal_ragdoll(inherited_velocity)
+	else:
+		_spawn_fallback_ragdoll(inherited_velocity)
 	combo_points = 0
 	combo_names.clear()
 
 
-func _spawn_flying_board() -> void:
+func _spawn_flying_board(inherited_velocity: Vector3 = Vector3.ZERO) -> void:
 	if not is_instance_valid(board):
 		return
+	board.visible = false
 	var flying := RigidBody3D.new()
 	flying.name = "Bailed skateboard"
 	flying.mass = 1.15
@@ -647,7 +705,7 @@ func _spawn_flying_board() -> void:
 	shape.size = Vector3(0.25, 0.08, 0.82)
 	collision.shape = shape
 	flying.add_child(collision)
-	flying.apply_central_impulse(Vector3(randf_range(-2.5, 2.5), 3.0, 2.8))
+	flying.apply_central_impulse(inherited_velocity * 0.48 + Vector3(randf_range(-2.5, 2.5), 3.0, randf_range(-2.8, 2.8)))
 	flying.apply_torque_impulse(Vector3(randf_range(-2.0, 2.0), randf_range(-4.0, 4.0), randf_range(-2.0, 2.0)))
 	var timer := get_tree().create_timer(2.1)
 	timer.timeout.connect(func():
@@ -655,7 +713,134 @@ func _spawn_flying_board() -> void:
 			flying.queue_free()
 	)
 
-func _spawn_ragdoll() -> void:
+func _spawn_skeletal_ragdoll(inherited_velocity: Vector3) -> void:
+	# Keep the actual textured, skinned skater. PhysicalBone3D nodes now drive
+	# its imported Skeleton3D, so clothing, helmet, shoes and body deform together.
+	var rag := Node3D.new()
+	rag.name = "Animated skater ragdoll"
+	get_parent().add_child(rag)
+	rag.global_transform = global_transform
+	ragdoll_instance = rag
+	skater_visual.visible = true
+	skater_visual.reparent(rag, true)
+
+	ragdoll_physical_bones.clear()
+	ragdoll_simulator = PhysicalBoneSimulator3D.new()
+	ragdoll_simulator.name = "PhysicalBoneSimulator3D"
+	hero_skeleton.add_child(ragdoll_simulator)
+	var important_bones := [
+		"hips", "spine", "spine1", "spine2", "neck", "head",
+		"leftshoulder", "leftarm", "leftforearm", "lefthand",
+		"rightshoulder", "rightarm", "rightforearm", "righthand",
+		"leftupleg", "leftleg", "leftfoot", "rightupleg", "rightleg", "rightfoot"
+	]
+	for normalized_name in important_bones:
+		if not hero_bones.has(normalized_name):
+			continue
+		var bone_index := int(hero_bones[normalized_name])
+		var exact_bone_name := String(hero_skeleton.get_bone_name(bone_index))
+		var physical := PhysicalBone3D.new()
+		physical.name = "Physical Bone " + exact_bone_name
+		physical.mass = _ragdoll_bone_mass(normalized_name)
+		physical.linear_damp = 1.55
+		physical.angular_damp = 3.4
+		physical.friction = 0.92
+		physical.bounce = 0.02
+		physical.can_sleep = false
+		physical.collision_layer = 4
+		physical.collision_mask = 1
+		physical.joint_type = PhysicalBone3D.JOINT_TYPE_CONE
+		physical.joint_rotation = Vector3.ZERO
+		ragdoll_simulator.add_child(physical)
+		physical.global_transform = hero_skeleton.global_transform * hero_skeleton.get_bone_global_pose(bone_index)
+		_add_physical_bone_shape(physical, bone_index, normalized_name)
+		if physical.get_bone_id() >= 0:
+			ragdoll_physical_bones.append(physical)
+		else:
+			push_warning("Ragdoll bone was not mapped to skeleton: " + exact_bone_name)
+			physical.queue_free()
+
+	if ragdoll_physical_bones.size() < 10:
+		push_error("Skater ragdoll setup failed: less than 10 skeleton bones were mapped.")
+		return
+	ragdoll_simulator.active = true
+	ragdoll_simulator.call_deferred("physical_bones_start_simulation")
+	_apply_ragdoll_impulse.call_deferred(inherited_velocity)
+
+func _ragdoll_bone_mass(bone_name: String) -> float:
+	if bone_name == "hips":
+		return 5.2
+	if bone_name.begins_with("spine"):
+		return 2.2
+	if bone_name == "head":
+		return 1.15
+	if "upleg" in bone_name:
+		return 1.75
+	if bone_name in ["leftleg", "rightleg"]:
+		return 1.15
+	if "arm" in bone_name or "forearm" in bone_name:
+		return 0.85
+	return 0.40
+
+func _add_physical_bone_shape(physical: PhysicalBone3D, bone_index: int, normalized_name: String) -> void:
+	var shape_node := CollisionShape3D.new()
+	shape_node.name = "Ragdoll collider"
+	if normalized_name == "hips":
+		var pelvis := BoxShape3D.new()
+		pelvis.size = Vector3(0.30, 0.18, 0.22)
+		shape_node.shape = pelvis
+		shape_node.position = Vector3(0.0, 0.015, 0.0)
+	elif normalized_name == "head":
+		var head_shape := SphereShape3D.new()
+		head_shape.radius = 0.135
+		shape_node.shape = head_shape
+	else:
+		var bone_pose := hero_skeleton.get_bone_global_pose(bone_index)
+		var segment_local := Vector3.ZERO
+		var segment_length := 0.0
+		for child_index in hero_skeleton.get_bone_children(bone_index):
+			var child_pose := hero_skeleton.get_bone_global_pose(child_index)
+			var candidate := bone_pose.basis.inverse() * (child_pose.origin - bone_pose.origin)
+			if candidate.length() > segment_length:
+				segment_local = candidate
+				segment_length = candidate.length()
+		var radius := 0.052
+		if normalized_name in ["spine", "spine1", "spine2"]:
+			radius = 0.105
+		elif "upleg" in normalized_name:
+			radius = 0.073
+		elif normalized_name in ["leftleg", "rightleg"]:
+			radius = 0.058
+		elif "arm" in normalized_name:
+			radius = 0.050
+		elif "forearm" in normalized_name:
+			radius = 0.043
+		elif "foot" in normalized_name or "hand" in normalized_name:
+			radius = 0.047
+		if segment_length > 0.055:
+			var capsule := CapsuleShape3D.new()
+			capsule.radius = radius
+			capsule.height = maxf(segment_length + radius * 1.7, radius * 2.2)
+			shape_node.shape = capsule
+			shape_node.position = segment_local * 0.5
+			shape_node.rotation = Quaternion(Vector3.UP, segment_local.normalized()).get_euler()
+		else:
+			var sphere := SphereShape3D.new()
+			sphere.radius = radius
+			shape_node.shape = sphere
+			shape_node.position = segment_local
+	physical.add_child(shape_node)
+
+func _apply_ragdoll_impulse(inherited_velocity: Vector3) -> void:
+	await get_tree().physics_frame
+	for physical in ragdoll_physical_bones:
+		if not is_instance_valid(physical):
+			continue
+		var scatter := Vector3(randf_range(-1.1, 1.1), randf_range(0.7, 2.2), randf_range(-1.0, 1.0))
+		physical.apply_central_impulse((inherited_velocity * 0.52 + scatter) * physical.mass)
+
+func _spawn_fallback_ragdoll(inherited_velocity: Vector3) -> void:
+	skater_visual.visible = false
 	var rag := Node3D.new()
 	rag.name = "Physics ragdoll"
 	get_parent().add_child(rag)
@@ -677,7 +862,7 @@ func _spawn_ragdoll() -> void:
 	_make_pin_joint(rag, "LeftShoulderJoint", "Torso", "LeftArm", Vector3(-0.27, 1.45, 0))
 	_make_pin_joint(rag, "RightShoulderJoint", "Torso", "RightArm", Vector3(0.27, 1.45, 0))
 	for part in parts.values():
-		part.apply_central_impulse(Vector3(randf_range(-2.2, 2.2), randf_range(1.5, 3.4), randf_range(1.0, 3.0)))
+		part.apply_central_impulse(inherited_velocity * 0.45 + Vector3(randf_range(-2.2, 2.2), randf_range(1.5, 3.4), randf_range(-3.0, 3.0)))
 	var timer := get_tree().create_timer(2.1)
 	timer.timeout.connect(func():
 		if is_instance_valid(rag):
@@ -716,25 +901,50 @@ func _make_pin_joint(parent: Node3D, joint_name: String, body_a: String, body_b:
 	parent.add_child(joint)
 
 func _respawn() -> void:
+	if is_instance_valid(ragdoll_simulator):
+		ragdoll_simulator.physical_bones_stop_simulation()
+		ragdoll_simulator.active = false
+		ragdoll_simulator.queue_free()
+	ragdoll_simulator = null
+	ragdoll_physical_bones.clear()
+	if is_instance_valid(hero_skeleton):
+		hero_skeleton.reset_bone_poses()
+		hero_skeleton.force_update_all_bone_transforms()
+	if is_instance_valid(skater_visual):
+		skater_visual.reparent(self, true)
+		skater_visual.transform = skater_visual_home_transform
+		skater_visual.visible = true
 	if is_instance_valid(ragdoll_instance):
 		ragdoll_instance.queue_free()
 	ragdoll_instance = null
 	global_position = Vector3(0, 0.04, 7.0)
+	rotation.y = 0.0
+	heading_yaw = 0.0
+	longitudinal_speed = 0.0
 	velocity = Vector3.ZERO
-	visible = true
+	if is_instance_valid(player_collision):
+		player_collision.disabled = false
+	collision_layer = 2
+	collision_mask = 1
+	if is_instance_valid(board):
+		board.visible = true
+		board.rotation = Vector3.ZERO
+		board.position.y = 0.16
 	bailed_state = false
 	air_time = 0.0
 	trick_clock = 0.0
 	trick_active = false
-	board.rotation = Vector3.ZERO
-	board.position.y = 0.16
 	message_changed.emit("BACK ON THE BOARD  ·  PUSH")
 
 func _complete_lap() -> void:
 	run_number += 1
 	lap_completed.emit(score, run_number)
 	global_position = Vector3(0, 0.04, 7.0)
+	rotation.y = 0.0
+	heading_yaw = 0.0
+	longitudinal_speed = 0.0
 	velocity = Vector3.ZERO
+	board.visible = true
 	board.rotation = Vector3.ZERO
 	board.position.y = 0.16
 	combo_points = 0
@@ -746,6 +956,9 @@ func _reset_run() -> void:
 	score = 0
 	run_number = 1
 	global_position = Vector3(0, 0.04, 7.0)
+	rotation.y = 0.0
+	heading_yaw = 0.0
+	longitudinal_speed = 0.0
 	velocity = Vector3.ZERO
 	combo_points = 0
 	combo_names.clear()

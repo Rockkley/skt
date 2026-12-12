@@ -27,21 +27,19 @@ func _run_test() -> void:
 		return
 	main.call("_start_level", 0)
 	await process_frame
+
 	var found_skater := main.get_node_or_null("Skater")
+	var found_level := main.get_node_or_null("Level")
 	var found_camera: Camera3D
 	for camera_node in main.find_children("*", "Camera3D", true, false):
 		if camera_node is Camera3D:
 			found_camera = camera_node as Camera3D
 			break
-	if found_camera == null:
-		for child in main.get_children():
-			print("3D smoke child: ", child.name, " / ", child.get_class())
-	var found_level := main.get_node_or_null("Level")
 	if found_skater == null or not found_skater is CharacterBody3D:
 		push_error("3D smoke test: CharacterBody3D skater missing")
 		quit(1)
 		return
-	if found_camera == null or not found_camera is Camera3D:
+	if found_camera == null:
 		push_error("3D smoke test: Camera3D missing")
 		quit(1)
 		return
@@ -53,9 +51,15 @@ func _run_test() -> void:
 		push_error("3D smoke test: imported textured skateboard missing")
 		quit(1)
 		return
-	var imported_character := found_skater.get_node_or_null("Skater model/Skater character mesh")
-	if imported_character == null:
+
+	var character := found_skater.get_node_or_null("Skater model/Skater character mesh")
+	if character == null:
 		push_error("3D smoke test: imported hero character missing")
+		quit(1)
+		return
+	var hero_skeleton := _find_skeleton(character)
+	if hero_skeleton == null or hero_skeleton.get_bone_count() < 15:
+		push_error("3D smoke test: imported skater skeleton missing")
 		quit(1)
 		return
 	var visual_root := found_skater.get_node_or_null("Skater model") as Node3D
@@ -63,10 +67,42 @@ func _run_test() -> void:
 		push_error("3D smoke test: skater feet are not aligned to the skateboard deck")
 		quit(1)
 		return
-	var hero_skeleton := _find_skeleton(imported_character)
-	if hero_skeleton == null or hero_skeleton.get_bone_count() < 15:
-		push_error("3D smoke test: imported skater skeleton is missing or incomplete")
+
+	found_skater.call("_trigger_bail", "SMOKE TEST FALL", Vector3(0.0, 0.0, -8.0))
+	await physics_frame
+	await physics_frame
+	var simulator := found_skater.get("ragdoll_simulator") as PhysicalBoneSimulator3D
+	if simulator == null or not simulator.is_inside_tree():
+		push_error("3D smoke test: PhysicalBoneSimulator3D was not created")
 		quit(1)
 		return
-	print("3D smoke test passed: third-person scene, skater, board, camera and skate spot instantiated")
+	var physical_nodes := simulator.find_children("*", "PhysicalBone3D", true, false)
+	if physical_nodes.size() < 10:
+		push_error("3D smoke test: detailed ragdoll has too few physical bones: " + str(physical_nodes.size()))
+		quit(1)
+		return
+	for physical_node in physical_nodes:
+		var physical := physical_node as PhysicalBone3D
+		if physical.get_bone_id() < 0:
+			push_error("3D smoke test: physical bone did not map to imported skeleton: " + physical.name)
+			quit(1)
+			return
+	var ragdoll_root := found_skater.get("ragdoll_instance") as Node3D
+	if ragdoll_root == null or visual_root.get_parent() != ragdoll_root:
+		push_error("3D smoke test: original skinned mesh is not attached to ragdoll")
+		quit(1)
+		return
+
+	found_skater.call("_respawn")
+	await physics_frame
+	if visual_root.get_parent() != found_skater:
+		push_error("3D smoke test: skater mesh did not return to board")
+		quit(1)
+		return
+	if bool(found_skater.get("bailed_state")):
+		push_error("3D smoke test: skater stayed in ragdoll state after respawn")
+		quit(1)
+		return
+
+	print("3D smoke test passed: imported skater, board, camera and full skinned ragdoll/respawn")
 	quit(0)
