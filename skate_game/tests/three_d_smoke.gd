@@ -151,12 +151,12 @@ func _run_test() -> void:
 	combo_names.clear()
 	found_skater.set("trick_active", false)
 	main.call("_toggle_pause")
-	if not get_tree().paused:
+	if not paused:
 		push_error("3D smoke test: pause did not pause the scene tree")
 		quit(1)
 		return
 	main.call("_resume_game")
-	if get_tree().paused:
+	if paused:
 		push_error("3D smoke test: resume did not unpause the scene tree")
 		quit(1)
 		return
