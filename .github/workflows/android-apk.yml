@@ -71,7 +71,8 @@ jobs:
           echo "GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android" >> "$GITHUB_ENV"
 
       - name: Import and validate project
-        run: "$GODOT_BIN" --headless --editor --path skate_game --quit --import
+        run: |
+          "$GODOT_BIN" --headless --editor --path skate_game --quit --import
 
       - name: Smoke-test articulated ragdoll physics
         run: timeout 30s "$GODOT_BIN" --headless --path skate_game --script res://tests/ragdoll_smoke.gd
