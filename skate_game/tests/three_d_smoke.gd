@@ -223,6 +223,20 @@ func _run_test() -> void:
 		push_error("3D smoke test: ragdoll bones not mapped: nodes=" + str(physical_nodes.size()) + " mapped=" + str(mapped_count))
 		quit(1)
 		return
+	# IDs can appear shortly before the ragdoll coroutine enables simulation.
+	for active_wait in range(8):
+		if simulator.active:
+			break
+		await process_frame
+	if not simulator.active:
+		push_error("3D smoke test: PhysicalBoneSimulator3D never activated after bone mapping")
+		quit(1)
+		return
+	var active_physical_bones: Array = found_skater.get("ragdoll_physical_bones")
+	if active_physical_bones.size() < 10:
+		push_error("3D smoke test: active ragdoll bone list is incomplete")
+		quit(1)
+		return
 	var ragdoll_root := found_skater.get("ragdoll_instance") as Node3D
 	if ragdoll_root == null or visual_root.get_parent() != ragdoll_root:
 		push_error("3D smoke test: original skinned mesh is not attached to ragdoll")
