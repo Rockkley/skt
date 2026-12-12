@@ -55,7 +55,7 @@ func _show_menu() -> void:
     var title := Label.new()
     title.position = Vector2(62, 50)
     title.size = Vector2(530, 112)
-    title.text = "NEON\\nPUSH"
+    title.text = "NEON\nPUSH"
     title.add_theme_font_size_override("font_size", 72)
     title.add_theme_color_override("font_color", Color("#f7e5c9"))
     title.add_theme_color_override("font_shadow_color", Color(0.02,0.02,0.03,0.85))
