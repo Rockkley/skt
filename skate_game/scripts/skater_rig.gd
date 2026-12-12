@@ -49,9 +49,9 @@ func _process(delta: float) -> void:
     lean = -0.06 if pose == "push" else (-0.02 if pose == "ride" else 0.0)
     if pose == "air":
         lean = -0.08
-    if trick == "BS 180":
+    if trick == "BACKSIDE 180":
         lean += sin(progress*PI)*0.22
-    if trick == "FS 180":
+    if trick == "FRONTSIDE 180":
         lean -= sin(progress*PI)*0.22
 
     board_angle = 0.0
@@ -130,8 +130,8 @@ func _draw_board() -> void:
 
 func _draw() -> void:
     # Ground contact and board are separate drawn layers for a little depth.
-    draw_set_transform(Vector2(0,18),0.0,Vector2.ONE)
-    draw_ellipse(Vector2.ZERO,Vector2(48,6),Color(0.01,0.02,0.03,0.17))
+    draw_set_transform(Vector2(0,18),0.0,Vector2(1.0,0.14))
+    draw_circle(Vector2.ZERO,48.0,Color(0.01,0.02,0.03,0.17))
     draw_set_transform(Vector2.ZERO,0.0,Vector2.ONE)
     _draw_board()
 
