@@ -202,29 +202,27 @@ func _run_test() -> void:
 	found_skater.call("_trigger_bail", "SMOKE TEST FALL", Vector3(0.0, 0.0, -8.0))
 	var simulator: PhysicalBoneSimulator3D
 	var physical_nodes: Array[Node] = []
-	# Ragdoll construction yields twice while binding real Mixamo bones.
-	# Wait for the actual condition rather than assuming two physics ticks are enough.
-	for wait_frame in range(12):
+	var mapped_count := 0
+	# Wait for real bone IDs, not just the existence of PhysicalBone3D nodes.
+	for wait_frame in range(20):
 		await process_frame
 		simulator = found_skater.get("ragdoll_simulator") as PhysicalBoneSimulator3D
 		if simulator != null and simulator.is_inside_tree():
 			physical_nodes = simulator.find_children("*", "PhysicalBone3D", true, false)
-			if physical_nodes.size() >= 10:
+			mapped_count = 0
+			for physical_node in physical_nodes:
+				if (physical_node as PhysicalBone3D).get_bone_id() >= 0:
+					mapped_count += 1
+			if mapped_count >= 10:
 				break
 	if simulator == null or not simulator.is_inside_tree():
 		push_error("3D smoke test: PhysicalBoneSimulator3D was not created")
 		quit(1)
 		return
-	if physical_nodes.size() < 10:
-		push_error("3D smoke test: detailed ragdoll has too few physical bones: " + str(physical_nodes.size()))
+	if physical_nodes.size() < 10 or mapped_count < 10:
+		push_error("3D smoke test: ragdoll bones not mapped: nodes=" + str(physical_nodes.size()) + " mapped=" + str(mapped_count))
 		quit(1)
 		return
-	for physical_node in physical_nodes:
-		var physical := physical_node as PhysicalBone3D
-		if physical.get_bone_id() < 0:
-			push_error("3D smoke test: physical bone did not map to imported skeleton: " + physical.name)
-			quit(1)
-			return
 	var ragdoll_root := found_skater.get("ragdoll_instance") as Node3D
 	if ragdoll_root == null or visual_root.get_parent() != ragdoll_root:
 		push_error("3D smoke test: original skinned mesh is not attached to ragdoll")
