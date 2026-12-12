@@ -251,6 +251,7 @@ func _build_coastline() -> void:
 	var water_mesh := PlaneMesh.new()
 	water_mesh.size = Vector2(68.0, 34.0)
 	water.mesh = water_mesh
+	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	water.material_override = water_mat
 	water.position = Vector3(0.0, -0.035, -150.0)
 	add_child(water)
@@ -343,6 +344,7 @@ func _add_palm(position_value: Vector3) -> void:
 		var angle := TAU * float(i) / 7.0
 		var leaf := _add_visual_box("Palm frond", Vector3(0.18, 0.10, 2.2), position_value + Vector3(cos(angle) * 0.75, 3.95, sin(angle) * 0.75), _mat(Color("477b62"), 0.88), Vector3(0.25, -angle, -0.2))
 		leaf.scale = Vector3(1, 1, 1)
+		leaf.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		wind_nodes.append({"node": leaf, "base": leaf.rotation, "phase": angle, "amplitude": 0.045})
 
 func _add_pine(position_value: Vector3) -> void:
@@ -355,6 +357,7 @@ func _add_pine(position_value: Vector3) -> void:
 		mesh.height = 1.65
 		mesh.radial_segments = 7
 		crown.mesh = mesh
+		crown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		crown.material_override = _mat(Color("416657"), 0.92)
 		crown.position = position_value + Vector3(0, 2.0 + i * 0.72, 0)
 		add_child(crown)
