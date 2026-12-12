@@ -28,7 +28,14 @@ func _run_test() -> void:
 	main.call("_start_level", 0)
 	await process_frame
 	var found_skater := main.get_node_or_null("Skater")
-	var found_camera := main.get_node_or_null("Camera3D")
+	var found_camera: Camera3D
+	for camera_node in main.find_children("*", "Camera3D", true, false):
+		if camera_node is Camera3D:
+			found_camera = camera_node as Camera3D
+			break
+	if found_camera == null:
+		for child in main.get_children():
+			print("3D smoke child: ", child.name, " / ", child.get_class())
 	var found_level := main.get_node_or_null("Level")
 	if found_skater == null or not found_skater is CharacterBody3D:
 		push_error("3D smoke test: CharacterBody3D skater missing")
