@@ -27,6 +27,7 @@ var score := 0
 var lap := 1
 var camera_shake := 0.0
 var speed_meter: ColorRect
+var combo_label: Label
 var session_time := 0.0
 
 func _ready() -> void:
@@ -236,7 +237,7 @@ func _show_menu() -> void:
 		content.add_child(button)
 
 	var footer := Label.new()
-	footer.text = "WASD / ARROWS TO RIDE  ·  SPACE TO OLLIE  ·  J / K / L TO TRICK"
+	footer.text = "WASD TO RIDE  ·  SPACE TO OLLIE  ·  J K L / U I O P N TO TRICK"
 	footer.add_theme_font_size_override("font_size", 13)
 	footer.add_theme_color_override("font_color", Color("91a9ac"))
 	content.add_child(footer)
@@ -338,10 +339,18 @@ func _build_hud() -> void:
 	var session_hint := Label.new()
 	session_hint.position = Vector2(20, 184)
 	session_hint.size = Vector2(290, 24)
-	session_hint.text = "CARVE  ·  POP  ·  COMMIT"
+	session_hint.text = "CARVE  ·  POP  ·  COMBO"
 	session_hint.add_theme_font_size_override("font_size", 12)
 	session_hint.add_theme_color_override("font_color", Color("b6c5c4"))
 	root.add_child(session_hint)
+
+	combo_label = Label.new()
+	combo_label.position = Vector2(20, 208)
+	combo_label.size = Vector2(220, 24)
+	combo_label.text = "COMBO  x1.0"
+	combo_label.add_theme_font_size_override("font_size", 13)
+	combo_label.add_theme_color_override("font_color", Color("e8b16d"))
+	root.add_child(combo_label)
 
 	trick_label = Label.new()
 	trick_label.anchor_left = 0.28
@@ -378,6 +387,9 @@ func _build_hud() -> void:
 	_add_touch_button(root, "MANUAL", "manual", Vector2(-154, -226), Vector2(132, 88), true)
 	_add_touch_button(root, "GRIND", "grind", Vector2(-300, -226), Vector2(132, 88), false)
 	_add_touch_button(root, "SPIN", "spin", Vector2(-446, -226), Vector2(132, 88), false)
+	_add_touch_button(root, "HEEL", "heel", Vector2(-154, -324), Vector2(132, 82), false)
+	_add_touch_button(root, "VARIAL", "varial", Vector2(-300, -324), Vector2(132, 82), false)
+	_add_touch_button(root, "360 FLIP", "tre_flip", Vector2(-446, -324), Vector2(132, 82), false)
 
 func _add_touch_button(root: Control, text_value: String, action: String, offset: Vector2, size: Vector2, hold: bool) -> void:
 	var button := Button.new()
@@ -417,6 +429,12 @@ func _on_score_changed(total: int, trick: String, points: int) -> void:
 		score_label.text = "SCORE  %06d" % score
 	if is_instance_valid(trick_label):
 		trick_label.text = "%s   +%d" % [trick, points] if points > 0 else trick
+		trick_label.pivot_offset = trick_label.size * 0.5
+		trick_label.scale = Vector2.ONE * 1.12
+		var pulse := create_tween()
+		pulse.tween_property(trick_label, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	if is_instance_valid(combo_label) and is_instance_valid(skater):
+		combo_label.text = "COMBO  x%.1f" % float(skater.combo_multiplier)
 
 func _on_message_changed(message: String) -> void:
 	if is_instance_valid(trick_label):
