@@ -59,6 +59,7 @@ var ground_shadow_material: ShaderMaterial
 var steering_yaw := 0.0
 var anim_clock := 0.0
 var push_cycle := 0.0
+var push_side := 1.0
 var jump_buffer := 0.0
 var coyote_clock := 0.0
 var landing_pose_clock := 0.0
@@ -378,9 +379,10 @@ func _find_skeleton(root_node: Node) -> Skeleton3D:
 
 func _is_imported_board_prop(node_name: String) -> bool:
 	var normalized := node_name.to_lower().replace("_", "").replace("-", "").replace(" ", "")
-	# This asset names the unwanted hand-held board mesh "skateboarder_prop".
-	# The root and body meshes do not end in "prop" and remain visible.
-	return normalized == "prop" or normalized == "skateboard" or normalized.ends_with("prop") or normalized.contains("boardmesh")
+	# This GLB contains both the hand-held board mesh and its separate outline.
+	# The outline mesh also includes the duplicate board silhouette, so both must
+	# be hidden while the skater body, face, clothes and shoes remain visible.
+	return normalized == "prop" or normalized == "skateboard" or normalized.ends_with("prop") or normalized.contains("boardmesh") or normalized == "skateboarderoutline"
 
 func _hide_imported_props(root_node: Node) -> void:
 	for child in root_node.get_children():
@@ -420,55 +422,83 @@ func _set_hero_bone_pose(bone_name: String, euler: Vector3, blend: float) -> voi
 	hero_skeleton.set_bone_pose_rotation(index, current.slerp(target, blend))
 
 func _update_hero_bones(delta: float, grounded: bool, crouch: float, stride: float, push_pose: bool) -> void:
-	var blend := 1.0 - exp(-13.0 * delta)
+	var blend := 1.0 - exp(-16.0 * delta)
 	var speed_ratio := clampf(absf(longitudinal_speed) / MAX_SPEED, 0.0, 1.0)
 	var carve := steer_amount * speed_ratio
 	var air_phase := clampf(air_time / 0.72, 0.0, 1.0)
-	var trick_balance := sin(clampf(trick_clock / maxf(trick_duration, 0.01), 0.0, 1.0) * PI) if trick_active else 0.0
+	var air_arc := sin(air_phase * PI)
+	var trick_phase := clampf(trick_clock / maxf(trick_duration, 0.01), 0.0, 1.0) if trick_active else 0.0
+	var trick_balance := sin(trick_phase * PI)
 	var landing_compress := clampf(landing_pose_clock / 0.18, 0.0, 1.0)
-	var push_wave := sin(push_cycle * TAU) if push_pose else 0.0
-	var knee_bend := (0.23 + speed_ratio * 0.09) if grounded else (0.26 + sin(air_phase * PI) * 0.20)
-	var crouch_pose := crouch + landing_compress * 0.25
-	var arm_balance := 0.18 if not grounded else 0.0
-	var arm_tuck := trick_balance * 0.18
-	var manual_lean := 0.22 if grounded and Input.is_action_pressed("manual") else 0.0
-	var grind_pose := 0.18 if grinding else 0.0
+	var push_wave := sin(push_cycle * PI) if push_pose else 0.0
+	var right_push := push_wave if push_side > 0.0 else 0.0
+	var left_push := push_wave if push_side < 0.0 else 0.0
+	var manual_weight := 1.0 if grounded and Input.is_action_pressed("manual") else 0.0
+	var grind_weight := 1.0 if grinding else 0.0
+	var breathing := sin(anim_clock * 2.1) * 0.018
+	var stance_crouch := (0.28 + speed_ratio * 0.12) if grounded else (0.18 + air_arc * 0.18)
+	stance_crouch += landing_compress * 0.26 + manual_weight * 0.12
+	stance_crouch = maxf(stance_crouch, crouch * 0.70)
 
-	# A stable skate stance: shoulders drop, elbows bend, knees stay loaded.
-	# Arms no longer inherit the asset's rigid horizontal T-pose.
-	_set_hero_bone_pose("hips", Vector3(0.20 + crouch_pose * 0.56, 0.0, -carve * 0.18), blend)
-	_set_hero_bone_pose("spine", Vector3(0.12 + crouch_pose * 0.32 - manual_lean, 0.0, -carve * 0.24), blend)
-	_set_hero_bone_pose("spine1", Vector3(crouch_pose * 0.18 - manual_lean * 0.45, 0.0, -carve * 0.13), blend)
-	_set_hero_bone_pose("spine2", Vector3(-crouch_pose * 0.10, 0.0, -carve * 0.08), blend)
-	_set_hero_bone_pose("neck", Vector3(-0.03, carve * 0.12, 0.0), blend)
-	_set_hero_bone_pose("head", Vector3(0.02, carve * 0.20, 0.0), blend)
+	# Core: knees loaded, hips centred over the deck, chest pitched slightly forward.
+	# Both legs use the same sagittal bend; the previous mirrored signs twisted one knee.
+	_set_hero_bone_pose("hips", Vector3(0.22 + stance_crouch * 0.40, 0.0, carve * 0.16), blend)
+	_set_hero_bone_pose("spine", Vector3(0.20 + stance_crouch * 0.24 - manual_weight * 0.18 + breathing, 0.0, -carve * 0.18), blend)
+	_set_hero_bone_pose("spine1", Vector3(0.10 + stance_crouch * 0.17 - manual_weight * 0.10 + breathing * 0.5, 0.0, -carve * 0.11), blend)
+	_set_hero_bone_pose("spine2", Vector3(-0.06 - stance_crouch * 0.06, 0.0, -carve * 0.06), blend)
+	_set_hero_bone_pose("neck", Vector3(-0.025, -carve * 0.10, 0.0), blend)
+	_set_hero_bone_pose("head", Vector3(0.035, -carve * 0.18, 0.0), blend)
 
-	# Upper arms rotate down from the T-pose; forearms create a natural elbow bend.
-	var left_arm_z := -0.62 - arm_balance + carve * 0.18 - arm_tuck - grind_pose
-	var right_arm_z := 0.62 + arm_balance + carve * 0.18 + arm_tuck + grind_pose
-	if push_pose:
-		left_arm_z -= push_wave * 0.22
-		right_arm_z += push_wave * 0.22
-	_set_hero_bone_pose("leftshoulder", Vector3(0.02, 0.0, -0.10 - carve * 0.08), blend)
-	_set_hero_bone_pose("rightshoulder", Vector3(-0.02, 0.0, 0.10 - carve * 0.08), blend)
-	_set_hero_bone_pose("leftarm", Vector3(-0.06 - arm_balance * 0.2, 0.0, left_arm_z), blend)
-	_set_hero_bone_pose("rightarm", Vector3(0.06 + arm_balance * 0.2, 0.0, right_arm_z), blend)
-	_set_hero_bone_pose("leftforearm", Vector3(-0.04, 0.0, -0.50 + arm_tuck * 0.65), blend)
-	_set_hero_bone_pose("rightforearm", Vector3(0.04, 0.0, 0.50 - arm_tuck * 0.65), blend)
-	_set_hero_bone_pose("lefthand", Vector3(0.0, 0.0, -0.08), blend)
-	_set_hero_bone_pose("righthand", Vector3(0.0, 0.0, 0.08), blend)
+	# Arms rest in a compact skating balance pose, not a straight T-pose.
+	# Opposite Z signs follow the mirrored local X directions in the Mixamo rig.
+	var arm_lift := 0.10 if not grounded else 0.0
+	var arm_tuck := trick_balance * 0.22
+	var left_arm_z := -0.92 - arm_lift - left_push * 0.28 - arm_tuck - grind_weight * 0.10
+	var right_arm_z := 0.92 + arm_lift + right_push * 0.28 + arm_tuck + grind_weight * 0.10
+	var left_arm_x := -0.08 + carve * 0.10 + air_arc * 0.14
+	var right_arm_x := 0.08 + carve * 0.10 - air_arc * 0.14
+	_set_hero_bone_pose("leftshoulder", Vector3(0.04, 0.0, -0.12 - carve * 0.06), blend)
+	_set_hero_bone_pose("rightshoulder", Vector3(-0.04, 0.0, 0.12 - carve * 0.06), blend)
+	_set_hero_bone_pose("leftarm", Vector3(left_arm_x, 0.0, left_arm_z), blend)
+	_set_hero_bone_pose("rightarm", Vector3(right_arm_x, 0.0, right_arm_z), blend)
+	_set_hero_bone_pose("leftforearm", Vector3(-0.05 - air_arc * 0.12, 0.0, -0.82 + left_push * 0.18 + arm_tuck * 0.55), blend)
+	_set_hero_bone_pose("rightforearm", Vector3(-0.05 + air_arc * 0.12, 0.0, 0.82 - right_push * 0.18 - arm_tuck * 0.55), blend)
+	_set_hero_bone_pose("lefthand", Vector3(0.02, 0.0, -0.10), blend)
+	_set_hero_bone_pose("righthand", Vector3(0.02, 0.0, 0.10), blend)
 
-	var left_leg_swing := push_wave * 0.40 if push_pose else stride * 0.06
-	var right_leg_swing := -push_wave * 0.40 if push_pose else -stride * 0.06
-	var air_tuck := sin(air_phase * PI) * 0.26 if not grounded else 0.0
-	_set_hero_bone_pose("leftupleg", Vector3(0.12 + left_leg_swing + air_tuck + landing_compress * 0.18, 0.0, 0.04 + carve * 0.08), blend)
-	_set_hero_bone_pose("rightupleg", Vector3(-0.12 + right_leg_swing + air_tuck + landing_compress * 0.18, 0.0, -0.04 + carve * 0.08), blend)
-	_set_hero_bone_pose("leftleg", Vector3(-knee_bend - left_leg_swing * 0.22, 0.0, 0.0), blend)
-	_set_hero_bone_pose("rightleg", Vector3(knee_bend - right_leg_swing * 0.22, 0.0, 0.0), blend)
-	_set_hero_bone_pose("leftfoot", Vector3(0.08 + air_tuck * 0.25, 0.0, 0.04), blend)
-	_set_hero_bone_pose("rightfoot", Vector3(-0.08 - air_tuck * 0.25, 0.0, -0.04), blend)
-	_set_hero_bone_pose("lefttoebase", Vector3(0.02, 0.0, 0.0), blend)
-	_set_hero_bone_pose("righttoebase", Vector3(-0.02, 0.0, 0.0), blend)
+	# Stance foot remains over the deck while the pushing foot extends, contacts
+	# the ground and returns. The active push side alternates on every cycle.
+	var base_thigh := -0.16 - stance_crouch * 0.14
+	var base_knee := 0.50 + stance_crouch * 0.36
+	var base_foot := -base_knee * 0.34
+	var left_thigh := base_thigh - left_push * 0.82
+	var right_thigh := base_thigh - right_push * 0.82
+	var left_knee := base_knee + left_push * 0.85
+	var right_knee := base_knee + right_push * 0.85
+	var left_foot := base_foot + left_push * 0.42
+	var right_foot := base_foot + right_push * 0.42
+	if not grounded:
+		var tuck := air_arc * 0.34
+		left_thigh -= tuck
+		right_thigh -= tuck
+		left_knee += tuck * 1.45
+		right_knee += tuck * 1.45
+		left_foot -= tuck * 0.35
+		right_foot -= tuck * 0.35
+	if trick_active:
+		# Subtle asymmetric leg separation gives the deck room to rotate underfoot.
+		left_thigh -= trick_balance * 0.12
+		right_thigh += trick_balance * 0.12
+		left_knee += trick_balance * 0.10
+		right_knee += trick_balance * 0.10
+	_set_hero_bone_pose("leftupleg", Vector3(left_thigh, 0.0, 0.035 + carve * 0.06), blend)
+	_set_hero_bone_pose("rightupleg", Vector3(right_thigh, 0.0, -0.035 + carve * 0.06), blend)
+	_set_hero_bone_pose("leftleg", Vector3(left_knee, 0.0, 0.0), blend)
+	_set_hero_bone_pose("rightleg", Vector3(right_knee, 0.0, 0.0), blend)
+	_set_hero_bone_pose("leftfoot", Vector3(left_foot, 0.0, 0.035), blend)
+	_set_hero_bone_pose("rightfoot", Vector3(right_foot, 0.0, -0.035), blend)
+	_set_hero_bone_pose("lefttoebase", Vector3(0.035, 0.0, 0.0), blend)
+	_set_hero_bone_pose("righttoebase", Vector3(0.035, 0.0, 0.0), blend)
 
 func _collect_wheels(root_node: Node) -> void:
 	for child in root_node.get_children():
@@ -586,6 +616,7 @@ func _physics_process(delta: float) -> void:
 			var old_push_cycle := push_cycle
 			push_cycle = fmod(push_cycle + delta * lerpf(1.25, 2.1, speed_ratio), 1.0)
 			if push_cycle < old_push_cycle:
+				push_side *= -1.0
 				_play_skate_sfx("push", 0.30)
 		else:
 			push_cycle = move_toward(push_cycle, 0.0, delta * 0.55)
@@ -1231,6 +1262,7 @@ func _respawn() -> void:
 	coyote_clock = 0.0
 	landing_pose_clock = 0.0
 	push_cycle = 0.0
+	push_side = 1.0
 	combo_multiplier = 1.0
 	message_changed.emit("BACK ON THE BOARD  ·  PUSH")
 
@@ -1257,6 +1289,7 @@ func _reset_run() -> void:
 	coyote_clock = 0.0
 	landing_pose_clock = 0.0
 	push_cycle = 0.0
+	push_side = 1.0
 	anim_clock = 0.0
 	combo_multiplier = 1.0
 	global_position = Vector3(0, 0.04, 7.0)
