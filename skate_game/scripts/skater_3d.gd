@@ -1069,6 +1069,9 @@ func _spawn_skeletal_ragdoll(inherited_velocity: Vector3) -> void:
 	skater_visual.reparent(rag, true)
 
 	ragdoll_physical_bones.clear()
+	# Flush the latest procedural pose into the Skeleton3D before creating
+	# physical bodies. The GLB's imported bone cache otherwise may lag a frame.
+	hero_skeleton.force_update_all_bone_transforms()
 	ragdoll_simulator = PhysicalBoneSimulator3D.new()
 	ragdoll_simulator.name = "PhysicalBoneSimulator3D"
 	hero_skeleton.add_child(ragdoll_simulator)
@@ -1100,18 +1103,22 @@ func _spawn_skeletal_ragdoll(inherited_velocity: Vector3) -> void:
 		_add_physical_bone_shape(physical, bone_index, normalized_name)
 		ragdoll_physical_bones.append(physical)
 
-	await get_tree().process_frame
 	var mapped_bones: Array[PhysicalBone3D] = []
-	for physical in ragdoll_physical_bones:
-		var bone_id := physical.get_bone_id()
-		if bone_id >= 0:
-			mapped_bones.append(physical)
-		else:
-			push_warning("Ragdoll bone not mapped: node=" + physical.name + " bone_name=" + str(physical.get("bone_name")))
+	# Godot resolves PhysicalBone3D -> Skeleton3D bone IDs asynchronously.
+	# Imported GLBs with a procedurally posed skeleton can need several frames.
+	for attempt in range(8):
+		await get_tree().process_frame
+		hero_skeleton.force_update_all_bone_transforms()
+		mapped_bones.clear()
+		for physical in ragdoll_physical_bones:
+			if physical.get_bone_id() >= 0:
+				mapped_bones.append(physical)
+		if mapped_bones.size() >= 10:
+			break
 	ragdoll_physical_bones = mapped_bones
-	print("RAGDOLL_DIAGNOSTIC mapped_bones=", ragdoll_physical_bones.size())
+	print("RAGDOLL_DIAGNOSTIC mapped_bones=", ragdoll_physical_bones.size(), " attempts=", 8)
 	if ragdoll_physical_bones.size() < 10:
-		push_error("Skater ragdoll setup failed: only " + str(ragdoll_physical_bones.size()) + " of " + str(hero_skeleton.get_bone_count()) + " skeleton bones mapped.")
+		push_error("Skater ragdoll setup failed: only " + str(ragdoll_physical_bones.size()) + " of " + str(hero_skeleton.get_bone_count()) + " skeleton bones mapped after 8 frames.")
 		return
 	ragdoll_simulator.active = true
 	ragdoll_simulator.physical_bones_start_simulation()
