@@ -702,6 +702,13 @@ func _physics_process(delta: float) -> void:
 
 	_update_pose(delta, is_on_floor())
 	_update_contact_shadow(delta)
+	if is_on_floor() and not grinding and absf(longitudinal_speed) > 5.5:
+		wheel_dust_clock += delta
+		if wheel_dust_clock >= 0.32:
+			wheel_dust_clock = 0.0
+			_spawn_wheel_dust()
+	else:
+		wheel_dust_clock = 0.0
 
 func _check_hard_collision(pre_collision_velocity: Vector3) -> bool:
 	if bailed_state or get_slide_collision_count() == 0:
