@@ -27,12 +27,16 @@ func _ready() -> void:
 
     _make_button(root,"BRAKE","brake",Vector2(24,610),Vector2(108,74),Color("#883f3b"))
     _make_button(root,"PUSH","push",Vector2(140,610),Vector2(112,74),Color("#176c70"))
-    _make_button(root,"MANUAL","manual",Vector2(830,610),Vector2(106,74),Color("#344d65"))
-    _make_button(root,"GRIND","grind",Vector2(942,520),Vector2(106,74),Color("#385a70"))
-    _make_button(root,"OLLIE","ollie",Vector2(1054,520),Vector2(174,74),Color("#a9652f"))
-    _make_button(root,"KICKFLIP","kickflip",Vector2(942,610),Vector2(106,74),Color("#655080"))
-    _make_button(root,"HEELFLIP","heelflip",Vector2(1054,610),Vector2(86,74),Color("#6d6043"))
-    _make_button(root,"SHOVE","shove_it",Vector2(1146,610),Vector2(82,74),Color("#35684f"))
+    _make_button(root,"NOSE M.","nose_manual",Vector2(830,520),Vector2(76,74),Color("#46546a"))
+    _make_button(root,"VARIAL","varial_flip",Vector2(912,520),Vector2(76,74),Color("#755b4d"))
+    _make_button(root,"GRIND","grind",Vector2(994,520),Vector2(76,74),Color("#385a70"))
+    _make_button(root,"OLLIE","ollie",Vector2(1076,520),Vector2(76,74),Color("#a9652f"))
+    _make_button(root,"HARD","hardflip",Vector2(1158,520),Vector2(76,74),Color("#6a4a60"))
+    _make_button(root,"MANUAL","manual",Vector2(830,610),Vector2(76,74),Color("#344d65"))
+    _make_button(root,"KICK","kickflip",Vector2(912,610),Vector2(76,74),Color("#655080"))
+    _make_button(root,"HEEL","heelflip",Vector2(994,610),Vector2(76,74),Color("#6d6043"))
+    _make_button(root,"SHOVE","shove_it",Vector2(1076,610),Vector2(76,74),Color("#35684f"))
+    _make_button(root,"360","tre_flip",Vector2(1158,610),Vector2(76,74),Color("#3b6265"))
     _make_button(root,"MENU","__menu",Vector2(1100,95),Vector2(125,40),Color("#243441"))
 
 func set_level_name(value: String) -> void:
