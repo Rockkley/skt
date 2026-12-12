@@ -1,0 +1,581 @@
+extends CharacterBody3D
+
+signal score_changed(total: int, trick: String, points: int)
+signal message_changed(message: String)
+signal bailed
+signal lap_completed(total_score: int, run_number: int)
+
+const GRAVITY := 22.0
+const MAX_SPEED := 18.5
+const OLLIE_IMPULSE := 7.6
+
+var level: Node3D
+var board: Node3D
+var skater_visual: Node3D
+var torso: Node3D
+var head: Node3D
+var left_arm: Node3D
+var right_arm: Node3D
+var left_leg: Node3D
+var right_leg: Node3D
+var camera_target: Node3D
+var score := 0
+var combo_points := 0
+var combo_names: Array[String] = []
+var air_time := 0.0
+var trick_clock := 0.0
+var trick_duration := 0.72
+var trick_active := false
+var trick_name := ""
+var trick_flip := 0.0
+var trick_shove := 0.0
+var trick_spin := 0.0
+var manual_clock := 0.0
+var grind_clock := 0.0
+var grinding := false
+var current_rail: Dictionary = {}
+var bailed_state := false
+var bail_clock := 0.0
+var ragdoll_instance: Node3D
+var run_number := 1
+var finish_z := -124.0
+var landing_shake := 0.0
+var base_board_rotation := Vector3.ZERO
+var steer_amount := 0.0
+var wheel_nodes: Array[Node3D] = []
+var board_spin_offset := 0.0
+
+func _ready() -> void:
+	_setup_input()
+	_build_collision()
+	_build_board()
+	_build_skater()
+	floor_snap_length = 0.28
+	floor_max_angle = deg_to_rad(48.0)
+	motion_mode = CharacterBody3D.MOTION_MODE_GROUNDED
+
+func _setup_input() -> void:
+	_bind_action("push", [KEY_W, KEY_UP])
+	_bind_action("brake", [KEY_S, KEY_DOWN])
+	_bind_action("steer_left", [KEY_A, KEY_LEFT])
+	_bind_action("steer_right", [KEY_D, KEY_RIGHT])
+	_bind_action("ollie", [KEY_SPACE])
+	_bind_action("flip", [KEY_J])
+	_bind_action("shove", [KEY_K])
+	_bind_action("spin", [KEY_L])
+	_bind_action("grind", [KEY_E])
+	_bind_action("manual", [KEY_M])
+	_bind_action("reset_run", [KEY_R])
+
+func _bind_action(action_name: String, keys: Array) -> void:
+	if not InputMap.has_action(action_name):
+		InputMap.add_action(action_name)
+	for key in keys:
+		var event := InputEventKey.new()
+		event.physical_keycode = int(key)
+		if not InputMap.action_has_event(action_name, event):
+			InputMap.action_add_event(action_name, event)
+
+func _build_collision() -> void:
+	var collision := CollisionShape3D.new()
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = 0.25
+	capsule.height = 1.78
+	collision.shape = capsule
+	collision.position.y = 0.90
+	add_child(collision)
+	collision_layer = 2
+	collision_mask = 1
+
+func _build_board() -> void:
+	board = Node3D.new()
+	board.name = "Skateboard"
+	board.position = Vector3(0.0, 0.16, 0.0)
+	add_child(board)
+
+	var deck_mesh := BoxMesh.new()
+	deck_mesh.size = Vector3(0.245, 0.055, 0.82)
+	var deck_material := _material(Color("252b31"), 0.58, 0.12)
+	_add_mesh(board, "Maple deck", deck_mesh, deck_material, Vector3.ZERO)
+
+	var top_mesh := BoxMesh.new()
+	top_mesh.size = Vector3(0.205, 0.009, 0.72)
+	_add_mesh(board, "Grip tape", top_mesh, _material(Color("141a20"), 0.98), Vector3(0, 0.032, 0))
+	var graphic := BoxMesh.new()
+	graphic.size = Vector3(0.115, 0.006, 0.48)
+	_add_mesh(board, "Deck graphic", graphic, _material(Color("d26e4a"), 0.72), Vector3(0, -0.031, 0))
+	var graphic_line := BoxMesh.new()
+	graphic_line.size = Vector3(0.014, 0.007, 0.46)
+	_add_mesh(board, "Graphic stripe", graphic_line, _material(Color("e8c18a"), 0.64), Vector3(0, -0.035, 0))
+
+	for z in [-0.25, 0.25]:
+		var truck_mesh := BoxMesh.new()
+		truck_mesh.size = Vector3(0.30, 0.055, 0.075)
+		_add_mesh(board, "Aluminium truck", truck_mesh, _material(Color("a8b1b4"), 0.30, 0.82), Vector3(0, -0.068, z))
+		for x in [-0.132, 0.132]:
+			var wheel := CylinderMesh.new()
+			wheel.top_radius = 0.066
+			wheel.bottom_radius = 0.066
+			wheel.height = 0.052
+			wheel.radial_segments = 24
+			var wheel_node := _add_mesh(board, "Urethane wheel", wheel, _material(Color("dfd4bd"), 0.50), Vector3(x, -0.12, z))
+			wheel_node.rotation.z = PI * 0.5
+			var hub := CylinderMesh.new()
+			hub.top_radius = 0.023
+			hub.bottom_radius = 0.023
+			hub.height = 0.055
+			hub.radial_segments = 16
+			var hub_node := _add_mesh(board, "Wheel hub", hub, _material(Color("5d747b"), 0.34, 0.64), Vector3(x, -0.12, z))
+			hub_node.rotation.z = PI * 0.5
+
+func _build_skater() -> void:
+	skater_visual = Node3D.new()
+	skater_visual.name = "Skater model"
+	add_child(skater_visual)
+
+	var hoodie := _material(Color("bd704d"), 0.90)
+	var pants := _material(Color("263440"), 0.95)
+	var shoes := _material(Color("e1d8c8"), 0.78)
+	var skin := _material(Color("b98163"), 0.84)
+	var helmet_material := _material(Color("d9d9d1"), 0.36, 0.08)
+	var trim := _material(Color("e5b77c"), 0.62)
+
+	torso = Node3D.new()
+	torso.position = Vector3(0, 1.30, 0)
+	skater_visual.add_child(torso)
+	_add_capsule(torso, "Hoodie torso", 0.245, 0.74, hoodie, Vector3.ZERO)
+	_add_box(torso, "Hoodie chest seam", Vector3(0.29, 0.035, 0.025), trim, Vector3(0, 0.08, -0.225))
+	_add_capsule(torso, "Neck", 0.085, 0.18, skin, Vector3(0, 0.43, 0))
+
+	head = Node3D.new()
+	head.position = Vector3(0, 1.82, 0.015)
+	skater_visual.add_child(head)
+	_add_sphere(head, "Head", 0.17, skin, Vector3.ZERO)
+	_add_sphere(head, "Skate helmet", 0.185, helmet_material, Vector3(0, 0.105, 0.005), Vector3(0, 0, 0))
+	_add_box(head, "Helmet visor lip", Vector3(0.25, 0.035, 0.12), helmet_material, Vector3(0, 0.055, -0.13))
+	_add_box(head, "Helmet strap", Vector3(0.018, 0.11, 0.018), _material(Color("303a40")), Vector3(0.145, -0.01, -0.025))
+
+	left_leg = _make_leg(-1.0, pants, shoes)
+	right_leg = _make_leg(1.0, pants, shoes)
+	left_arm = _make_arm(-1.0, hoodie, skin)
+	right_arm = _make_arm(1.0, hoodie, skin)
+
+	var backpack := SphereMesh.new()
+	backpack.radius = 0.17
+	backpack.height = 0.33
+	var bag := _add_mesh(torso, "Small backpack", backpack, _material(Color("37464c")), Vector3(0, -0.03, 0.215))
+	bag.scale = Vector3(1.0, 1.0, 0.56)
+
+func _make_leg(side: float, pants: Material, shoes: Material) -> Node3D:
+	var hip := Node3D.new()
+	hip.name = "Left leg" if side < 0 else "Right leg"
+	hip.position = Vector3(side * 0.145, 1.05, 0)
+	skater_visual.add_child(hip)
+	_add_capsule(hip, "Upper pant leg", 0.105, 0.57, pants, Vector3(0, -0.245, 0))
+	var knee := Node3D.new()
+	knee.position = Vector3(0, -0.42, 0)
+	hip.add_child(knee)
+	_add_capsule(knee, "Lower pant leg", 0.085, 0.51, pants, Vector3(0, -0.16, 0))
+	_add_box(knee, "Skate shoe", Vector3(0.18, 0.13, 0.29), shoes, Vector3(0, -0.28, -0.045))
+	_add_box(knee, "Shoe sole", Vector3(0.185, 0.028, 0.295), _material(Color("303338")), Vector3(0, -0.345, -0.045))
+	return hip
+
+func _make_arm(side: float, sleeve_material: Material, skin: Material) -> Node3D:
+	var shoulder := Node3D.new()
+	shoulder.name = "Left arm" if side < 0 else "Right arm"
+	shoulder.position = Vector3(side * 0.255, 1.48, 0)
+	skater_visual.add_child(shoulder)
+	_add_capsule(shoulder, "Hoodie sleeve", 0.09, 0.47, sleeve_material, Vector3(side * 0.035, -0.22, 0))
+	var elbow := Node3D.new()
+	elbow.position = Vector3(side * 0.06, -0.43, 0)
+	shoulder.add_child(elbow)
+	_add_capsule(elbow, "Forearm", 0.072, 0.40, sleeve_material, Vector3(side * 0.02, -0.18, 0))
+	_add_sphere(elbow, "Hand", 0.075, skin, Vector3(side * 0.025, -0.39, -0.01))
+	return shoulder
+
+func _material(color: Color, roughness: float = 0.78, metallic_value: float = 0.0) -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	material.roughness = roughness
+	material.metallic = metallic_value
+	return material
+
+func _add_mesh(parent: Node3D, node_name: String, mesh: Mesh, material: Material, position_value: Vector3, rotation_value: Vector3 = Vector3.ZERO) -> MeshInstance3D:
+	var instance := MeshInstance3D.new()
+	instance.name = node_name
+	instance.mesh = mesh
+	instance.material_override = material
+	instance.position = position_value
+	instance.rotation = rotation_value
+	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	parent.add_child(instance)
+	return instance
+
+func _add_capsule(parent: Node3D, node_name: String, radius: float, height: float, material: Material, position_value: Vector3) -> MeshInstance3D:
+	var mesh := CapsuleMesh.new()
+	mesh.radius = radius
+	mesh.height = height
+	mesh.radial_segments = 16
+	mesh.rings = 6
+	return _add_mesh(parent, node_name, mesh, material, position_value)
+
+func _add_sphere(parent: Node3D, node_name: String, radius: float, material: Material, position_value: Vector3, rotation_value: Vector3 = Vector3.ZERO) -> MeshInstance3D:
+	var mesh := SphereMesh.new()
+	mesh.radius = radius
+	mesh.height = radius * 2.0
+	mesh.radial_segments = 20
+	mesh.rings = 12
+	return _add_mesh(parent, node_name, mesh, material, position_value, rotation_value)
+
+func _add_box(parent: Node3D, node_name: String, size: Vector3, material: Material, position_value: Vector3) -> MeshInstance3D:
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	return _add_mesh(parent, node_name, mesh, material, position_value)
+
+func set_level(value: Node3D) -> void:
+	level = value
+	finish_z = -124.0
+
+func _physics_process(delta: float) -> void:
+	if Input.is_action_just_pressed("reset_run"):
+		_reset_run()
+	if bailed_state:
+		bail_clock -= delta
+		if bail_clock <= 0.0:
+			_respawn()
+		return
+
+	var was_grounded := is_on_floor()
+	var impact_speed := absf(velocity.y)
+	if grinding:
+		_process_grind(delta)
+		_update_pose(delta, false)
+		return
+
+	var steer := Input.get_axis("steer_left", "steer_right")
+	steer_amount = lerpf(steer_amount, steer, 1.0 - exp(-8.0 * delta))
+	if was_grounded:
+		if Input.is_action_just_pressed("ollie"):
+			_ollie()
+		if Input.is_action_pressed("push"):
+			velocity.z = move_toward(velocity.z, -MAX_SPEED, 11.5 * delta)
+		elif Input.is_action_pressed("brake"):
+			velocity.z = move_toward(velocity.z, 0.0, 17.0 * delta)
+		else:
+			velocity.z = move_toward(velocity.z, 0.0, 0.55 * delta)
+		velocity.x = move_toward(velocity.x, steer_amount * 5.2, 17.0 * delta)
+		if Input.is_action_pressed("manual") and absf(velocity.z) > 4.0:
+			manual_clock += delta
+			if manual_clock >= 0.62:
+				manual_clock = 0.0
+				_add_points(120, "MANUAL")
+		else:
+			manual_clock = 0.0
+	else:
+		air_time += delta
+		velocity.x = move_toward(velocity.x, steer_amount * 4.4, 5.0 * delta)
+		if Input.is_action_just_pressed("flip"):
+			_start_trick("KICKFLIP", 420, 1.0, 0.0, 0.0)
+		elif Input.is_action_just_pressed("shove"):
+			_start_trick("POP SHOVE-IT", 360, 0.0, 1.0, 0.0)
+		elif Input.is_action_just_pressed("spin"):
+			_start_trick("BS 180", 480, 0.0, 0.0, 1.0)
+		if Input.is_action_just_pressed("grind"):
+			_try_grind()
+
+	if trick_active:
+		trick_clock += delta
+		if trick_clock >= trick_duration:
+			trick_clock = trick_duration
+			trick_active = false
+
+	if not was_grounded and not grinding:
+		velocity.y -= GRAVITY * delta
+	move_and_slide()
+	position.x = clampf(position.x, -13.2, 13.2)
+
+	if not was_grounded and is_on_floor():
+		_land(impact_speed)
+	elif not is_on_floor() and position.y < -14.0:
+		_trigger_bail("MISSED THE LANDING")
+	elif is_on_floor() and position.z <= finish_z:
+		_complete_lap()
+
+	_update_pose(delta, is_on_floor())
+
+func _ollie() -> void:
+	velocity.y = OLLIE_IMPULSE + minf(absf(velocity.z) * 0.035, 1.2)
+	air_time = 0.0
+	combo_points = 0
+	combo_names.clear()
+	trick_active = false
+	trick_name = "OLLIE"
+	board.position.y = 0.23
+	message_changed.emit("OLLIE  ·  ADD A TRICK")
+
+func _start_trick(name_value: String, points: int, flip: float, shove_value: float, spin: float) -> void:
+	if trick_active or combo_names.size() >= 4:
+		return
+	trick_name = name_value
+	combo_names.append(name_value)
+	combo_points += points
+	trick_flip = flip
+	trick_shove = shove_value
+	trick_spin = spin
+	trick_clock = 0.0
+	trick_duration = 0.78 if name_value == "BS 180" else 0.70
+	trick_active = true
+	message_changed.emit(name_value + "  ·  LAND CLEAN")
+
+func _try_grind() -> void:
+	if not is_instance_valid(level) or not level.has_method("get_rail_near"):
+		return
+	var rail: Dictionary = level.call("get_rail_near", global_position, 1.25)
+	if rail.is_empty() or absf(velocity.z) < 5.0:
+		message_changed.emit("MOVE CLOSER TO A RAIL")
+		return
+	current_rail = rail
+	grinding = true
+	velocity.y = 0.0
+	velocity.x = 0.0
+	position.x = float(rail.x)
+	position.y = float(rail.height) - 0.12
+	grind_clock = 0.0
+	message_changed.emit("50-50 GRIND  ·  OLLIE TO EXIT")
+
+func _process_grind(delta: float) -> void:
+	if Input.is_action_just_pressed("ollie") or Input.is_action_just_pressed("brake"):
+		grinding = false
+		velocity.y = OLLIE_IMPULSE * 0.7
+		position.y += 0.08
+		air_time = 0.0
+		return
+	velocity.z = move_toward(velocity.z, -minf(MAX_SPEED, 14.0), 3.0 * delta)
+	position.z += velocity.z * delta
+	grind_clock += delta
+	if grind_clock >= 0.5:
+		grind_clock = 0.0
+		_add_points(105, "50-50 GRIND")
+	if position.z < float(current_rail.z_min) - 0.25 or position.z > float(current_rail.z_max) + 0.25:
+		grinding = false
+		velocity.y = -0.5
+
+func _land(impact_speed: float) -> void:
+	trick_active = false
+	board.rotation = Vector3.ZERO
+	board.position.y = 0.16
+	landing_shake = clampf(impact_speed / 19.0, 0.0, 1.0)
+	if impact_speed > 16.7:
+		_trigger_bail("HEAVY LANDING")
+		return
+	if air_time > 0.14:
+		var clean_bonus := int(100.0 + air_time * 130.0 + absf(velocity.z) * 8.0)
+		var points := clean_bonus + combo_points
+		if combo_names.size() > 1:
+			points = int(float(points) * (1.0 + float(combo_names.size() - 1) * 0.22))
+		var label := "CLEAN OLLIE" if combo_names.is_empty() else " + ".join(combo_names) + "  ·  CLEAN"
+		_add_points(points, label)
+		message_changed.emit(label + "  +" + str(points))
+	air_time = 0.0
+	combo_points = 0
+	combo_names.clear()
+
+func _add_points(points: int, label: String) -> void:
+	score += points
+	trick_name = label
+	score_changed.emit(score, label, points)
+
+func _update_pose(delta: float, grounded: bool) -> void:
+	var crouch := 0.0
+	if grounded and Input.is_action_pressed("ollie"):
+		crouch = 0.25
+	if not grounded:
+		crouch = 0.10 + clampf(air_time * 0.10, 0.0, 0.16)
+	var speed_ratio := clampf(absf(velocity.z) / MAX_SPEED, 0.0, 1.0)
+	var stride := sin(Time.get_ticks_msec() * 0.014) * speed_ratio
+	var speed_sway := sin(Time.get_ticks_msec() * 0.009) * minf(speed_ratio, 0.10)
+	if is_instance_valid(torso):
+		torso.rotation.x = lerpf(torso.rotation.x, -crouch - speed_sway, 1.0 - exp(-9.0 * delta))
+		torso.rotation.z = lerpf(torso.rotation.z, -steer_amount * 0.13, 1.0 - exp(-8.0 * delta))
+	if is_instance_valid(head):
+		head.rotation.z = lerpf(head.rotation.z, steer_amount * 0.08, 1.0 - exp(-7.0 * delta))
+	if is_instance_valid(left_arm):
+		left_arm.rotation.z = lerpf(left_arm.rotation.z, -0.20 - steer_amount * 0.18, 1.0 - exp(-8.0 * delta))
+	if is_instance_valid(right_arm):
+		right_arm.rotation.z = lerpf(right_arm.rotation.z, 0.20 - steer_amount * 0.18, 1.0 - exp(-8.0 * delta))
+	var push_pose := Input.is_action_pressed("push") and grounded
+	if is_instance_valid(left_leg):
+		var left_target := 0.06 + (stride * 0.10 if grounded else 0.30)
+		if push_pose:
+			left_target += 0.34 + maxf(0.0, stride) * 0.25
+		left_leg.rotation.x = lerpf(left_leg.rotation.x, left_target, 1.0 - exp(-9.0 * delta))
+	if is_instance_valid(right_leg):
+		var right_target := -0.06 - (stride * 0.10 if grounded else 0.30)
+		if push_pose:
+			right_target -= 0.58 + maxf(0.0, -stride) * 0.18
+		right_leg.rotation.x = lerpf(right_leg.rotation.x, right_target, 1.0 - exp(-9.0 * delta))
+	if trick_active:
+		var phase := clampf(trick_clock / trick_duration, 0.0, 1.0)
+		var wave := sin(phase * TAU)
+		board.rotation.z = wave * PI * trick_flip
+		board.rotation.y = phase * TAU * trick_shove + phase * PI * trick_spin
+		board.position.y = 0.22 + sin(phase * PI) * 0.13
+		if absf(trick_spin) > 0.0:
+			skater_visual.rotation.y = phase * PI * trick_spin
+	elif grounded and not grinding:
+		board.rotation = board.rotation.lerp(Vector3(0.0, 0.0, 0.0), 1.0 - exp(-10.0 * delta))
+		board.position.y = lerpf(board.position.y, 0.16, 1.0 - exp(-10.0 * delta))
+		skater_visual.rotation.y = lerp_angle(skater_visual.rotation.y, 0.0, 1.0 - exp(-8.0 * delta))
+		if Input.is_action_pressed("manual"):
+			board.rotation.x = lerpf(board.rotation.x, -0.16, 1.0 - exp(-8.0 * delta))
+	if grounded and absf(velocity.z) > 0.6:
+		board.rotation.x = lerpf(board.rotation.x, 0.0, 1.0 - exp(-8.0 * delta))
+	for wheel in wheel_nodes:
+		wheel.rotation.x += velocity.z * delta / 0.066
+
+func _trigger_bail(reason: String) -> void:
+	if bailed_state:
+		return
+	bailed_state = true
+	bailed.emit()
+	message_changed.emit(reason + "  ·  WIPEOUT")
+	trick_active = false
+	grinding = false
+	velocity = Vector3.ZERO
+	visible = false
+	bail_clock = 1.75
+	_spawn_flying_board()
+	_spawn_ragdoll()
+	combo_points = 0
+	combo_names.clear()
+
+
+func _spawn_flying_board() -> void:
+	if not is_instance_valid(board):
+		return
+	var flying := RigidBody3D.new()
+	flying.name = "Bailed skateboard"
+	flying.mass = 1.15
+	flying.collision_layer = 4
+	flying.collision_mask = 1
+	get_parent().add_child(flying)
+	flying.global_transform = board.global_transform
+	for child in board.get_children():
+		flying.add_child(child.duplicate())
+	var collision := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(0.25, 0.08, 0.82)
+	collision.shape = shape
+	flying.add_child(collision)
+	flying.apply_central_impulse(Vector3(randf_range(-2.5, 2.5), 3.0, 2.8))
+	flying.apply_torque_impulse(Vector3(randf_range(-2.0, 2.0), randf_range(-4.0, 4.0), randf_range(-2.0, 2.0)))
+	var timer := get_tree().create_timer(2.1)
+	timer.timeout.connect(func():
+		if is_instance_valid(flying):
+			flying.queue_free()
+	)
+
+func _spawn_ragdoll() -> void:
+	var rag := Node3D.new()
+	rag.name = "Physics ragdoll"
+	get_parent().add_child(rag)
+	rag.global_position = global_position
+	ragdoll_instance = rag
+	var body_material := _material(Color("bd704d"), 0.9)
+	var pants_material := _material(Color("263440"), 0.95)
+	var skin_material := _material(Color("b98163"), 0.84)
+	var parts: Dictionary = {}
+	parts["Torso"] = _ragdoll_part(rag, "Torso", Vector3(0, 1.20, 0), 0.22, 0.67, body_material)
+	parts["Head"] = _ragdoll_part(rag, "Head", Vector3(0, 1.82, 0), 0.15, 0.32, skin_material)
+	parts["LeftLeg"] = _ragdoll_part(rag, "LeftLeg", Vector3(-0.17, 0.58, 0), 0.10, 0.62, pants_material)
+	parts["RightLeg"] = _ragdoll_part(rag, "RightLeg", Vector3(0.17, 0.58, 0), 0.10, 0.62, pants_material)
+	parts["LeftArm"] = _ragdoll_part(rag, "LeftArm", Vector3(-0.34, 1.36, 0), 0.075, 0.55, body_material)
+	parts["RightArm"] = _ragdoll_part(rag, "RightArm", Vector3(0.34, 1.36, 0), 0.075, 0.55, body_material)
+	_make_pin_joint(rag, "NeckJoint", "Torso", "Head", Vector3(0, 1.57, 0))
+	_make_pin_joint(rag, "LeftHipJoint", "Torso", "LeftLeg", Vector3(-0.15, 0.88, 0))
+	_make_pin_joint(rag, "RightHipJoint", "Torso", "RightLeg", Vector3(0.15, 0.88, 0))
+	_make_pin_joint(rag, "LeftShoulderJoint", "Torso", "LeftArm", Vector3(-0.27, 1.45, 0))
+	_make_pin_joint(rag, "RightShoulderJoint", "Torso", "RightArm", Vector3(0.27, 1.45, 0))
+	for part in parts.values():
+		part.apply_central_impulse(Vector3(randf_range(-2.2, 2.2), randf_range(1.5, 3.4), randf_range(1.0, 3.0)))
+	var timer := get_tree().create_timer(2.1)
+	timer.timeout.connect(func():
+		if is_instance_valid(rag):
+			rag.queue_free()
+	)
+
+func _ragdoll_part(parent: Node3D, name_value: String, local_position: Vector3, radius: float, height: float, material: Material) -> RigidBody3D:
+	var body := RigidBody3D.new()
+	body.name = name_value
+	body.position = local_position
+	body.mass = 2.4 if name_value == "Torso" else 0.9
+	body.collision_layer = 4
+	body.collision_mask = 1
+	parent.add_child(body)
+	var collision := CollisionShape3D.new()
+	var shape := CapsuleShape3D.new()
+	shape.radius = radius
+	shape.height = height
+	collision.shape = shape
+	body.add_child(collision)
+	var visual := MeshInstance3D.new()
+	var mesh := CapsuleMesh.new()
+	mesh.radius = radius
+	mesh.height = height
+	visual.mesh = mesh
+	visual.material_override = material
+	body.add_child(visual)
+	return body
+
+func _make_pin_joint(parent: Node3D, joint_name: String, body_a: String, body_b: String, local_position: Vector3) -> void:
+	var joint := PinJoint3D.new()
+	joint.name = joint_name
+	joint.position = local_position
+	joint.node_a = NodePath("../" + body_a)
+	joint.node_b = NodePath("../" + body_b)
+	parent.add_child(joint)
+
+func _respawn() -> void:
+	if is_instance_valid(ragdoll_instance):
+		ragdoll_instance.queue_free()
+	ragdoll_instance = null
+	global_position = Vector3(0, 0.04, 7.0)
+	velocity = Vector3.ZERO
+	visible = true
+	bailed_state = false
+	air_time = 0.0
+	trick_clock = 0.0
+	trick_active = false
+	board.rotation = Vector3.ZERO
+	board.position.y = 0.16
+	message_changed.emit("BACK ON THE BOARD  ·  PUSH")
+
+func _complete_lap() -> void:
+	run_number += 1
+	lap_completed.emit(score, run_number)
+	global_position = Vector3(0, 0.04, 7.0)
+	velocity = Vector3.ZERO
+	board.rotation = Vector3.ZERO
+	board.position.y = 0.16
+	combo_points = 0
+	combo_names.clear()
+	air_time = 0.0
+	finish_z = -124.0
+
+func _reset_run() -> void:
+	score = 0
+	run_number = 1
+	global_position = Vector3(0, 0.04, 7.0)
+	velocity = Vector3.ZERO
+	combo_points = 0
+	combo_names.clear()
+	air_time = 0.0
+	trick_active = false
+	grinding = false
+	board.rotation = Vector3.ZERO
+	board.position.y = 0.16
+	score_changed.emit(score, "SESSION RESET", 0)
+	message_changed.emit("SESSION RESET  ·  BUILD A NEW LINE")
+
+func _on_floor() -> bool:
+	return is_on_floor()

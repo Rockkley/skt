@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   android:
-    name: Export NEON PUSH for Android
+    name: Export NEON PUSH 3D for Android
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -37,14 +37,12 @@ jobs:
       - name: Install Godot 4.8 and export templates
         run: |
           set -euo pipefail
-          GODOT_VERSION="4.8"
           curl -fL "https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip" -o godot.zip
           unzip -q godot.zip -d godot-bin
           GODOT_BIN="$(find "$PWD/godot-bin" -type f -name 'Godot_v4.8-stable_linux.x86_64' -print -quit)"
           test -n "$GODOT_BIN"
           chmod +x "$GODOT_BIN"
           echo "GODOT_BIN=$GODOT_BIN" >> "$GITHUB_ENV"
-
           curl -fL "https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_export_templates.tpz" -o templates.tpz
           mkdir templates-unpacked
           unzip -q templates.tpz -d templates-unpacked
@@ -57,8 +55,8 @@ jobs:
       - name: Configure Android signing
         run: |
           mkdir -p "$HOME/.android" "$HOME/.config/godot"
-          keytool -genkeypair -v             -keystore "$HOME/.android/debug.keystore"             -storepass android -alias androiddebugkey -keypass android             -keyalg RSA -keysize 2048 -validity 10000             -dname "CN=Android Debug,O=Android,C=US"
-          cat > "$HOME/.config/godot/editor_settings-4.tres" <<EOF
+          keytool -genkeypair -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          cat > "$HOME/.config/godot/editor_settings-4.tres" <<EOF2
           [gd_resource type="EditorSettings" format=3]
 
           [resource]
@@ -67,18 +65,19 @@ jobs:
           export/android/debug_keystore = "$HOME/.android/debug.keystore"
           export/android/debug_keystore_user = "androiddebugkey"
           export/android/debug_keystore_password = "android"
-          EOF
+          EOF2
           echo "GODOT_ANDROID_KEYSTORE_DEBUG_PATH=$HOME/.android/debug.keystore" >> "$GITHUB_ENV"
           echo "GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey" >> "$GITHUB_ENV"
           echo "GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android" >> "$GITHUB_ENV"
 
       - name: Import and validate project
-        run: |
-          "$GODOT_BIN" --headless --editor --path skate_game --quit --import
+        run: "$GODOT_BIN" --headless --editor --path skate_game --quit --import
 
       - name: Smoke-test articulated ragdoll physics
-        run: |
-          timeout 30s "$GODOT_BIN" --headless --path skate_game --script res://tests/ragdoll_smoke.gd
+        run: timeout 30s "$GODOT_BIN" --headless --path skate_game --script res://tests/ragdoll_smoke.gd
+
+      - name: Smoke-test 3D scene, player, board and level
+        run: timeout 30s "$GODOT_BIN" --headless --path skate_game --script res://tests/three_d_smoke.gd
 
       - name: Smoke-test main game scene
         run: |
@@ -92,14 +91,14 @@ jobs:
       - name: Export APK
         run: |
           mkdir -p skate_game/build
-          "$GODOT_BIN" --headless --path skate_game --export-debug "Android" build/neon-push.apk
-          test -s skate_game/build/neon-push.apk
-          ls -lh skate_game/build/neon-push.apk
+          "$GODOT_BIN" --headless --path skate_game --export-debug "Android" build/neon-push-3d.apk
+          test -s skate_game/build/neon-push-3d.apk
+          ls -lh skate_game/build/neon-push-3d.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: NEON-PUSH-Android-APK
-          path: skate_game/build/neon-push.apk
+          name: NEON-PUSH-3D-Android-APK
+          path: skate_game/build/neon-push-3d.apk
           if-no-files-found: error
           retention-days: 30

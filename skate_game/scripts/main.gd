@@ -1,187 +1,366 @@
-extends Node2D
+extends Node3D
 
-const BackgroundScript = preload("res://scripts/background.gd")
-const LevelScript = preload("res://scripts/level.gd")
-const PlayerScript = preload("res://scripts/player.gd")
-const HudScript = preload("res://scripts/hud.gd")
+const Level3D = preload("res://scripts/level_3d.gd")
+const Skater3D = preload("res://scripts/skater_3d.gd")
 
 const LEVELS := [
-    {"name":"RIVERSIDE PARK", "desc":"Flow lines • Rails • Bowl", "difficulty":"EASY"},
-    {"name":"DOWNTOWN", "desc":"Stair sets • Ledges • Gaps", "difficulty":"MEDIUM"},
-    {"name":"THE HARBOR", "desc":"Containers • Loading ramps", "difficulty":"HARD"},
-    {"name":"HILLSIDE", "desc":"Downhill • Big transitions", "difficulty":"EXPERT"}
+	{"name": "COASTLINE PLAZA", "subtitle": "Concrete park · oceanfront · bowls", "difficulty": "BEGINNER", "description": "An open seaside plaza with flowing transitions, mellow rails and long lines."},
+	{"name": "CITY STREET", "subtitle": "Stair sets · ledges · technical lines", "difficulty": "INTERMEDIATE", "description": "A dense downtown spot built around stair sets, gaps, ledges and handrails."},
+	{"name": "FREIGHT YARD", "subtitle": "Industrial ramps · containers · gaps", "difficulty": "ADVANCED", "description": "A raw industrial yard with loading docks, steel obstacles and long transfers."},
+	{"name": "HILLSIDE RUN", "subtitle": "Downhill · banks · speed lines", "difficulty": "EXPERT", "description": "A fast hillside course with sweeping banks, barriers and high-speed transfers."}
 ]
 
-var background: Node2D
-var level: Node2D
-var player: CharacterBody2D
-var hud: CanvasLayer
-var active_level := 0
+var world_environment: WorldEnvironment
+var sun: DirectionalLight3D
+var level: Node3D
+var skater: CharacterBody3D
+var camera: Camera3D
+var hud_layer: CanvasLayer
 var menu_layer: CanvasLayer
-var lap_count := 0
+var score_label: Label
+var trick_label: Label
+var spot_label: Label
+var speed_label: Label
+var lap_label: Label
+var active_level := 0
+var score := 0
+var lap := 1
+var camera_shake := 0.0
 
 func _ready() -> void:
-    _show_menu()
+	_build_lighting(0)
+	_show_menu()
 
-func _clear_world() -> void:
-    for child in get_children():
-        child.queue_free()
-    background = null
-    level = null
-    player = null
-    hud = null
-    menu_layer = null
+func _process(delta: float) -> void:
+	if is_instance_valid(skater) and is_instance_valid(camera):
+		var speed := absf(skater.velocity.z)
+		var target_position := skater.global_position + Vector3(0.0, 4.2 + minf(speed * 0.025, 0.45), 8.2 + minf(speed * 0.10, 1.6))
+		var blend := 1.0 - exp(-4.8 * delta)
+		camera.global_position = camera.global_position.lerp(target_position, blend)
+		var look_target := skater.global_position + Vector3(0.0, 1.05, -3.0 - minf(speed * 0.08, 1.2))
+		if camera_shake > 0.0:
+			camera_shake = maxf(0.0, camera_shake - delta)
+			look_target.y += sin(Time.get_ticks_msec() * 0.06) * camera_shake * 0.10
+		camera.look_at(look_target, Vector3.UP)
+		if is_instance_valid(speed_label):
+			speed_label.text = "%02d KM/H" % int(speed * 3.6)
+
+func _build_lighting(level_id: int) -> void:
+	if is_instance_valid(world_environment):
+		world_environment.queue_free()
+	if is_instance_valid(sun):
+		sun.queue_free()
+
+	var sky_material := ProceduralSkyMaterial.new()
+	var top_colors := [Color("36799b"), Color("26394e"), Color("52606a"), Color("586a87")]
+	var horizon_colors := [Color("e8b88b"), Color("e28b64"), Color("d09b72"), Color("e0b39a")]
+	sky_material.sky_top_color = top_colors[level_id]
+	sky_material.sky_horizon_color = horizon_colors[level_id]
+	sky_material.ground_bottom_color = Color("202a31")
+	sky_material.ground_horizon_color = Color("59616a")
+	sky_material.sun_angle_max = 18.0
+	var sky := Sky.new()
+	sky.sky_material = sky_material
+
+	var environment := Environment.new()
+	environment.background_mode = Environment.BG_SKY
+	environment.sky = sky
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	environment.ambient_light_energy = 0.72
+	environment.reflected_light_source = Environment.REFLECTION_SOURCE_BG
+	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	environment.tonemap_exposure = 1.05
+	environment.glow_enabled = level_id == 1
+	environment.glow_intensity = 0.28
+	environment.glow_strength = 0.55
+	world_environment = WorldEnvironment.new()
+	world_environment.environment = environment
+	add_child(world_environment)
+
+	sun = DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-48.0, -32.0, 0.0)
+	sun.light_color = [Color("ffe2c0"), Color("ffd2aa"), Color("d6dce5"), Color("ffe0b8")][level_id]
+	sun.light_energy = 1.15 if level_id != 1 else 0.68
+	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 90.0
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	add_child(sun)
+
+func _clear_game_nodes() -> void:
+	for node in [level, skater, camera, hud_layer, menu_layer]:
+		if is_instance_valid(node):
+			node.queue_free()
+	level = null
+	skater = null
+	camera = null
+	hud_layer = null
+	menu_layer = null
 
 func _show_menu() -> void:
-    _clear_world()
-    var menu_background := BackgroundScript.new()
-    menu_background.z_index = -30
-    menu_background.call("configure", 0)
-    add_child(menu_background)
+	_clear_game_nodes()
+	_build_lighting(0)
+	menu_layer = CanvasLayer.new()
+	menu_layer.layer = 20
+	add_child(menu_layer)
+	var root := Control.new()
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	menu_layer.add_child(root)
 
-    menu_layer = CanvasLayer.new()
-    menu_layer.layer = 20
-    add_child(menu_layer)
+	var overlay := ColorRect.new()
+	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	overlay.color = Color(0.018, 0.028, 0.040, 0.60)
+	root.add_child(overlay)
 
-    var root := Control.new()
-    root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-    menu_layer.add_child(root)
+	var title := Label.new()
+	title.position = Vector2(64, 58)
+	title.size = Vector2(560, 104)
+	title.text = "NEON PUSH"
+	title.add_theme_font_size_override("font_size", 70)
+	title.add_theme_color_override("font_color", Color("f5f0e8"))
+	title.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.65))
+	title.add_theme_constant_override("shadow_offset_x", 4)
+	title.add_theme_constant_override("shadow_offset_y", 5)
+	root.add_child(title)
 
-    var wash := ColorRect.new()
-    wash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-    wash.color = Color(0.025, 0.035, 0.055, 0.58)
-    root.add_child(wash)
+	var kicker := Label.new()
+	kicker.position = Vector2(70, 154)
+	kicker.size = Vector2(580, 38)
+	kicker.text = "A 3D SKATE EXPERIENCE"
+	kicker.add_theme_font_size_override("font_size", 20)
+	kicker.add_theme_color_override("font_color", Color("e5ac73"))
+	root.add_child(kicker)
 
-    var title := Label.new()
-    title.position = Vector2(62, 50)
-    title.size = Vector2(530, 112)
-    title.text = "NEON\nPUSH"
-    title.add_theme_font_size_override("font_size", 72)
-    title.add_theme_color_override("font_color", Color("#f7e5c9"))
-    title.add_theme_color_override("font_shadow_color", Color(0.02,0.02,0.03,0.85))
-    title.add_theme_constant_override("shadow_offset_x", 5)
-    title.add_theme_constant_override("shadow_offset_y", 6)
-    root.add_child(title)
+	var copy := Label.new()
+	copy.position = Vector2(70, 232)
+	copy.size = Vector2(440, 160)
+	copy.text = "BUILD SPEED.\nPOP THE BOARD.\nOWN YOUR LINE."
+	copy.add_theme_font_size_override("font_size", 30)
+	copy.add_theme_color_override("font_color", Color("e6e8e7"))
+	root.add_child(copy)
 
-    var subtitle := Label.new()
-    subtitle.position = Vector2(68, 178)
-    subtitle.size = Vector2(500, 40)
-    subtitle.text = "SKATE THE CITY AFTER DARK"
-    subtitle.add_theme_font_size_override("font_size", 19)
-    subtitle.add_theme_color_override("font_color", Color("#f1b66e"))
-    root.add_child(subtitle)
+	var subcopy := Label.new()
+	subcopy.position = Vector2(70, 408)
+	subcopy.size = Vector2(405, 100)
+	subcopy.text = "Third-person camera · 3D skate spots\nPhysics-based movement · trick combos"
+	subcopy.add_theme_font_size_override("font_size", 17)
+	subcopy.add_theme_color_override("font_color", Color("b4c2c7"))
+	root.add_child(subcopy)
 
-    var instruction := Label.new()
-    instruction.position = Vector2(68, 242)
-    instruction.size = Vector2(440, 70)
-    instruction.text = "CHOOSE YOUR SPOT. BUILD A LINE.\\nLAND CLEAN. KEEP THE RUN ALIVE."
-    instruction.add_theme_font_size_override("font_size", 18)
-    instruction.add_theme_color_override("font_color", Color("#e8e4db"))
-    root.add_child(instruction)
+	var panel := PanelContainer.new()
+	panel.position = Vector2(520, 80)
+	panel.size = Vector2(700, 560)
+	var panel_style := StyleBoxFlat.new()
+	panel_style.bg_color = Color(0.035, 0.055, 0.072, 0.94)
+	panel_style.border_color = Color(0.63, 0.72, 0.75, 0.72)
+	panel_style.set_border_width_all(1)
+	panel_style.set_corner_radius_all(12)
+	panel.add_theme_stylebox_override("panel", panel_style)
+	root.add_child(panel)
 
-    var panel := PanelContainer.new()
-    panel.position = Vector2(540, 116)
-    panel.size = Vector2(680, 500)
-    var panel_style := StyleBoxFlat.new()
-    panel_style.bg_color = Color(0.035, 0.047, 0.066, 0.88)
-    panel_style.border_color = Color(0.82, 0.57, 0.34, 0.78)
-    panel_style.set_border_width_all(2)
-    panel_style.set_corner_radius_all(18)
-    panel.add_theme_stylebox_override("panel", panel_style)
-    root.add_child(panel)
+	var content := VBoxContainer.new()
+	content.add_theme_constant_override("separation", 12)
+	content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	content.add_theme_constant_override("margin_left", 22)
+	content.add_theme_constant_override("margin_right", 22)
+	content.add_theme_constant_override("margin_top", 20)
+	content.add_theme_constant_override("margin_bottom", 20)
+	panel.add_child(content)
 
-    var inner := VBoxContainer.new()
-    inner.add_theme_constant_override("separation", 14)
-    inner.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-    inner.add_theme_constant_override("margin_left", 22)
-    inner.add_theme_constant_override("margin_top", 20)
-    inner.add_theme_constant_override("margin_right", 22)
-    inner.add_theme_constant_override("margin_bottom", 20)
-    panel.add_child(inner)
+	var heading := Label.new()
+	heading.text = "CHOOSE YOUR SPOT"
+	heading.add_theme_font_size_override("font_size", 27)
+	heading.add_theme_color_override("font_color", Color("f0e1ca"))
+	content.add_child(heading)
 
-    var choose := Label.new()
-    choose.text = "SELECT YOUR LEVEL"
-    choose.add_theme_font_size_override("font_size", 30)
-    choose.add_theme_color_override("font_color", Color("#f3d8ad"))
-    inner.add_child(choose)
+	for i in range(LEVELS.size()):
+		var data: Dictionary = LEVELS[i]
+		var button := Button.new()
+		button.custom_minimum_size = Vector2(0, 94)
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.focus_mode = Control.FOCUS_NONE
+		button.text = "%02d   %s\n       %s\n       %s  /  %s" % [i + 1, data.name, data.subtitle, data.difficulty, data.description]
+		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		button.add_theme_font_size_override("font_size", 17)
+		button.add_theme_color_override("font_color", Color("eef1ed"))
+		var normal := StyleBoxFlat.new()
+		normal.bg_color = Color(0.10, 0.14, 0.17, 0.98)
+		normal.border_color = Color(0.34, 0.46, 0.50, 0.90)
+		normal.set_border_width_all(1)
+		normal.set_corner_radius_all(7)
+		normal.content_margin_left = 18
+		var hover := normal.duplicate()
+		hover.bg_color = Color(0.17, 0.23, 0.25, 1.0)
+		hover.border_color = Color("e8b16d")
+		button.add_theme_stylebox_override("normal", normal)
+		button.add_theme_stylebox_override("hover", hover)
+		button.add_theme_stylebox_override("pressed", hover)
+		button.pressed.connect(_start_level.bind(i))
+		content.add_child(button)
 
-    var grid := GridContainer.new()
-    grid.columns = 2
-    grid.add_theme_constant_override("h_separation", 14)
-    grid.add_theme_constant_override("v_separation", 14)
-    grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
-    inner.add_child(grid)
-
-    for i in range(LEVELS.size()):
-        var data: Dictionary = LEVELS[i]
-        var card := Button.new()
-        card.custom_minimum_size = Vector2(300, 150)
-        card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-        card.focus_mode = Control.FOCUS_NONE
-        card.text = "%02d  %s\\n%s\\nDIFFICULTY  •  %s" % [i + 1, data["name"], data["desc"], data["difficulty"]]
-        card.add_theme_font_size_override("font_size", 18)
-        card.add_theme_color_override("font_color", Color("#f4eee3"))
-        card.alignment = HORIZONTAL_ALIGNMENT_LEFT
-        var normal := StyleBoxFlat.new()
-        normal.bg_color = Color(0.10,0.12,0.15,0.96)
-        normal.border_color = Color(0.36,0.44,0.49,0.9)
-        normal.set_border_width_all(2)
-        normal.set_corner_radius_all(12)
-        normal.content_margin_left = 18
-        normal.content_margin_top = 14
-        var hover := normal.duplicate()
-        hover.bg_color = Color(0.19,0.20,0.20,0.98)
-        hover.border_color = Color("#e8b665")
-        card.add_theme_stylebox_override("normal", normal)
-        card.add_theme_stylebox_override("hover", hover)
-        card.add_theme_stylebox_override("pressed", hover)
-        card.pressed.connect(_start_level.bind(i))
-        grid.add_child(card)
-
-    var footer := Label.new()
-    footer.text = "ENDLESS LAP MODE  •  REACH THE FINISH TO LOOP THE COURSE"
-    footer.add_theme_font_size_override("font_size", 14)
-    footer.add_theme_color_override("font_color", Color("#8fb8ba"))
-    inner.add_child(footer)
+	var footer := Label.new()
+	footer.text = "WASD / ARROWS TO RIDE  ·  SPACE TO OLLIE  ·  J / K / L TO TRICK"
+	footer.add_theme_font_size_override("font_size", 13)
+	footer.add_theme_color_override("font_color", Color("91a9ac"))
+	content.add_child(footer)
 
 func _start_level(level_id: int) -> void:
-    active_level = clampi(level_id, 0, LEVELS.size() - 1)
-    lap_count = 0
-    _clear_world()
+	active_level = clampi(level_id, 0, LEVELS.size() - 1)
+	score = 0
+	lap = 1
+	_clear_game_nodes()
+	_build_lighting(active_level)
 
-    var night_tint := CanvasModulate.new()
-    night_tint.color = Color(0.88, 0.88, 0.98, 1.0)
-    add_child(night_tint)
+	level = Level3D.new()
+	level.name = "Level"
+	level.configure(active_level)
+	add_child(level)
 
-    background = BackgroundScript.new()
-    background.z_index = -30
-    background.call("configure", active_level)
-    add_child(background)
+	skater = Skater3D.new()
+	skater.name = "Skater"
+	skater.position = Vector3(0.0, 0.04, 7.0)
+	add_child(skater)
+	skater.score_changed.connect(_on_score_changed)
+	skater.message_changed.connect(_on_message_changed)
+	skater.bailed.connect(_on_bail)
+	skater.lap_completed.connect(_on_lap_completed)
+	skater.set_level(level)
 
-    level = LevelScript.new()
-    level.z_index = -10
-    level.call("configure", active_level)
-    add_child(level)
+	camera = Camera3D.new()
+	camera.current = true
+	camera.fov = 68.0
+	camera.near = 0.08
+	camera.far = 260.0
+	camera.global_position = skater.global_position + Vector3(0, 4.2, 8.2)
+	add_child(camera)
+	camera.look_at(skater.global_position + Vector3(0, 1.0, -3), Vector3.UP)
 
-    player = PlayerScript.new()
-    player.position = Vector2(240.0, 600.0)
-    add_child(player)
-    player.call("set_level", level)
+	_build_hud()
+	_on_message_changed("PUSH TO BUILD SPEED  ·  SPACE TO OLLIE")
 
-    hud = HudScript.new()
-    add_child(hud)
-    player.connect("score_changed", Callable(hud, "set_score"))
-    player.connect("message_changed", Callable(hud, "show_message"))
-    player.connect("level_lap_completed", Callable(self, "_on_lap_completed"))
-    hud.connect("menu_requested", Callable(self, "_show_menu"))
-    hud.call("set_level_name", LEVELS[active_level]["name"])
-    hud.call("show_message", "PUSH TO BUILD SPEED  •  OLLIE  •  HIT YOUR LINE")
+func _build_hud() -> void:
+	hud_layer = CanvasLayer.new()
+	hud_layer.layer = 10
+	add_child(hud_layer)
+	var root := Control.new()
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	hud_layer.add_child(root)
 
-func _on_lap_completed(total_score: int, _lap_number: int) -> void:
-    lap_count += 1
-    if is_instance_valid(hud):
-        hud.call("show_message", "LAP %02d COMPLETE  •  SCORE %d  •  COURSE RESET" % [lap_count, total_score])
+	var top_panel := PanelContainer.new()
+	top_panel.position = Vector2(20, 18)
+	top_panel.size = Vector2(340, 102)
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.025, 0.04, 0.05, 0.78)
+	style.set_corner_radius_all(8)
+	top_panel.add_theme_stylebox_override("panel", style)
+	root.add_child(top_panel)
+	var top := VBoxContainer.new()
+	top.add_theme_constant_override("separation", 2)
+	top.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	top.add_theme_constant_override("margin_left", 14)
+	top.add_theme_constant_override("margin_top", 9)
+	top.add_theme_constant_override("margin_right", 14)
+	top.add_theme_constant_override("margin_bottom", 9)
+	top_panel.add_child(top)
 
-func _process(_delta: float) -> void:
-    if is_instance_valid(background) and is_instance_valid(player):
-        background.call("set_camera_x", player.global_position.x)
+	spot_label = Label.new()
+	spot_label.text = LEVELS[active_level].name
+	spot_label.add_theme_font_size_override("font_size", 17)
+	spot_label.add_theme_color_override("font_color", Color("e9b87f"))
+	top.add_child(spot_label)
+	score_label = Label.new()
+	score_label.text = "SCORE  000000"
+	score_label.add_theme_font_size_override("font_size", 20)
+	score_label.add_theme_color_override("font_color", Color("f2eee6"))
+	top.add_child(score_label)
+	lap_label = Label.new()
+	lap_label.text = "RUN  01"
+	lap_label.add_theme_font_size_override("font_size", 13)
+	lap_label.add_theme_color_override("font_color", Color("a7babe"))
+	top.add_child(lap_label)
+
+	speed_label = Label.new()
+	speed_label.position = Vector2(20, 134)
+	speed_label.size = Vector2(190, 38)
+	speed_label.add_theme_font_size_override("font_size", 22)
+	speed_label.add_theme_color_override("font_color", Color("f2eee6"))
+	root.add_child(speed_label)
+
+	trick_label = Label.new()
+	trick_label.anchor_left = 0.28
+	trick_label.anchor_right = 0.72
+	trick_label.anchor_top = 0.09
+	trick_label.anchor_bottom = 0.22
+	trick_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	trick_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	trick_label.add_theme_font_size_override("font_size", 27)
+	trick_label.add_theme_color_override("font_color", Color("f6d5a4"))
+	root.add_child(trick_label)
+
+	var menu_button := Button.new()
+	menu_button.text = "MENU"
+	menu_button.position = Vector2(0, 18)
+	menu_button.anchor_left = 1.0
+	menu_button.anchor_right = 1.0
+	menu_button.offset_left = -112
+	menu_button.offset_right = -20
+	menu_button.offset_bottom = 42
+	menu_button.focus_mode = Control.FOCUS_NONE
+	menu_button.pressed.connect(_show_menu)
+	root.add_child(menu_button)
+
+	_add_touch_button(root, "STEER ◀", "steer_left", Vector2(20, -118), Vector2(110, 86), true)
+	_add_touch_button(root, "STEER ▶", "steer_right", Vector2(140, -118), Vector2(110, 86), true)
+	_add_touch_button(root, "PUSH", "push", Vector2(-505, -118), Vector2(90, 86), true)
+	_add_touch_button(root, "BRAKE", "brake", Vector2(-405, -118), Vector2(90, 86), true)
+	_add_touch_button(root, "OLLIE", "ollie", Vector2(-305, -118), Vector2(90, 86), false)
+	_add_touch_button(root, "FLIP", "flip", Vector2(-205, -118), Vector2(90, 86), false)
+	_add_touch_button(root, "SHOVE", "shove", Vector2(-105, -118), Vector2(90, 86), false)
+	_add_touch_button(root, "GRIND", "grind", Vector2(-205, -218), Vector2(90, 78), false)
+	_add_touch_button(root, "MANUAL", "manual", Vector2(-105, -218), Vector2(90, 78), true)
+
+func _add_touch_button(root: Control, text_value: String, action: String, offset: Vector2, size: Vector2, hold: bool) -> void:
+	var button := Button.new()
+	button.text = text_value
+	button.anchor_left = 1.0 if offset.x < 0 else 0.0
+	button.anchor_right = 1.0 if offset.x < 0 else 0.0
+	button.anchor_top = 1.0
+	button.anchor_bottom = 1.0
+	button.offset_left = offset.x
+	button.offset_top = offset.y
+	button.offset_right = offset.x + size.x
+	button.offset_bottom = offset.y + size.y
+	button.focus_mode = Control.FOCUS_NONE
+	button.add_theme_font_size_override("font_size", 15)
+	var normal := StyleBoxFlat.new()
+	normal.bg_color = Color(0.035, 0.06, 0.075, 0.78)
+	normal.border_color = Color(0.72, 0.79, 0.77, 0.56)
+	normal.set_border_width_all(1)
+	normal.set_corner_radius_all(8)
+	button.add_theme_stylebox_override("normal", normal)
+	var pressed := normal.duplicate()
+	pressed.bg_color = Color(0.36, 0.24, 0.14, 0.95)
+	pressed.border_color = Color("e7b56f")
+	button.add_theme_stylebox_override("pressed", pressed)
+	root.add_child(button)
+	button.button_down.connect(func(): Input.action_press(action))
+	button.button_up.connect(func(): Input.action_release(action))
+
+func _on_score_changed(total: int, trick: String, points: int) -> void:
+	score = total
+	if is_instance_valid(score_label):
+		score_label.text = "SCORE  %06d" % score
+	if is_instance_valid(trick_label):
+		trick_label.text = "%s   +%d" % [trick, points] if points > 0 else trick
+
+func _on_message_changed(message: String) -> void:
+	if is_instance_valid(trick_label):
+		trick_label.text = message
+
+func _on_bail() -> void:
+	camera_shake = 0.9
+
+func _on_lap_completed(total_score: int, run_number: int) -> void:
+	lap = run_number
+	if is_instance_valid(lap_label):
+		lap_label.text = "RUN  %02d" % lap
+	_on_message_changed("LINE COMPLETE  ·  %06d POINTS" % total_score)
