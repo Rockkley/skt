@@ -316,10 +316,8 @@ func _force_character_rendering(root_node: Node) -> int:
 			var visual := child as VisualInstance3D
 			visual.visible = not is_board_prop
 			visual.layers = 1
-			if not is_board_prop and child is GeometryInstance3D:
-				var bounds := (child as GeometryInstance3D).get_aabb()
-				if bounds.size.length() > 0.01:
-					renderable_count += 1
+			if not is_board_prop:
+				renderable_count += 1
 		renderable_count += _force_character_rendering(child)
 	return renderable_count
 
