@@ -9,6 +9,15 @@ func _find_skeleton(root_node: Node) -> Skeleton3D:
 			return found
 	return null
 
+func _count_visible_meshes(root_node: Node) -> int:
+	var count := 0
+	for child in root_node.get_children():
+		if child is GeometryInstance3D and (child as GeometryInstance3D).visible:
+			if (child as GeometryInstance3D).get_aabb().size.length() > 0.01:
+				count += 1
+		count += _count_visible_meshes(child)
+	return count
+
 func _initialize() -> void:
 	call_deferred("_run_test")
 
@@ -43,6 +52,10 @@ func _run_test() -> void:
 		push_error("3D smoke test: Camera3D missing")
 		quit(1)
 		return
+	if found_camera.global_position.distance_to(found_skater.global_position) > 4.2:
+		push_error("3D smoke test: third-person camera is still too far from the skater")
+		quit(1)
+		return
 	if found_level == null or found_level.get_child_count() < 10:
 		push_error("3D smoke test: generated skate spot is incomplete")
 		quit(1)
@@ -53,8 +66,12 @@ func _run_test() -> void:
 		return
 
 	var character := found_skater.get_node_or_null("Skater model/Skater character mesh")
-	if character == null:
-		push_error("3D smoke test: imported hero character missing")
+	if character == null or not character is Node3D or not (character as Node3D).visible:
+		push_error("3D smoke test: imported hero character missing or hidden")
+		quit(1)
+		return
+	if _count_visible_meshes(character) < 1:
+		push_error("3D smoke test: imported skater has no visible renderable mesh")
 		quit(1)
 		return
 	var hero_skeleton := _find_skeleton(character)
@@ -63,10 +80,38 @@ func _run_test() -> void:
 		quit(1)
 		return
 	var visual_root := found_skater.get_node_or_null("Skater model") as Node3D
-	if visual_root == null or absf(visual_root.position.y - 0.205) > 0.01:
+	if visual_root == null or not visual_root.visible or absf(visual_root.position.y - 0.205) > 0.01:
 		push_error("3D smoke test: skater feet are not aligned to the skateboard deck")
 		quit(1)
 		return
+
+	var ground := found_level.get_node_or_null("Ground slab") as StaticBody3D
+	var ground_mesh := ground.get_child(0) as MeshInstance3D if ground != null and ground.get_child_count() > 0 else null
+	if ground_mesh == null or not ground_mesh.mesh is BoxMesh or (ground_mesh.mesh as BoxMesh).size.x < 150.0:
+		push_error("3D smoke test: skate area is still a narrow corridor")
+		quit(1)
+		return
+	if found_level.get_node_or_null("Left boundary") != null or found_level.get_node_or_null("Right boundary") != null:
+		push_error("3D smoke test: lateral corridor walls are still present")
+		quit(1)
+		return
+	if found_level.get_node_or_null("West launch bank") == null or found_level.get_node_or_null("East quarter transition") == null:
+		push_error("3D smoke test: open side skate zones are missing")
+		quit(1)
+		return
+
+	found_skater.call("_start_trick", "KICKFLIP", 420, 1.0, 0.0, 0.0)
+	if float(found_skater.get("trick_duration")) > 0.55:
+		push_error("3D smoke test: kickflip timing is too slow")
+		quit(1)
+		return
+	found_skater.set("trick_active", false)
+	found_skater.call("_start_trick", "POP SHOVE-IT", 360, 0.0, 1.0, 0.0)
+	if float(found_skater.get("trick_duration")) > 0.50:
+		push_error("3D smoke test: shove-it timing is too slow")
+		quit(1)
+		return
+	found_skater.set("trick_active", false)
 
 	found_skater.call("_trigger_bail", "SMOKE TEST FALL", Vector3(0.0, 0.0, -8.0))
 	await physics_frame
