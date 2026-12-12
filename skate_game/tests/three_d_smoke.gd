@@ -202,34 +202,29 @@ func _run_test() -> void:
 	found_skater.call("_trigger_bail", "SMOKE TEST FALL", Vector3(0.0, 0.0, -8.0))
 	var simulator: PhysicalBoneSimulator3D
 	var physical_nodes: Array[Node] = []
-	var mapped_count := 0
-	# Wait for real bone IDs, not just the existence of PhysicalBone3D nodes.
-	for wait_frame in range(20):
+	# Wait for the skater script to finish mapping bones and actually start simulation.
+	var ragdoll_ready := false
+	for wait_frame in range(40):
 		await process_frame
 		simulator = found_skater.get("ragdoll_simulator") as PhysicalBoneSimulator3D
-		if simulator != null and simulator.is_inside_tree():
-			physical_nodes = simulator.find_children("*", "PhysicalBone3D", true, false)
-			mapped_count = 0
-			for physical_node in physical_nodes:
-				if (physical_node as PhysicalBone3D).get_bone_id() >= 0:
-					mapped_count += 1
-			if mapped_count >= 10:
-				break
+		ragdoll_ready = bool(found_skater.get("ragdoll_ready"))
+		if ragdoll_ready:
+			break
 	if simulator == null or not simulator.is_inside_tree():
 		push_error("3D smoke test: PhysicalBoneSimulator3D was not created")
 		quit(1)
 		return
-	if physical_nodes.size() < 10 or mapped_count < 10:
-		push_error("3D smoke test: ragdoll bones not mapped: nodes=" + str(physical_nodes.size()) + " mapped=" + str(mapped_count))
+	if not ragdoll_ready or not simulator.active:
+		push_error("3D smoke test: ragdoll coroutine did not finish or physics simulation stayed inactive")
 		quit(1)
 		return
-	# IDs can appear shortly before the ragdoll coroutine enables simulation.
-	for active_wait in range(8):
-		if simulator.active:
-			break
-		await process_frame
-	if not simulator.active:
-		push_error("3D smoke test: PhysicalBoneSimulator3D never activated after bone mapping")
+	physical_nodes = simulator.find_children("*", "PhysicalBone3D", true, false)
+	var mapped_count := 0
+	for physical_node in physical_nodes:
+		if (physical_node as PhysicalBone3D).get_bone_id() >= 0:
+			mapped_count += 1
+	if physical_nodes.size() < 10 or mapped_count < 10:
+		push_error("3D smoke test: active ragdoll bone mapping incomplete: nodes=" + str(physical_nodes.size()) + " mapped=" + str(mapped_count))
 		quit(1)
 		return
 	var active_physical_bones: Array = found_skater.get("ragdoll_physical_bones")
