@@ -131,6 +131,7 @@ func _run_test() -> void:
 		return
 
 	# Exercise each newly added trick profile and verify its timing window.
+	var combo_names: Array = found_skater.get("combo_names")
 	var trick_specs := [
 		{"name": "HEELFLIP", "points": 460, "flip": -1.0, "shove": 0.0, "spin": 0.0, "max": 0.50},
 		{"name": "VARIAL FLIP", "points": 620, "flip": 1.0, "shove": 1.0, "spin": 0.0, "max": 0.55},
@@ -139,7 +140,7 @@ func _run_test() -> void:
 		{"name": "FS 180", "points": 500, "flip": 0.0, "shove": 0.0, "spin": -1.0, "max": 0.58}
 	]
 	for spec in trick_specs:
-		found_skater.set("combo_names", [])
+		combo_names.clear()
 		found_skater.set("trick_active", false)
 		found_skater.call("_start_trick", spec.name, spec.points, spec.flip, spec.shove, spec.spin)
 		if float(found_skater.get("trick_duration")) > float(spec.max):
@@ -147,7 +148,7 @@ func _run_test() -> void:
 			quit(1)
 			return
 
-	found_skater.set("combo_names", [])
+	combo_names.clear()
 	found_skater.set("trick_active", false)
 	main.call("_toggle_pause")
 	if not get_tree().paused:
