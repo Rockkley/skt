@@ -837,8 +837,10 @@ func _spawn_skeletal_ragdoll(inherited_velocity: Vector3) -> void:
 		physical.collision_layer = 4
 		physical.collision_mask = 1
 		physical.joint_type = PhysicalBone3D.JOINT_TYPE_CONE
-		ragdoll_simulator.add_child(physical)
+		# Assign the target bone before entering the scene tree; otherwise Godot
+		# briefly registers bone_id = -1 and emits invalid parent-index errors.
 		physical.set("bone_name", exact_bone_name)
+		ragdoll_simulator.add_child(physical)
 		physical.global_transform = hero_skeleton.global_transform * hero_skeleton.get_bone_global_pose(bone_index)
 		_add_physical_bone_shape(physical, bone_index, normalized_name)
 		ragdoll_physical_bones.append(physical)
