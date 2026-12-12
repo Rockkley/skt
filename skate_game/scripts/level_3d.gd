@@ -244,7 +244,8 @@ func _build_open_wings() -> void:
 	_add_bollard(Vector3(45.0, 0.0, -27.0))
 func _build_coastline() -> void:
 	# Ocean edge and promenade make this level read as a broad seaside skate plaza.
-	var water_mat := _mat(Color("1d6677"), 0.18, 0.28)
+	var water_mat := ShaderMaterial.new()
+	water_mat.shader = load("res://shaders/water_surface.gdshader") as Shader
 	var water := MeshInstance3D.new()
 	water.name = "Animated ocean surface"
 	var water_mesh := PlaneMesh.new()
