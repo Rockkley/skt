@@ -12,9 +12,8 @@ func _find_skeleton(root_node: Node) -> Skeleton3D:
 func _count_visible_meshes(root_node: Node) -> int:
 	var count := 0
 	for child in root_node.get_children():
-		if child is GeometryInstance3D and (child as GeometryInstance3D).visible:
-			if (child as GeometryInstance3D).get_aabb().size.length() > 0.01:
-				count += 1
+		if child is VisualInstance3D and (child as VisualInstance3D).visible:
+			count += 1
 		count += _count_visible_meshes(child)
 	return count
 
