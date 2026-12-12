@@ -47,6 +47,7 @@ var current_rail: Dictionary = {}
 var bailed_state := false
 var bail_clock := 0.0
 var ragdoll_instance: Node3D
+var ragdoll_ready := false
 var run_number := 1
 var finish_z := -124.0
 var landing_shake := 0.0
@@ -1066,6 +1067,7 @@ func _spawn_flying_board(inherited_velocity: Vector3 = Vector3.ZERO) -> void:
 	)
 
 func _spawn_skeletal_ragdoll(inherited_velocity: Vector3) -> void:
+	ragdoll_ready = false
 	# Reuse the actual textured, skinned skater. PhysicalBone3D drives its imported Skeleton3D.
 	var rag := Node3D.new()
 	rag.name = "Animated skater ragdoll"
@@ -1081,6 +1083,7 @@ func _spawn_skeletal_ragdoll(inherited_velocity: Vector3) -> void:
 	hero_skeleton.force_update_all_bone_transforms()
 	ragdoll_simulator = PhysicalBoneSimulator3D.new()
 	ragdoll_simulator.name = "PhysicalBoneSimulator3D"
+	ragdoll_simulator.active = false
 	hero_skeleton.add_child(ragdoll_simulator)
 	await get_tree().process_frame
 
@@ -1129,6 +1132,8 @@ func _spawn_skeletal_ragdoll(inherited_velocity: Vector3) -> void:
 		return
 	ragdoll_simulator.active = true
 	ragdoll_simulator.physical_bones_start_simulation()
+	ragdoll_ready = true
+	print("RAGDOLL_READY active=", ragdoll_simulator.active, " mapped=", ragdoll_physical_bones.size())
 	_apply_ragdoll_impulse.call_deferred(inherited_velocity)
 
 func _canonical_bone_name(raw_name: String) -> String:
@@ -1275,6 +1280,7 @@ func _make_pin_joint(parent: Node3D, joint_name: String, body_a: String, body_b:
 	parent.add_child(joint)
 
 func _respawn() -> void:
+	ragdoll_ready = false
 	if is_instance_valid(ragdoll_simulator):
 		ragdoll_simulator.physical_bones_stop_simulation()
 		ragdoll_simulator.active = false
