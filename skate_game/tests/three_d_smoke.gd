@@ -72,9 +72,26 @@ func _run_test() -> void:
 		push_error("3D smoke test: imported skater has no visible renderable mesh")
 		quit(1)
 		return
+	var unwanted_prop := character.find_child("skateboarder_prop", true, false) as VisualInstance3D
+	if unwanted_prop == null or unwanted_prop.visible:
+		push_error("3D smoke test: hand-held duplicate skateboard prop is still visible")
+		quit(1)
+		return
 	var hero_skeleton := _find_skeleton(character)
 	if hero_skeleton == null or hero_skeleton.get_bone_count() < 15:
 		push_error("3D smoke test: imported skater skeleton missing")
+		quit(1)
+		return
+	var bone_map: Dictionary = found_skater.get("hero_bones")
+	if not bone_map.has("leftarm") or not bone_map.has("rightarm") or not bone_map.has("hips"):
+		push_error("3D smoke test: Mixamo bone-name normalization did not map the skater rig")
+		quit(1)
+		return
+	found_skater.call("_update_hero_bones", 1.0 / 60.0, true, 0.18, 0.0, false)
+	var left_arm_pose := hero_skeleton.get_bone_pose_rotation(int(bone_map["leftarm"]))
+	var right_arm_pose := hero_skeleton.get_bone_pose_rotation(int(bone_map["rightarm"]))
+	if left_arm_pose.get_angle() < 0.35 or right_arm_pose.get_angle() < 0.35:
+		push_error("3D smoke test: imported skater arms remain in a T-pose")
 		quit(1)
 		return
 	var visual_root := found_skater.get_node_or_null("Skater model") as Node3D
