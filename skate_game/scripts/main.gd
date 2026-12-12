@@ -26,12 +26,15 @@ var active_level := 0
 var score := 0
 var lap := 1
 var camera_shake := 0.0
+var speed_meter: ColorRect
+var session_time := 0.0
 
 func _ready() -> void:
 	_build_lighting(0)
 	_show_menu()
 
 func _process(delta: float) -> void:
+	session_time += delta
 	if is_instance_valid(skater) and is_instance_valid(camera):
 		var horizontal_velocity := Vector3(skater.velocity.x, 0.0, skater.velocity.z)
 		var speed := horizontal_velocity.length()
@@ -47,8 +50,15 @@ func _process(delta: float) -> void:
 		var camera_height := 1.92 + speed_ratio * 0.20 + (0.16 if airborne else 0.0)
 		var camera_distance := 3.25 + speed_ratio * 0.48
 		var camera_side: float = -steer * (0.28 + speed_ratio * 0.22)
+		var focus_point := skater.global_position + Vector3.UP * (1.05 + (0.12 if airborne else 0.0))
 		var target_position := skater.global_position + camera_behind * camera_distance + camera_right * camera_side + Vector3.UP * camera_height
-		var follow_blend := 1.0 - exp(-7.5 * delta)
+		# Prevent the third-person camera from passing through ledges, walls and ramps.
+		var camera_query := PhysicsRayQueryParameters3D.create(focus_point, target_position, 1)
+		camera_query.exclude = [skater.get_rid()]
+		var camera_hit := skater.get_world_3d().direct_space_state.intersect_ray(camera_query)
+		if not camera_hit.is_empty():
+			target_position = camera_hit.position + camera_hit.normal * 0.24
+		var follow_blend := 1.0 - exp(-lerpf(7.5, 10.5, speed_ratio) * delta)
 		camera.global_position = camera.global_position.lerp(target_position, follow_blend)
 		var velocity_lookahead := horizontal_velocity * 0.035 + Vector3(0.0, clampf(skater.velocity.y * 0.025, -0.20, 0.28), 0.0)
 		var look_target := skater.global_position + travel_direction * (0.48 + speed_ratio * 0.42) + velocity_lookahead + Vector3.UP * 1.02
@@ -64,6 +74,8 @@ func _process(delta: float) -> void:
 		camera.fov = lerpf(camera.fov, desired_fov, 1.0 - exp(-2.8 * delta))
 		if is_instance_valid(speed_label):
 			speed_label.text = "%02d KM/H" % int(speed * 3.6)
+		if is_instance_valid(speed_meter):
+			speed_meter.size.x = 176.0 * speed_ratio
 
 func _build_lighting(level_id: int) -> void:
 	if is_instance_valid(world_environment):
@@ -93,6 +105,10 @@ func _build_lighting(level_id: int) -> void:
 	environment.glow_enabled = true
 	environment.glow_intensity = 0.20
 	environment.glow_strength = 0.50
+	environment.adjustment_enabled = true
+	environment.adjustment_brightness = 1.02
+	environment.adjustment_contrast = 1.08
+	environment.adjustment_saturation = 1.10
 	world_environment = WorldEnvironment.new()
 	world_environment.environment = environment
 	add_child(world_environment)
@@ -102,7 +118,9 @@ func _build_lighting(level_id: int) -> void:
 	sun.light_color = [Color("ffe2c0"), Color("ffd2aa"), Color("d6dce5"), Color("ffe0b8")][level_id]
 	sun.light_energy = 1.15 if level_id != 1 else 0.68
 	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 90.0
+	sun.directional_shadow_max_distance = 76.0
+	sun.directional_shadow_bias = 0.055
+	sun.directional_shadow_normal_bias = 1.2
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	add_child(sun)
 
@@ -305,6 +323,25 @@ func _build_hud() -> void:
 	speed_label.add_theme_font_size_override("font_size", 22)
 	speed_label.add_theme_color_override("font_color", Color("f2eee6"))
 	root.add_child(speed_label)
+
+	var speed_meter_bg := ColorRect.new()
+	speed_meter_bg.position = Vector2(20, 174)
+	speed_meter_bg.size = Vector2(176, 7)
+	speed_meter_bg.color = Color(0.06, 0.09, 0.10, 0.72)
+	root.add_child(speed_meter_bg)
+	speed_meter = ColorRect.new()
+	speed_meter.position = Vector2(20, 174)
+	speed_meter.size = Vector2.ZERO
+	speed_meter.color = Color("e8b16d")
+	root.add_child(speed_meter)
+
+	var session_hint := Label.new()
+	session_hint.position = Vector2(20, 184)
+	session_hint.size = Vector2(290, 24)
+	session_hint.text = "CARVE  ·  POP  ·  COMMIT"
+	session_hint.add_theme_font_size_override("font_size", 12)
+	session_hint.add_theme_color_override("font_color", Color("b6c5c4"))
+	root.add_child(session_hint)
 
 	trick_label = Label.new()
 	trick_label.anchor_left = 0.28
