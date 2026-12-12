@@ -97,6 +97,11 @@ func _run_test() -> void:
 		push_error("3D smoke test: open side skate zones are missing")
 		quit(1)
 		return
+	var cross_rail: Dictionary = found_level.call("get_rail_near", Vector3(-24.0, 0.7, -26.0), 1.25)
+	if cross_rail.is_empty() or str(cross_rail.get("orientation", "")) != "x":
+		push_error("3D smoke test: crosswise rail is not available for grinding")
+		quit(1)
+		return
 
 	found_skater.call("_start_trick", "KICKFLIP", 420, 1.0, 0.0, 0.0)
 	if float(found_skater.get("trick_duration")) > 0.55:
