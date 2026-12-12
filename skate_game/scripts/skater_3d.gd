@@ -64,6 +64,7 @@ var jump_buffer := 0.0
 var coyote_clock := 0.0
 var landing_pose_clock := 0.0
 var grind_spark_clock := 0.0
+var wheel_dust_clock := 0.0
 var dust_trail_clock := 0.0
 var combo_multiplier := 1.0
 
@@ -323,7 +324,8 @@ func _update_contact_shadow(delta: float) -> void:
 	var height := maxf(global_position.y, 0.0)
 	ground_shadow.global_position = Vector3(global_position.x, 0.008, global_position.z)
 	var scale_factor := 1.0 + minf(height * 0.11, 0.48)
-	ground_shadow.scale = Vector3(scale_factor, 1.0, scale_factor)
+	var speed_stretch := clampf(absf(longitudinal_speed) / MAX_SPEED, 0.0, 1.0) * 0.36
+	ground_shadow.scale = Vector3(scale_factor, 1.0, scale_factor + speed_stretch)
 	var opacity := 0.34 * (1.0 - clampf(height / 3.2, 0.0, 0.82))
 	if ground_shadow_material != null:
 		ground_shadow_material.set_shader_parameter("opacity", opacity)
@@ -839,6 +841,40 @@ func _add_points(points: int, label: String) -> void:
 	score += points
 	trick_name = label
 	score_changed.emit(score, label, points)
+
+func _spawn_wheel_dust() -> void:
+	var particles := GPUParticles3D.new()
+	particles.name = "Wheel dust trail"
+	particles.amount = 7
+	particles.lifetime = 0.34
+	particles.one_shot = true
+	particles.explosiveness = 1.0
+	var process := ParticleProcessMaterial.new()
+	process.direction = Vector3(0.0, 0.8, 0.0)
+	process.spread = 46.0
+	process.initial_velocity_min = 0.25
+	process.initial_velocity_max = 0.95
+	process.gravity = Vector3(0.0, -1.8, 0.0)
+	process.scale_min = 0.018
+	process.scale_max = 0.052
+	process.color = Color(0.68, 0.66, 0.60, 0.34)
+	particles.process_material = process
+	var dust_mesh := SphereMesh.new()
+	dust_mesh.radius = 0.025
+	dust_mesh.height = 0.05
+	var dust_material := StandardMaterial3D.new()
+	dust_material.albedo_color = Color(0.68, 0.66, 0.60, 0.34)
+	dust_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	dust_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	dust_mesh.material = dust_material
+	particles.draw_pass_1 = dust_mesh
+	get_parent().add_child(particles)
+	particles.global_position = global_position + global_transform.basis.z * 0.28 + Vector3(0.0, 0.07, 0.0)
+	var timer := get_tree().create_timer(0.7)
+	timer.timeout.connect(func():
+		if is_instance_valid(particles):
+			particles.queue_free()
+	)
 
 func _spawn_grind_sparks() -> void:
 	var particles := GPUParticles3D.new()
