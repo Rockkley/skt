@@ -1,6 +1,6 @@
 extends Node2D
 
-const SKATER_ATLAS: Texture2D = preload("res://assets/skater_atlas.png")
+const SKATER_ATLAS: Texture2D = preload("res://assets/skater_atlas.svg")
 
 var sprite: Sprite2D
 var shadow_scale := Vector2(1.0,1.0)
