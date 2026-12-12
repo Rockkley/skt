@@ -300,12 +300,17 @@ func _find_skeleton(root_node: Node) -> Skeleton3D:
 			return found
 	return null
 
+func _is_imported_board_prop(node_name: String) -> bool:
+	var normalized := node_name.to_lower().replace("_", "").replace("-", "").replace(" ", "")
+	# The character asset itself is named "Skateboarder"; never classify it as a board.
+	if "skateboarder" in normalized:
+		return false
+	return normalized == "prop" or normalized == "skateboard" or normalized.contains("boardprop") or normalized.contains("skateboardprop") or normalized.contains("boardmesh")
+
 func _hide_imported_props(root_node: Node) -> void:
 	for child in root_node.get_children():
 		if child is VisualInstance3D:
-			var lower_name := str(child.name).to_lower()
-			if lower_name.contains("skateboard") or lower_name == "prop" or lower_name.contains("board_prop"):
-				(child as VisualInstance3D).visible = false
+			(child as VisualInstance3D).visible = not _is_imported_board_prop(str(child.name))
 		_hide_imported_props(child)
 
 func _force_character_rendering(root_node: Node) -> int:
@@ -315,9 +320,8 @@ func _force_character_rendering(root_node: Node) -> int:
 	for node in root_node.find_children("*", "VisualInstance3D", true, false):
 		if not node is VisualInstance3D:
 			continue
-		var lower_name := str(node.name).to_lower()
-		var is_board_prop := lower_name.contains("skateboard") or lower_name == "prop" or lower_name.contains("board_prop")
 		var visual := node as VisualInstance3D
+		var is_board_prop := _is_imported_board_prop(str(node.name))
 		visual.visible = not is_board_prop
 		visual.layers = 1
 		if not is_board_prop:
@@ -504,6 +508,14 @@ func _physics_process(delta: float) -> void:
 		if trick_clock >= trick_duration:
 			trick_clock = trick_duration
 			trick_active = false
+			if absf(trick_spin) > 0.0:
+				# Commit the 180 as a stance change while preserving world-space travel.
+				heading_yaw = wrapf(heading_yaw + PI * signf(trick_spin), -TAU, TAU)
+				rotation.y = heading_yaw
+				longitudinal_speed = -longitudinal_speed
+				board.rotation = Vector3.ZERO
+				if is_instance_valid(skater_visual):
+					skater_visual.rotation = Vector3.ZERO
 
 	if not was_grounded and not grinding:
 		velocity.y -= GRAVITY * delta
@@ -701,8 +713,8 @@ func _update_pose(delta: float, grounded: bool) -> void:
 		var phase := clampf(trick_clock / trick_duration, 0.0, 1.0)
 		# One clean, continuous rotation per trick: no artificial mid-air reversal.
 		board.rotation.x = sin(phase * PI) * 0.07
-		board.rotation.z = phase * TAU * trick_flip - steer_amount * 0.06
-		board.rotation.y = phase * TAU * trick_shove + phase * PI * trick_spin + steering_yaw * 0.28
+		board.rotation.z = wrapf(phase * TAU * trick_flip, -PI, PI) - steer_amount * 0.06
+		board.rotation.y = wrapf(phase * TAU * trick_shove + phase * PI * trick_spin + steering_yaw * 0.28, -PI, PI)
 		board.position.y = 0.22 + sin(phase * PI) * 0.11
 		if absf(trick_spin) > 0.0:
 			skater_visual.rotation.y = phase * PI * trick_spin + steering_yaw * 0.65
