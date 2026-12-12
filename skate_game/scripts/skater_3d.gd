@@ -582,14 +582,20 @@ func _try_grind() -> void:
 	if not is_instance_valid(level) or not level.has_method("get_rail_near"):
 		return
 	var rail: Dictionary = level.call("get_rail_near", global_position, 1.25)
-	if rail.is_empty() or longitudinal_speed < 5.0 or absf(heading_yaw) > 0.75:
-		message_changed.emit("MOVE CLOSER TO A RAIL")
+	var rail_is_x_axis := str(rail.get("orientation", "z")) == "x"
+	var rail_axis := Vector3.RIGHT if rail_is_x_axis else Vector3.BACK
+	var travel_heading := -global_transform.basis.z.normalized()
+	if rail.is_empty() or absf(longitudinal_speed) < 5.0 or absf(travel_heading.dot(rail_axis)) < 0.68:
+		message_changed.emit("ALIGN WITH A RAIL")
 		return
 	current_rail = rail
 	grinding = true
 	velocity.y = 0.0
 	velocity.x = 0.0
-	position.x = float(rail.x)
+	if rail_is_x_axis:
+		position.z = float(rail.z)
+	else:
+		position.x = float(rail.x)
 	position.y = float(rail.height) - 0.12
 	grind_clock = 0.0
 	message_changed.emit("50-50 GRIND  ·  OLLIE TO EXIT")
@@ -601,17 +607,25 @@ func _process_grind(delta: float) -> void:
 		position.y += 0.08
 		air_time = 0.0
 		return
-	longitudinal_speed = move_toward(longitudinal_speed, 14.0, 3.0 * delta)
+	var grind_sign := signf(longitudinal_speed) if absf(longitudinal_speed) > 0.1 else 1.0
+	longitudinal_speed = move_toward(longitudinal_speed, 14.0 * grind_sign, 3.0 * delta)
 	var grind_direction := -global_transform.basis.z.normalized()
 	velocity.x = grind_direction.x * longitudinal_speed
 	velocity.z = grind_direction.z * longitudinal_speed
 	position += velocity * delta
+	var rail_is_x_axis := str(current_rail.get("orientation", "z")) == "x"
+	var rail_progress := position.x if rail_is_x_axis else position.z
+	if rail_is_x_axis:
+		position.z = float(current_rail.z)
+		grinding = rail_progress >= float(current_rail.x_min) - 0.25 and rail_progress <= float(current_rail.x_max) + 0.25
+	else:
+		position.x = float(current_rail.x)
+		grinding = rail_progress >= float(current_rail.z_min) - 0.25 and rail_progress <= float(current_rail.z_max) + 0.25
 	grind_clock += delta
 	if grind_clock >= 0.5:
 		grind_clock = 0.0
 		_add_points(105, "50-50 GRIND")
-	if position.z < float(current_rail.z_min) - 0.25 or position.z > float(current_rail.z_max) + 0.25:
-		grinding = false
+	if not grinding:
 		velocity.y = -0.5
 
 func _land(impact_speed: float) -> void:
