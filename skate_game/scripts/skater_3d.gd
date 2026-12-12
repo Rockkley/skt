@@ -508,7 +508,7 @@ func _physics_process(delta: float) -> void:
 		velocity.y -= GRAVITY * delta
 	var impact_velocity := velocity
 	move_and_slide()
-	position.x = clampf(position.x, -13.2, 13.2)
+	position.x = clampf(position.x, -86.0, 86.0)
 
 	if _check_hard_collision(impact_velocity):
 		return
@@ -516,8 +516,6 @@ func _physics_process(delta: float) -> void:
 		_land(impact_speed)
 	elif not is_on_floor() and position.y < -14.0:
 		_trigger_bail("MISSED THE LANDING", impact_velocity)
-	elif is_on_floor() and longitudinal_speed > 0.5 and position.z <= finish_z:
-		_complete_lap()
 
 	_update_pose(delta, is_on_floor())
 	_update_contact_shadow(delta)
@@ -700,7 +698,6 @@ func _update_pose(delta: float, grounded: bool) -> void:
 	steering_yaw = -steer_amount * lerpf(0.12, 0.24, steer_speed)
 	if trick_active:
 		var phase := clampf(trick_clock / trick_duration, 0.0, 1.0)
-		var wave := sin(phase * TAU)
 		# One clean, continuous rotation per trick: no artificial mid-air reversal.
 		board.rotation.x = sin(phase * PI) * 0.07
 		board.rotation.z = phase * TAU * trick_flip - steer_amount * 0.06
