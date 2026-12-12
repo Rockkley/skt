@@ -13,6 +13,8 @@ var wood: StandardMaterial3D
 var glass: StandardMaterial3D
 var asphalt: ShaderMaterial
 var accent: StandardMaterial3D
+var wind_nodes: Array[Dictionary] = []
+var wind_clock := 0.0
 
 func configure(id: int) -> void:
 	level_id = clampi(id, 0, 3)
@@ -208,8 +210,7 @@ func _add_rail_x(x_start: float, x_end: float, z: float, height: float = 0.76, r
 	rail_records.append({"orientation": "x", "x_min": minf(x_start, x_end), "x_max": maxf(x_start, x_end), "x": center_x, "z": z, "height": height})
 
 func _build_open_wings() -> void:
-	# Three lateral pockets branch off the central ride-in area. They are not
-	# decorative dead ends: each has its own approach, transfer and grind line.
+	# Multiple interlinked skate lines: plaza hubs, banks, ledges and transfers.
 	_add_ramp("West launch bank", Vector3(5.6, 0.58, 6.2), Vector3(-23.0, 0.29, -15.0), -0.20, concrete)
 	_add_static_box("West manual pad", Vector3(5.0, 0.34, 7.2), Vector3(-24.0, 0.17, -34.0), dark_concrete)
 	_add_rail_x(-30.0, -18.0, -26.0, 0.76)
@@ -226,10 +227,32 @@ func _build_open_wings() -> void:
 	_add_ramp("Southwest kicker", Vector3(4.8, 0.44, 4.8), Vector3(-10.5, 0.22, -8.0), -0.16, concrete)
 	_add_ramp("Southeast kicker", Vector3(4.8, 0.44, 4.8), Vector3(10.5, 0.22, -8.0), 0.16, concrete)
 
+	_add_ramp("North hip transfer", Vector3(7.2, 0.74, 7.0), Vector3(0.0, 0.37, -67.0), -0.24, dark_concrete)
+	_add_rail_x(-11.0, 11.0, -76.0, 0.74, 0.045)
+	_add_ledge(12.5, -88.0, 11.0, 0.58)
+	_add_ledge(-13.0, -95.0, 13.0, 0.48)
+	_add_stair_set(Vector3(-21.0, 0.0, -83.0), 5, 0.16, 0.42, -1.0)
+	_add_ramp("South quarter transition", Vector3(6.0, 0.72, 7.8), Vector3(25.0, 0.36, -12.0), 0.23, accent)
+	_add_rail_x(18.0, 32.0, -19.0, 0.76)
+	_add_visual_box("Painted plaza stripe", Vector3(0.10, 0.012, 34.0), Vector3(0.0, -0.018, -43.0), accent)
+	_add_visual_box("Painted plaza stripe", Vector3(0.10, 0.012, 34.0), Vector3(42.0, -0.018, -43.0), accent)
+	_add_visual_box("Spot marker west", Vector3(3.4, 0.018, 0.16), Vector3(-43.0, -0.015, -24.0), accent)
+	_add_visual_box("Spot marker east", Vector3(3.4, 0.018, 0.16), Vector3(43.0, -0.015, -46.0), accent)
+	_add_bench(Vector3(-48.0, 0.0, -15.0))
+	_add_bench(Vector3(48.0, 0.0, -72.0))
+	_add_bollard(Vector3(-45.0, 0.0, -53.0))
+	_add_bollard(Vector3(45.0, 0.0, -27.0))
 func _build_coastline() -> void:
 	# Ocean edge and promenade make this level read as a broad seaside skate plaza.
 	var water_mat := _mat(Color("1d6677"), 0.18, 0.28)
-	_add_visual_box("Ocean", Vector3(55, 0.18, 20), Vector3(0, -0.04, -150), water_mat)
+	var water := MeshInstance3D.new()
+	water.name = "Animated ocean surface"
+	var water_mesh := PlaneMesh.new()
+	water_mesh.size = Vector2(68.0, 34.0)
+	water.mesh = water_mesh
+	water.material_override = water_mat
+	water.position = Vector3(0.0, -0.035, -150.0)
+	add_child(water)
 	_add_visual_box("Seawall", Vector3(31, 0.8, 0.6), Vector3(0, 0.4, -138), concrete)
 	for i in range(6):
 		_add_palm(Vector3(-12.0 + i * 4.8, 0.0, -28.0 - (i % 2) * 9.0))
@@ -240,6 +263,8 @@ func _build_coastline() -> void:
 	_add_rail(0.0, -16, -27, 0.72)
 	_add_rail(-5.8, -48, -62, 0.84)
 	_add_ramp("Coast kicker", Vector3(3.8, 0.44, 4.8), Vector3(5.3, 0.25, -31), -0.17, concrete)
+	_add_rail_x(-9.0, 8.0, -54.0, 0.66)
+	_add_ramp("Promenade quarter", Vector3(7.0, 0.72, 6.8), Vector3(22.0, 0.36, -88.0), 0.22, accent)
 	_add_ramp("Low bank", Vector3(5.0, 0.55, 5.5), Vector3(-6.0, 0.30, -74), 0.18, concrete)
 	_add_static_box("Open flow platform", Vector3(7.5, 0.25, 11.0), Vector3(0.0, 0.12, -91), dark_concrete)
 	_add_rail(-1.8, -86, -98, 0.62)
@@ -264,6 +289,8 @@ func _build_city() -> void:
 	_add_lamp(Vector3(-8.5, 0.0, -12.0))
 	_add_lamp(Vector3(8.5, 0.0, -57.0))
 	_add_bus_shelter(Vector3(-9.5, 0.0, -88.0))
+	_add_bench(Vector3(18.0, 0.0, -104.0))
+	_add_bollard(Vector3(-17.0, 0.0, -105.0))
 	_add_low_wall(9.6, -113, 17.0)
 
 func _build_freight_yard() -> void:
@@ -285,6 +312,8 @@ func _build_freight_yard() -> void:
 		_add_visual_box("Steel pipe", Vector3(0.26, 0.26, 3.4), Vector3(-6.4 + (i % 2) * 1.0, 0.28 + floori(float(i) / 2.0) * 0.34, -101.0 - floori(float(i) / 2.0) * 0.10), metal, Vector3(0, 0, PI * 0.5))
 	_add_warehouse(Vector3(0, 0, -139))
 	_add_crane(Vector3(8.5, 0, -50))
+	_add_container(Vector3(-18.0, 0.0, -112.0), Color("6b6b58"), 1.9)
+	_add_ramp("Warehouse loading kicker", Vector3(6.0, 0.66, 6.8), Vector3(22.0, 0.33, -117.0), -0.20, rust)
 
 func _build_hillside() -> void:
 	# Downhill road, tall side banks, guardrails, rocky embankments and pines.
@@ -303,6 +332,9 @@ func _build_hillside() -> void:
 	_add_lamp(Vector3(6.0, 0.0, -100.0))
 	_add_rock_face(Vector3(-11.0, 0.0, -76.0), 22.0)
 	_add_rock_face(Vector3(11.0, 0.0, -130.0), 28.0)
+	_add_rail_x(-5.5, 5.5, -43.0, 0.72)
+	_add_ramp("Ridgeline kicker", Vector3(5.5, 0.55, 6.0), Vector3(20.0, 0.27, -82.0), -0.18, accent)
+	_add_ledge(-22.0, -108.0, 11.0, 0.52)
 
 func _add_palm(position_value: Vector3) -> void:
 	_add_cylinder("Palm trunk", 0.22, 4.0, position_value + Vector3(0, 2.0, 0), wood, 12, Vector3(0, 0, -0.07))
@@ -310,6 +342,7 @@ func _add_palm(position_value: Vector3) -> void:
 		var angle := TAU * float(i) / 7.0
 		var leaf := _add_visual_box("Palm frond", Vector3(0.18, 0.10, 2.2), position_value + Vector3(cos(angle) * 0.75, 3.95, sin(angle) * 0.75), _mat(Color("477b62"), 0.88), Vector3(0.25, -angle, -0.2))
 		leaf.scale = Vector3(1, 1, 1)
+		wind_nodes.append({"node": leaf, "base": leaf.rotation, "phase": angle, "amplitude": 0.045})
 
 func _add_pine(position_value: Vector3) -> void:
 	_add_cylinder("Pine trunk", 0.16, 2.7, position_value + Vector3(0, 1.35, 0), wood, 10)
@@ -324,6 +357,7 @@ func _add_pine(position_value: Vector3) -> void:
 		crown.material_override = _mat(Color("416657"), 0.92)
 		crown.position = position_value + Vector3(0, 2.0 + i * 0.72, 0)
 		add_child(crown)
+		wind_nodes.append({"node": crown, "base": crown.rotation, "phase": float(i) * 0.7, "amplitude": 0.018})
 
 func _add_bench(position_value: Vector3) -> void:
 	_add_visual_box("Bench seat", Vector3(1.8, 0.12, 0.48), position_value + Vector3(0, 0.52, 0), wood)
@@ -342,6 +376,23 @@ func _add_lamp(position_value: Vector3) -> void:
 	glow.shadow_enabled = false
 	add_child(glow)
 	_add_visual_box("Lamp head", Vector3(0.34, 0.14, 0.32), position_value + Vector3(0.8, 5.0, 0), _mat(Color("f7dfaa"), 0.32, 0.1))
+
+
+func _add_bollard(position_value: Vector3) -> void:
+	_add_cylinder("Plaza bollard", 0.13, 0.78, position_value + Vector3(0.0, 0.39, 0.0), metal, 16, Vector3.ZERO, true)
+	_add_visual_box("Bollard reflector", Vector3(0.27, 0.07, 0.27), position_value + Vector3(0.0, 0.57, 0.0), accent)
+
+func _process(delta: float) -> void:
+	wind_clock += delta
+	for item in wind_nodes:
+		var node := item.get("node") as Node3D
+		if not is_instance_valid(node):
+			continue
+		var base: Vector3 = item.get("base", Vector3.ZERO)
+		var phase: float = float(item.get("phase", 0.0))
+		var amplitude: float = float(item.get("amplitude", 0.03))
+		var gust := sin(wind_clock * 1.25 + phase) * amplitude
+		node.rotation = Vector3(base.x + gust * 0.45, base.y + sin(wind_clock * 0.72 + phase) * amplitude * 0.25, base.z + gust)
 
 func _add_low_wall(x: float, z: float, length: float) -> void:
 	_add_static_box("Perimeter wall", Vector3(0.32, 1.0, length), Vector3(x, 0.5, z), dark_concrete)
