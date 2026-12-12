@@ -24,7 +24,7 @@ func configure(id: int) -> void:
 		1: _build_city()
 		2: _build_freight_yard()
 		3: _build_hillside()
-	_build_finish_gate()
+	_build_open_wings()
 
 func _build_materials() -> void:
 	concrete = _mat(Color("9b9b94"), 0.94)
