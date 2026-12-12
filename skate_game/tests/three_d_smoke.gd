@@ -11,10 +11,9 @@ func _find_skeleton(root_node: Node) -> Skeleton3D:
 
 func _count_visible_meshes(root_node: Node) -> int:
 	var count := 0
-	for child in root_node.get_children():
-		if child is VisualInstance3D and (child as VisualInstance3D).visible:
+	for node in root_node.find_children("*", "VisualInstance3D", true, false):
+		if node is VisualInstance3D and (node as VisualInstance3D).visible:
 			count += 1
-		count += _count_visible_meshes(child)
 	return count
 
 func _initialize() -> void:
