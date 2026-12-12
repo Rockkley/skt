@@ -43,21 +43,24 @@ func _process(delta: float) -> void:
 			travel_direction = -skater.global_transform.basis.z.normalized()
 		var camera_behind := -travel_direction
 		var camera_right := skater.global_transform.basis.x.normalized()
-		var camera_height := 2.70 + speed_ratio * 0.34 + (0.30 if airborne else 0.0)
-		var camera_distance := 5.0 + speed_ratio * 0.95
+		# Keep the rider large and readable; speed adds only a small pull-back.
+		var camera_height := 1.92 + speed_ratio * 0.20 + (0.16 if airborne else 0.0)
+		var camera_distance := 3.25 + speed_ratio * 0.48
 		var camera_side: float = -steer * (0.28 + speed_ratio * 0.22)
 		var target_position := skater.global_position + camera_behind * camera_distance + camera_right * camera_side + Vector3.UP * camera_height
 		var follow_blend := 1.0 - exp(-7.5 * delta)
 		camera.global_position = camera.global_position.lerp(target_position, follow_blend)
-		var velocity_lookahead := horizontal_velocity * 0.14 + Vector3(0.0, clampf(skater.velocity.y * 0.035, -0.28, 0.55), 0.0)
-		var look_target := skater.global_position + travel_direction * (1.72 + speed_ratio * 0.72) + velocity_lookahead + Vector3.UP * 1.0
+		var velocity_lookahead := horizontal_velocity * 0.035 + Vector3(0.0, clampf(skater.velocity.y * 0.025, -0.20, 0.28), 0.0)
+		var look_target := skater.global_position + travel_direction * (0.48 + speed_ratio * 0.42) + velocity_lookahead + Vector3.UP * 1.02
 		if camera_shake > 0.0:
-			camera_shake = maxf(0.0, camera_shake - delta * 2.8)
-			look_target.y += sin(Time.get_ticks_msec() * 0.06) * camera_shake * 0.09
+			camera_shake = maxf(0.0, camera_shake - delta * 4.8)
+			var shake_phase := Time.get_ticks_msec() * 0.055
+			camera.global_position += Vector3(sin(shake_phase) * camera_shake * 0.085, absf(cos(shake_phase * 0.73)) * camera_shake * 0.045, 0.0)
+			look_target.y += sin(shake_phase * 0.63) * camera_shake * 0.025
 		camera.look_at(look_target, Vector3.UP)
 		var desired_bank: float = -steer * deg_to_rad(2.8) * speed_ratio
 		camera.rotation.z = lerpf(camera.rotation.z, desired_bank, 1.0 - exp(-5.5 * delta))
-		var desired_fov := 60.0 + speed_ratio * 5.5 + (1.0 if airborne else 0.0)
+		var desired_fov := 67.0 + speed_ratio * 4.5 + (1.5 if airborne else 0.0)
 		camera.fov = lerpf(camera.fov, desired_fov, 1.0 - exp(-2.8 * delta))
 		if is_instance_valid(speed_label):
 			speed_label.text = "%02d KM/H" % int(speed * 3.6)
@@ -239,17 +242,18 @@ func _start_level(level_id: int) -> void:
 	skater.score_changed.connect(_on_score_changed)
 	skater.message_changed.connect(_on_message_changed)
 	skater.bailed.connect(_on_bail)
+	skater.landed.connect(_on_landing)
 	skater.lap_completed.connect(_on_lap_completed)
 	skater.set_level(level)
 
 	camera = Camera3D.new()
 	camera.current = true
-	camera.fov = 60.0
-	camera.near = 0.06
+	camera.fov = 67.0
+	camera.near = 0.04
 	camera.far = 260.0
-	camera.position = skater.position + Vector3(0, 2.75, 5.25)
+	camera.position = skater.position + Vector3(0, 1.92, 3.25)
 	add_child(camera)
-	camera.look_at(skater.position + Vector3(0, 1.02, -1.72), Vector3.UP)
+	camera.look_at(skater.position + Vector3(0, 1.02, -0.48), Vector3.UP)
 
 	_build_hud()
 	_on_message_changed("PUSH TO BUILD SPEED  ·  SPACE TO OLLIE")
@@ -382,7 +386,10 @@ func _on_message_changed(message: String) -> void:
 		trick_label.text = message
 
 func _on_bail() -> void:
-	camera_shake = 0.9
+	camera_shake = 1.0
+
+func _on_landing(impact: float) -> void:
+	camera_shake = maxf(camera_shake, clampf(impact / 25.0, 0.12, 0.52))
 
 func _on_lap_completed(total_score: int, run_number: int) -> void:
 	lap = run_number
