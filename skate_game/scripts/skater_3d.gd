@@ -714,8 +714,7 @@ func _spawn_flying_board(inherited_velocity: Vector3 = Vector3.ZERO) -> void:
 	)
 
 func _spawn_skeletal_ragdoll(inherited_velocity: Vector3) -> void:
-	# Keep the actual textured, skinned skater. PhysicalBone3D nodes now drive
-	# its imported Skeleton3D, so clothing, helmet, shoes and body deform together.
+	# Reuse the actual textured, skinned skater. PhysicalBone3D drives its imported Skeleton3D.
 	var rag := Node3D.new()
 	rag.name = "Animated skater ragdoll"
 	get_parent().add_child(rag)
@@ -728,17 +727,16 @@ func _spawn_skeletal_ragdoll(inherited_velocity: Vector3) -> void:
 	ragdoll_simulator = PhysicalBoneSimulator3D.new()
 	ragdoll_simulator.name = "PhysicalBoneSimulator3D"
 	hero_skeleton.add_child(ragdoll_simulator)
-	var important_bones := [
-		"hips", "spine", "spine1", "spine2", "neck", "head",
-		"leftshoulder", "leftarm", "leftforearm", "lefthand",
-		"rightshoulder", "rightarm", "rightforearm", "righthand",
-		"leftupleg", "leftleg", "leftfoot", "rightupleg", "rightleg", "rightfoot"
-	]
-	for normalized_name in important_bones:
-		if not hero_bones.has(normalized_name):
-			continue
-		var bone_index := int(hero_bones[normalized_name])
+	await get_tree().process_frame
+
+	print("RAGDOLL_DIAGNOSTIC skeleton_count=", hero_skeleton.get_bone_count(),
+		" simulator_count=", ragdoll_simulator.get_bone_count(),
+		" simulator_parent=", ragdoll_simulator.get_parent().get_path())
+	for bone_index in range(hero_skeleton.get_bone_count()):
 		var exact_bone_name := String(hero_skeleton.get_bone_name(bone_index))
+		var normalized_name := _canonical_bone_name(exact_bone_name)
+		if normalized_name in ["root", "armature", "scene"]:
+			continue
 		var physical := PhysicalBone3D.new()
 		physical.name = "Physical Bone " + exact_bone_name
 		physical.mass = _ragdoll_bone_mass(normalized_name)
@@ -750,41 +748,49 @@ func _spawn_skeletal_ragdoll(inherited_velocity: Vector3) -> void:
 		physical.collision_layer = 4
 		physical.collision_mask = 1
 		physical.joint_type = PhysicalBone3D.JOINT_TYPE_CONE
-		physical.joint_rotation = Vector3.ZERO
 		ragdoll_simulator.add_child(physical)
-		# Godot requires the explicit bone_name property; the scene node name alone
-		# does not bind a PhysicalBone3D to the Skeleton3D.
 		physical.set("bone_name", exact_bone_name)
 		physical.global_transform = hero_skeleton.global_transform * hero_skeleton.get_bone_global_pose(bone_index)
 		_add_physical_bone_shape(physical, bone_index, normalized_name)
 		ragdoll_physical_bones.append(physical)
 
-	# Binding occurs on entering the tree. Wait one frame before validating bone IDs.
 	await get_tree().process_frame
 	var mapped_bones: Array[PhysicalBone3D] = []
 	for physical in ragdoll_physical_bones:
-		if is_instance_valid(physical) and physical.get_bone_id() >= 0:
+		var bone_id := physical.get_bone_id()
+		if bone_id >= 0:
 			mapped_bones.append(physical)
 		else:
-			push_warning("Ragdoll bone was not mapped to skeleton: " + str(physical.get("bone_name")))
+			push_warning("Ragdoll bone not mapped: node=" + physical.name + " bone_name=" + str(physical.get("bone_name")))
 	ragdoll_physical_bones = mapped_bones
+	print("RAGDOLL_DIAGNOSTIC mapped_bones=", ragdoll_physical_bones.size())
 	if ragdoll_physical_bones.size() < 10:
-		push_error("Skater ragdoll setup failed: only " + str(ragdoll_physical_bones.size()) + " skeleton bones were mapped.")
+		push_error("Skater ragdoll setup failed: only " + str(ragdoll_physical_bones.size()) + " of " + str(hero_skeleton.get_bone_count()) + " skeleton bones mapped.")
 		return
 	ragdoll_simulator.active = true
 	ragdoll_simulator.physical_bones_start_simulation()
 	_apply_ragdoll_impulse.call_deferred(inherited_velocity)
 
+func _canonical_bone_name(raw_name: String) -> String:
+	var result := raw_name.to_lower()
+	for separator in [":", "|", "/", ".", " "]:
+		if separator in result:
+			result = result.get_slice(separator, result.get_slice_count(separator) - 1)
+	result = result.replace("mixamorig", "")
+	result = result.replace("armature", "")
+	result = result.replace("_", "").replace("-", "")
+	return result
+
 func _ragdoll_bone_mass(bone_name: String) -> float:
-	if bone_name == "hips":
+	if "hip" in bone_name or bone_name == "pelvis":
 		return 5.2
-	if bone_name.begins_with("spine"):
+	if "spine" in bone_name or "chest" in bone_name:
 		return 2.2
-	if bone_name == "head":
+	if "head" in bone_name:
 		return 1.15
-	if "upleg" in bone_name:
+	if "upleg" in bone_name or "thigh" in bone_name:
 		return 1.75
-	if bone_name in ["leftleg", "rightleg"]:
+	if "leg" in bone_name or "calf" in bone_name:
 		return 1.15
 	if "arm" in bone_name or "forearm" in bone_name:
 		return 0.85
