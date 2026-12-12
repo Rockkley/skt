@@ -230,9 +230,9 @@ func _start_level(level_id: int) -> void:
 	camera.fov = 68.0
 	camera.near = 0.08
 	camera.far = 260.0
-	camera.global_position = skater.global_position + Vector3(0, 4.2, 8.2)
+	camera.position = skater.position + Vector3(0, 4.2, 8.2)
 	add_child(camera)
-	camera.look_at(skater.global_position + Vector3(0, 1.0, -3), Vector3.UP)
+	camera.look_at(skater.position + Vector3(0, 1.0, -3), Vector3.UP)
 
 	_build_hud()
 	_on_message_changed("PUSH TO BUILD SPEED  ·  SPACE TO OLLIE")
