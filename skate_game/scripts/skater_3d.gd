@@ -309,7 +309,8 @@ func _hide_imported_props(root_node: Node) -> void:
 		_hide_imported_props(child)
 
 func _force_character_rendering(root_node: Node) -> int:
-	root_node.visible = true
+	if root_node is Node3D:
+		(root_node as Node3D).visible = true
 	var renderable_count := 0
 	for node in root_node.find_children("*", "VisualInstance3D", true, false):
 		if not node is VisualInstance3D:
