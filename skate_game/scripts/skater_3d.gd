@@ -3,6 +3,7 @@ extends CharacterBody3D
 signal score_changed(total: int, trick: String, points: int)
 signal message_changed(message: String)
 signal bailed
+signal landed(impact: float)
 signal lap_completed(total_score: int, run_number: int)
 
 const GRAVITY := 22.0
@@ -163,15 +164,20 @@ func _build_skater() -> void:
 			imported_hero.rotation.y = PI
 			skater_visual.add_child(imported_hero)
 			_hide_imported_props(imported_hero)
+			var visible_mesh_count := _force_character_rendering(imported_hero)
 			if _normalize_character_model(imported_hero):
 				hero_skeleton = _find_skeleton(imported_hero)
-				if hero_skeleton != null and hero_skeleton.get_bone_count() >= 15:
+				if hero_skeleton != null and hero_skeleton.get_bone_count() >= 15 and visible_mesh_count > 0:
+					skater_visual.visible = true
+					imported_hero.visible = true
 					using_imported_hero = true
 					_cache_hero_bones()
 					skater_visual_home_transform = skater_visual.transform
 					return
-			else:
+			if is_instance_valid(skater_visual):
 				skater_visual.free()
+				skater_visual = null
+			hero_skeleton = null
 	_build_procedural_skater()
 
 func _get_visual_bounds(root_node: Node3D) -> AABB:
@@ -301,6 +307,22 @@ func _hide_imported_props(root_node: Node) -> void:
 				(child as VisualInstance3D).visible = false
 		_hide_imported_props(child)
 
+func _force_character_rendering(root_node: Node) -> int:
+	var renderable_count := 0
+	for child in root_node.get_children():
+		if child is VisualInstance3D:
+			var lower_name := str(child.name).to_lower()
+			var is_board_prop := lower_name.contains("skateboard") or lower_name == "prop" or lower_name.contains("board_prop")
+			var visual := child as VisualInstance3D
+			visual.visible = not is_board_prop
+			visual.layers = 1
+			if not is_board_prop and child is GeometryInstance3D:
+				var bounds := (child as GeometryInstance3D).get_aabb()
+				if bounds.size.length() > 0.01:
+					renderable_count += 1
+		renderable_count += _force_character_rendering(child)
+	return renderable_count
+
 func _cache_hero_bones() -> void:
 	hero_bones.clear()
 	for index in range(hero_skeleton.get_bone_count()):
@@ -319,11 +341,12 @@ func _update_hero_bones(delta: float, grounded: bool, crouch: float, stride: flo
 	var blend := 1.0 - exp(-10.0 * delta)
 	var air_spread := 0.28 if not grounded else 0.0
 	var push_swing := 0.24 if push_pose else 0.0
+	var trick_balance := sin(clampf(trick_clock / maxf(trick_duration, 0.01), 0.0, 1.0) * PI) if trick_active else 0.0
 	_set_hero_bone_pose("hips", Vector3(crouch * 0.62, 0.0, -steer_amount * 0.08), blend)
 	_set_hero_bone_pose("spine", Vector3(crouch * 0.38, 0.0, -steer_amount * 0.10), blend)
 	_set_hero_bone_pose("spine1", Vector3(crouch * 0.18, 0.0, -steer_amount * 0.06), blend)
-	_set_hero_bone_pose("leftarm", Vector3(-air_spread, 0.0, -0.22 - push_swing), blend)
-	_set_hero_bone_pose("rightarm", Vector3(air_spread, 0.0, 0.22 + push_swing), blend)
+	_set_hero_bone_pose("leftarm", Vector3(-air_spread - trick_balance * 0.38, 0.0, -0.28 - push_swing - trick_balance * 0.20), blend)
+	_set_hero_bone_pose("rightarm", Vector3(air_spread + trick_balance * 0.38, 0.0, 0.28 + push_swing + trick_balance * 0.20), blend)
 	_set_hero_bone_pose("leftforearm", Vector3(0.0, 0.0, -0.10 - push_swing * 0.6), blend)
 	_set_hero_bone_pose("rightforearm", Vector3(0.0, 0.0, 0.10 + push_swing * 0.6), blend)
 	var knee_bend := 0.24 if grounded else 0.10
@@ -536,7 +559,11 @@ func _start_trick(name_value: String, points: int, flip: float, shove_value: flo
 	trick_shove = shove_value
 	trick_spin = spin
 	trick_clock = 0.0
-	trick_duration = 0.78 if name_value == "BS 180" else 0.70
+	match name_value:
+		"KICKFLIP": trick_duration = 0.48
+		"POP SHOVE-IT": trick_duration = 0.44
+		"BS 180": trick_duration = 0.56
+		_: trick_duration = 0.50
 	trick_active = true
 	message_changed.emit(name_value + "  ·  LAND CLEAN")
 
@@ -594,6 +621,8 @@ func _land(impact_speed: float) -> void:
 		var label := "CLEAN OLLIE" if combo_names.is_empty() else " + ".join(combo_names) + "  ·  CLEAN"
 		_add_points(points, label)
 		message_changed.emit(label + "  +" + str(points))
+		landed.emit(impact_speed)
+		_spawn_landing_dust(impact_speed)
 	air_time = 0.0
 	combo_points = 0
 	combo_names.clear()
@@ -602,6 +631,41 @@ func _add_points(points: int, label: String) -> void:
 	score += points
 	trick_name = label
 	score_changed.emit(score, label, points)
+
+func _spawn_landing_dust(impact_speed: float) -> void:
+	var particles := GPUParticles3D.new()
+	particles.name = "Landing dust burst"
+	particles.amount = 18 if impact_speed < 9.0 else 28
+	particles.lifetime = 0.38
+	particles.one_shot = true
+	particles.explosiveness = 1.0
+	particles.emitting = true
+	var process := ParticleProcessMaterial.new()
+	process.direction = Vector3.UP
+	process.spread = 78.0
+	process.initial_velocity_min = 0.8
+	process.initial_velocity_max = 2.8 + minf(impact_speed * 0.06, 1.0)
+	process.gravity = Vector3(0.0, -7.0, 0.0)
+	process.scale_min = 0.035
+	process.scale_max = 0.075
+	process.color = Color(0.72, 0.68, 0.59, 0.58)
+	particles.process_material = process
+	var puff := SphereMesh.new()
+	puff.radius = 0.035
+	puff.height = 0.07
+	var puff_material := StandardMaterial3D.new()
+	puff_material.albedo_color = Color(0.72, 0.68, 0.59, 0.58)
+	puff_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	puff_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	puff.material = puff_material
+	particles.draw_pass_1 = puff
+	get_parent().add_child(particles)
+	particles.global_position = global_position + Vector3(0.0, 0.16, 0.0)
+	var timer := get_tree().create_timer(0.8)
+	timer.timeout.connect(func():
+		if is_instance_valid(particles):
+			particles.queue_free()
+	)
 
 func _update_pose(delta: float, grounded: bool) -> void:
 	var crouch := 0.0
@@ -637,9 +701,11 @@ func _update_pose(delta: float, grounded: bool) -> void:
 	if trick_active:
 		var phase := clampf(trick_clock / trick_duration, 0.0, 1.0)
 		var wave := sin(phase * TAU)
-		board.rotation.z = wave * PI * trick_flip - steer_amount * 0.06
+		# One clean, continuous rotation per trick: no artificial mid-air reversal.
+		board.rotation.x = sin(phase * PI) * 0.07
+		board.rotation.z = phase * TAU * trick_flip - steer_amount * 0.06
 		board.rotation.y = phase * TAU * trick_shove + phase * PI * trick_spin + steering_yaw * 0.28
-		board.position.y = 0.22 + sin(phase * PI) * 0.13
+		board.position.y = 0.22 + sin(phase * PI) * 0.11
 		if absf(trick_spin) > 0.0:
 			skater_visual.rotation.y = phase * PI * trick_spin + steering_yaw * 0.65
 	else:
