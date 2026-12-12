@@ -85,6 +85,11 @@ func _setup_input() -> void:
 	_bind_action("flip", [KEY_J])
 	_bind_action("shove", [KEY_K])
 	_bind_action("spin", [KEY_L])
+	_bind_action("heel", [KEY_U])
+	_bind_action("varial", [KEY_I])
+	_bind_action("hardflip", [KEY_O])
+	_bind_action("tre_flip", [KEY_P])
+	_bind_action("fs_spin", [KEY_N])
 	_bind_action("grind", [KEY_E])
 	_bind_action("manual", [KEY_M])
 	_bind_action("reset_run", [KEY_R])
@@ -618,10 +623,20 @@ func _physics_process(delta: float) -> void:
 		velocity.z = move_toward(velocity.z, air_forward.z * longitudinal_speed, 4.5 * delta)
 		if Input.is_action_just_pressed("flip"):
 			_start_trick("KICKFLIP", 420, 1.0, 0.0, 0.0)
+		elif Input.is_action_just_pressed("heel"):
+			_start_trick("HEELFLIP", 460, -1.0, 0.0, 0.0)
 		elif Input.is_action_just_pressed("shove"):
 			_start_trick("POP SHOVE-IT", 360, 0.0, 1.0, 0.0)
+		elif Input.is_action_just_pressed("varial"):
+			_start_trick("VARIAL FLIP", 620, 1.0, 1.0, 0.0)
+		elif Input.is_action_just_pressed("hardflip"):
+			_start_trick("HARDFLIP", 680, -1.0, 1.0, 0.0)
+		elif Input.is_action_just_pressed("tre_flip"):
+			_start_trick("360 FLIP", 820, 1.0, 2.0, 0.0)
 		elif Input.is_action_just_pressed("spin"):
 			_start_trick("BS 180", 480, 0.0, 0.0, 1.0)
+		elif Input.is_action_just_pressed("fs_spin"):
+			_start_trick("FS 180", 500, 0.0, 0.0, -1.0)
 		if Input.is_action_just_pressed("grind"):
 			_try_grind()
 
@@ -696,9 +711,11 @@ func _start_trick(name_value: String, points: int, flip: float, shove_value: flo
 	trick_spin = spin
 	trick_clock = 0.0
 	match name_value:
-		"KICKFLIP": trick_duration = 0.48
+		"KICKFLIP", "HEELFLIP": trick_duration = 0.48
 		"POP SHOVE-IT": trick_duration = 0.44
-		"BS 180": trick_duration = 0.56
+		"VARIAL FLIP", "HARDFLIP": trick_duration = 0.53
+		"360 FLIP": trick_duration = 0.58
+		"BS 180", "FS 180": trick_duration = 0.56
 		_: trick_duration = 0.50
 	trick_active = true
 	message_changed.emit(name_value + "  ·  LAND CLEAN")
