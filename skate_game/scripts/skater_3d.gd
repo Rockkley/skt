@@ -4,6 +4,7 @@ signal score_changed(total: int, trick: String, points: int)
 signal message_changed(message: String)
 signal bailed
 signal landed(impact: float)
+signal popped(nollie: bool)
 signal lap_completed(total_score: int, run_number: int)
 
 const GRAVITY := 22.0
@@ -933,6 +934,7 @@ func _ollie(nollie: bool = false) -> void:
 	trick_active = false
 	trick_name = "NOLLIE" if nollie else "OLLIE"
 	_play_skate_sfx("pop", 0.48)
+	popped.emit(nollie)
 	board.position.y = 0.23
 	message_changed.emit(("NOLLIE" if nollie else "OLLIE") + "  ·  FLICK A TRICK")
 
@@ -1028,13 +1030,15 @@ func _land(impact_speed: float) -> void:
 	board.rotation = Vector3(0.0, steering_yaw, 0.0)
 	if air_time > 0.14:
 		var clean_bonus := int(100.0 + air_time * 130.0 + absf(longitudinal_speed) * 8.0)
-		var points := clean_bonus + combo_points
+		var landing_grade := "PERFECT" if impact_speed < 4.8 else ("CLEAN" if impact_speed < 9.5 else "ROUGH")
+		var grade_bonus := 180 if landing_grade == "PERFECT" else (80 if landing_grade == "CLEAN" else 0)
+		var points := clean_bonus + combo_points + grade_bonus
 		if combo_names.size() > 1:
 			combo_multiplier = minf(1.0 + float(combo_names.size() - 1) * 0.22, 2.2)
 			points = int(float(points) * combo_multiplier)
 		else:
 			combo_multiplier = 1.0
-		var label := "CLEAN OLLIE" if combo_names.is_empty() else " + ".join(combo_names) + "  ·  CLEAN"
+		var label := ("OLLIE" if combo_names.is_empty() else " + ".join(combo_names)) + "  ·  " + landing_grade
 		_add_points(points, label)
 		message_changed.emit(label + "  +" + str(points))
 		_play_skate_sfx("landing", clampf(impact_speed / 18.0, 0.22, 0.85))
