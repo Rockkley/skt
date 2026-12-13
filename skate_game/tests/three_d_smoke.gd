@@ -592,6 +592,36 @@ func _run_test() -> void:
 		push_error("3D smoke test: skater stayed in ragdoll state after respawn")
 		quit(1)
 		return
+	if not bool(found_skater.get("recovery_animation_ready")) or not bool(found_skater.get("recovery_active")):
+		push_error("3D smoke test: authored ground-get-up recovery did not start after ragdoll respawn")
+		quit(1)
+		return
+	var recovery_player := found_skater.get("recovery_animation_player") as AnimationPlayer
+	if recovery_player == null or recovery_player.current_animation != "Move_get_up_from_the_ground":
+		push_error("3D smoke test: ground-get-up AnimationPlayer is not playing the expected clip")
+		quit(1)
+		return
+	var hip_recovery_index := int(bone_map["hips"])
+	var recovery_rest_pose := hero_skeleton.get_bone_pose_rotation(hip_recovery_index)
+	for recovery_frame in range(14):
+		await physics_frame
+	found_skater.call("_apply_ground_getup_animation_pose")
+	var recovery_hip_pose := hero_skeleton.get_bone_pose_rotation(hip_recovery_index)
+	if recovery_hip_pose.get_angle_to(recovery_rest_pose) < 0.05:
+		push_error("3D smoke test: get-up clip did not retarget visible hip motion to the hero skeleton")
+		quit(1)
+		return
+	var recovery_frames := int(ceil(float(found_skater.get("recovery_duration")) * 60.0)) + 8
+	for recovery_frame in range(recovery_frames):
+		await physics_frame
+	if bool(found_skater.get("recovery_active")):
+		push_error("3D smoke test: get-up recovery state did not finish")
+		quit(1)
+		return
+	if authored_player.current_animation != "skate-stand":
+		push_error("3D smoke test: recovery did not transition back to the authored skate-stand pose; current=" + authored_player.current_animation)
+		quit(1)
+		return
 
-	print("3D smoke test passed: imported skater, board, camera and full skinned ragdoll/respawn")
+	print("3D smoke test passed: imported skate clips, ground recovery, board, camera and full skinned ragdoll/respawn")
 	quit(0)
