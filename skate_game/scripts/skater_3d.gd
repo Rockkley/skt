@@ -2007,7 +2007,7 @@ func _respawn() -> void:
 	pop_clock = 0.0
 	pop_is_nollie = false
 	combo_multiplier = 1.0
-	message_changed.emit("BACK ON THE BOARD  ·  PUSH")
+	message_changed.emit("GETTING BACK UP  ·  RECOVERY" if recovery_active else "BACK ON THE BOARD  ·  PUSH")
 
 func _complete_lap() -> void:
 	run_number += 1
