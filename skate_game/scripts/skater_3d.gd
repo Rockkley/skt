@@ -88,6 +88,9 @@ func _ready() -> void:
 	_build_collision()
 	_build_board()
 	_build_skater()
+	if is_instance_valid(skater_visual):
+		skater_visual.rotation.y = SKATE_STANCE_YAW
+		skater_visual_home_transform = skater_visual.transform
 	_build_contact_shadow()
 	_build_rolling_audio()
 	floor_snap_length = 0.28
@@ -534,15 +537,15 @@ func _update_hero_bones(delta: float, grounded: bool, crouch: float, stride: flo
 	var pelvis_pitch := pelvis_pitch_spring.x
 	var pelvis_roll := pelvis_roll_spring.x
 	var chest_pitch := chest_pitch_spring.x
+	var target_pelvis_yaw := SKATE_STANCE_YAW * (0.72 if grounded else 0.60) - turn_load * 0.08
+	pelvis_yaw_spring = _spring_scalar(pelvis_yaw_spring, target_pelvis_yaw, 4.6, delta)
+	var pelvis_yaw := pelvis_yaw_spring.x
 
 	_set_hero_bone_pose("hips", Vector3(pelvis_pitch, pelvis_yaw, pelvis_roll), blend)
 	_set_hero_bone_pose("spine", Vector3(chest_pitch + breath, -pelvis_yaw * 0.38 - turn_load * 0.14, -pelvis_roll * 0.78), blend)
 	_set_hero_bone_pose("spine1", Vector3(0.09 + stance * 0.14 + breath * 0.5, -pelvis_yaw * 0.22 - turn_load * 0.16, -pelvis_roll * 0.42), blend)
 	_set_hero_bone_pose("spine2", Vector3(-0.035 - landing * 0.05, -pelvis_yaw * 0.10 - turn_load * 0.08, pelvis_roll * 0.18), blend)
 	_set_hero_bone_pose("neck", Vector3(-0.035, -turn_load * 0.18, turn_load * 0.08), blend)
-	var target_pelvis_yaw := SKATE_STANCE_YAW * (0.72 if grounded else 0.60) - turn_load * 0.08
-	pelvis_yaw_spring = _spring_scalar(pelvis_yaw_spring, target_pelvis_yaw, 4.6, delta)
-	var pelvis_yaw := pelvis_yaw_spring.x
 	head_yaw_spring = _spring_scalar(head_yaw_spring, -turn_load * 0.28 - pelvis_yaw * 0.14, 5.2, delta)
 	_set_hero_bone_pose("head", Vector3(0.025, head_yaw_spring.x, turn_load * 0.05), blend)
 

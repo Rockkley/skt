@@ -303,14 +303,14 @@ func _build_coastline() -> void:
 	for i in range(9):
 		var x := -28.0 + float(i) * 7.0
 		_add_palm(Vector3(x, 0.0, -120.0 - float(i % 2) * 3.0))
-	_add_bench(Vector3(-36.0, 0.0, -105.0))
-	_add_bench(Vector3(36.0, 0.0, -105.0))
-	_add_bench(Vector3(-22.0, 0.0, -128.0))
-	_add_bench(Vector3(22.0, 0.0, -128.0))
-	_add_lamp(Vector3(-35.0, 0.0, -91.0))
-	_add_lamp(Vector3(35.0, 0.0, -91.0))
-	_add_lamp(Vector3(-35.0, 0.0, -124.0))
-	_add_lamp(Vector3(35.0, 0.0, -124.0))
+	_add_bench(Vector3(-47.0, 0.0, -105.0))
+	_add_bench(Vector3(47.0, 0.0, -105.0))
+	_add_bench(Vector3(-44.0, 0.0, -132.0))
+	_add_bench(Vector3(44.0, 0.0, -132.0))
+	_add_lamp(Vector3(-48.0, 0.0, -91.0))
+	_add_lamp(Vector3(48.0, 0.0, -91.0))
+	_add_lamp(Vector3(-48.0, 0.0, -124.0))
+	_add_lamp(Vector3(48.0, 0.0, -124.0))
 
 func _build_city() -> void:
 	# Mid-rise blocks frame a wide street. Skate spots are staggered between
@@ -338,7 +338,7 @@ func _build_freight_yard() -> void:
 		if i % 2 == 0:
 			_add_container(Vector3(42.0, 0.0, z - 10.0), container_colors[(i + 1) % container_colors.size()], 2.5)
 	_add_warehouse(Vector3(0.0, 0.0, -151.0))
-	_add_crane(Vector3(43.0, 0.0, -87.0))
+	_add_crane(Vector3(56.0, 0.0, -87.0))
 	_add_container(Vector3(30.0, 0.0, -126.0), Color("6b6b58"), 1.9)
 	_add_lamp(Vector3(-33.0, 0.0, -12.0))
 	_add_lamp(Vector3(33.0, 0.0, -12.0))
