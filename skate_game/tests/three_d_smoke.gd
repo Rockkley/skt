@@ -401,6 +401,18 @@ func _run_test() -> void:
 			push_error("3D smoke test: level " + str(level_index) + " lacks obstacles, environmental detail or a finish gate: " + str(diagnostics))
 			quit(1)
 			return
+		var course_line_names: Array = diagnostics.get("course_line_names", [])
+		if int(diagnostics.get("course_lines", 0)) < 3 or course_line_names.size() < 3:
+			push_error("3D smoke test: level " + str(level_index) + " does not expose three intentionally designed skate lines: " + str(diagnostics))
+			quit(1)
+			return
+		var unique_line_names: Dictionary = {}
+		for line_name in course_line_names:
+			unique_line_names[str(line_name)] = true
+		if unique_line_names.size() != course_line_names.size():
+			push_error("3D smoke test: level " + str(level_index) + " contains duplicate skate-line identities")
+			quit(1)
+			return
 			quit(1)
 			return
 		for zone_index in range(zones.size()):
