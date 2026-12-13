@@ -777,10 +777,9 @@ func _physics_process(delta: float) -> void:
 	if was_grounded:
 		coyote_clock = 0.12
 	else:
+		coyote_clock = maxf(0.0, coyote_clock - delta)
 		if air_time <= delta:
 			air_duration_estimate = maxf(0.42, 2.0 * maxf(velocity.y, 0.5) / GRAVITY)
-	else:
-		coyote_clock = maxf(0.0, coyote_clock - delta)
 	var impact_speed := absf(velocity.y)
 	if grinding:
 		_process_grind(delta)
