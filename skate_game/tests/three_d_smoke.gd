@@ -182,6 +182,12 @@ func _run_test() -> void:
 		return
 	found_skater.set("queued_jump_type", "")
 	found_skater.set("coyote_clock", 0.0)
+	found_skater.set("velocity", Vector3(0.0, 4.5, -8.0))
+	found_skater.call("move_and_slide")
+	if found_skater.is_on_floor():
+		push_error("3D smoke test: could not establish airborne state for trick-stick test")
+		quit(1)
+		return
 	found_skater.set("air_time", 0.20)
 	found_skater.call("handle_joystick_flick", Vector2(-1.0, -1.0))
 	var queued_trick: Dictionary = found_skater.get("queued_air_trick")
