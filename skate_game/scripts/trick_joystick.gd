@@ -143,7 +143,7 @@ func _draw() -> void:
 	var font := ThemeDB.fallback_font
 	var label_color := Color(0.90, 0.88, 0.81, 0.74)
 	if ground_context:
-			draw_string(font, center + Vector2(-7.0, -radius - 22.0), "NOLLIE", HORIZONTAL_ALIGNMENT_CENTER, 58.0, 10, label_color)
+		draw_string(font, center + Vector2(-7.0, -radius - 22.0), "NOLLIE", HORIZONTAL_ALIGNMENT_CENTER, 58.0, 10, label_color)
 		draw_string(font, center + Vector2(-7.0, radius + 31.0), "OLLIE", HORIZONTAL_ALIGNMENT_CENTER, 54.0, 11, Color("e8b16d"))
 		draw_string(font, center + Vector2(-radius - 27.0, 4.0), "TURN", HORIZONTAL_ALIGNMENT_CENTER, 50.0, 10, label_color)
 		draw_string(font, center + Vector2(radius - 15.0, 4.0), "TURN", HORIZONTAL_ALIGNMENT_CENTER, 50.0, 10, label_color)
