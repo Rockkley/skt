@@ -25,6 +25,8 @@ func _ready() -> void:
 	queue_redraw()
 
 func set_context(is_grounded: bool, is_moving: bool) -> void:
+	if ground_context != is_grounded:
+		preview_text = ""
 	ground_context = is_grounded
 	moving_context = is_moving
 	queue_redraw()
@@ -67,7 +69,7 @@ func _gui_input(event: InputEvent) -> void:
 
 func _update_from_pointer(pointer: Vector2) -> void:
 	var center := size * 0.5
-	var radius := minf(size.x, size.y) * 0.38
+	var radius := minf(size.x, size.y) * 0.32
 	if radius <= 1.0:
 		_set_axis(Vector2.ZERO)
 		return
@@ -130,7 +132,7 @@ static func quantize_direction(value: Vector2) -> Vector2:
 
 func _draw() -> void:
 	var center := size * 0.5
-	var radius := minf(size.x, size.y) * 0.38
+	var radius := minf(size.x, size.y) * 0.32
 	var knob := center + Vector2(axis_value.x, -axis_value.y) * radius
 
 	draw_circle(center + Vector2(0.0, 5.0), radius + 19.0, Color(0.0, 0.0, 0.0, 0.24))
@@ -155,9 +157,9 @@ func _draw() -> void:
 
 	if not preview_text.is_empty():
 		var preview_color := Color("f2d7ad") if ground_context else Color("e8b16d")
-		draw_string(font, center + Vector2(-120.0, radius + 54.0), preview_text, HORIZONTAL_ALIGNMENT_CENTER, 240.0, 12, preview_color)
+		draw_string(font, center + Vector2(-110.0, radius + 28.0), preview_text, HORIZONTAL_ALIGNMENT_CENTER, 240.0, 12, preview_color)
 	elif ground_context and not moving_context:
-		draw_string(font, center + Vector2(-120.0, radius + 54.0), "OLLIE READY · STANDING STILL", HORIZONTAL_ALIGNMENT_CENTER, 240.0, 10, Color("82cdbb"))
+		draw_string(font, center + Vector2(-110.0, radius + 28.0), "OLLIE READY · STANDING STILL", HORIZONTAL_ALIGNMENT_CENTER, 240.0, 10, Color("82cdbb"))
 
 	var knob_color := Color("e8b16d") if axis_value.length() > DEAD_ZONE else Color("d6ddd6")
 	draw_circle(knob + Vector2(0.0, 3.0), 28.0, Color(0.0, 0.0, 0.0, 0.24))
