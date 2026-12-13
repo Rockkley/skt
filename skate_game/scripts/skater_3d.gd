@@ -40,6 +40,11 @@ var trick_name := ""
 var trick_flip := 0.0
 var trick_shove := 0.0
 var trick_spin := 0.0
+var stick_input := Vector2.ZERO
+var queued_jump_type := ""
+var queued_air_trick: Dictionary = {}
+var pop_is_nollie := false
+var pop_clock := 0.0
 var manual_clock := 0.0
 var grind_clock := 0.0
 var grinding := false
@@ -85,14 +90,7 @@ func _setup_input() -> void:
 	_bind_action("steer_left", [KEY_A, KEY_LEFT])
 	_bind_action("steer_right", [KEY_D, KEY_RIGHT])
 	_bind_action("ollie", [KEY_SPACE])
-	_bind_action("flip", [KEY_J])
-	_bind_action("shove", [KEY_K])
-	_bind_action("spin", [KEY_L])
-	_bind_action("heel", [KEY_U])
-	_bind_action("varial", [KEY_I])
-	_bind_action("hardflip", [KEY_O])
-	_bind_action("tre_flip", [KEY_P])
-	_bind_action("fs_spin", [KEY_N])
+	_bind_action("nollie", [KEY_SHIFT])
 	_bind_action("grind", [KEY_E])
 	_bind_action("manual", [KEY_M])
 	_bind_action("reset_run", [KEY_R])
@@ -236,12 +234,11 @@ func _normalize_board_model(model: Node3D) -> void:
 	var bounds := _get_visual_bounds(model)
 	if bounds.size.length() < 0.05:
 		return
-	# Keep the imported model's proportions while matching a real skateboard length.
+	# The board node is the spin pivot. Centre the full imported geometry on it.
 	var longest_axis := maxf(bounds.size.x, bounds.size.z)
 	var scale_factor := 0.84 / maxf(longest_axis, 0.001)
 	model.scale = Vector3.ONE * scale_factor
-	var center := bounds.get_center() * scale_factor
-	model.position = Vector3(-center.x, -0.16 - bounds.position.y * scale_factor, -center.z)
+	model.position = -(bounds.get_center() * scale_factor)
 
 func _play_skate_sfx(sound_name: String, intensity: float = 0.55) -> void:
 	# Short synthesized Foley avoids a completely silent board while keeping the
@@ -380,17 +377,27 @@ func _find_skeleton(root_node: Node) -> Skeleton3D:
 			return found
 	return null
 
-func _is_imported_board_prop(node_name: String) -> bool:
+func _is_imported_board_prop(node_name: String, visual: VisualInstance3D = null) -> bool:
 	var normalized := node_name.to_lower().replace("_", "").replace("-", "").replace(" ", "")
-	# This GLB contains both the hand-held board mesh and its separate outline.
-	# The outline mesh also includes the duplicate board silhouette, so both must
-	# be hidden while the skater body, face, clothes and shoes remain visible.
-	return normalized == "prop" or normalized == "skateboard" or normalized.ends_with("prop") or normalized.contains("boardmesh") or normalized == "skateboarderoutline"
+	if normalized in ["skateboarderprop", "skateboarderoutline", "prop", "skateboard"]:
+		return true
+	if normalized.ends_with("boardprop") or normalized.contains("boardmesh"):
+		return true
+	# Geometry fallback catches renamed variants of the upright hand-held board.
+	if visual != null and visual is GeometryInstance3D:
+		var bounds := (visual as GeometryInstance3D).get_aabb()
+		if bounds.size.y > 0.55 and bounds.size.x < 0.32 and bounds.size.z < 0.20 and bounds.position.x < -0.55:
+			return true
+	return false
 
 func _hide_imported_props(root_node: Node) -> void:
 	for child in root_node.get_children():
 		if child is VisualInstance3D:
-			(child as VisualInstance3D).visible = not _is_imported_board_prop(str(child.name))
+			var visual := child as VisualInstance3D
+			if _is_imported_board_prop(str(child.name), visual):
+				visual.visible = false
+				visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				visual.layers = 0
 		_hide_imported_props(child)
 
 func _force_character_rendering(root_node: Node) -> int:
@@ -401,10 +408,14 @@ func _force_character_rendering(root_node: Node) -> int:
 		if not node is VisualInstance3D:
 			continue
 		var visual := node as VisualInstance3D
-		var is_board_prop := _is_imported_board_prop(str(node.name))
-		visual.visible = not is_board_prop
-		visual.layers = 1
-		if not is_board_prop:
+		var is_board_prop := _is_imported_board_prop(str(node.name), visual)
+		if is_board_prop:
+			visual.visible = false
+			visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			visual.layers = 0
+		else:
+			visual.visible = true
+			visual.layers = 1
 			renderable_count += 1
 	return renderable_count
 
@@ -578,6 +589,57 @@ func _add_box(parent: Node3D, node_name: String, size: Vector3, material: Materi
 func set_level(value: Node3D) -> void:
 	level = value
 	finish_z = -124.0
+
+func set_stick_input(value: Vector2) -> void:
+	stick_input = value.limit_length(1.0)
+
+func _quantize_stick_direction(value: Vector2) -> Vector2:
+	if value.length() < 0.35:
+		return Vector2.ZERO
+	var direction := value.normalized()
+	var has_horizontal := absf(direction.x) >= 0.34
+	var has_vertical := absf(direction.y) >= 0.34
+	if has_horizontal and has_vertical:
+		return Vector2(signf(direction.x), signf(direction.y))
+	if has_horizontal:
+		return Vector2(signf(direction.x), 0.0)
+	if has_vertical:
+		return Vector2(0.0, signf(direction.y))
+	return Vector2.ZERO
+
+func _resolve_air_trick(direction: Vector2) -> Dictionary:
+	var sector := _quantize_stick_direction(direction)
+	if sector == Vector2(-1.0, 0.0):
+		return {"name": "KICKFLIP", "points": 420, "flip": 1.0, "shove": 0.0, "spin": 0.0}
+	if sector == Vector2(1.0, 0.0):
+		return {"name": "HEELFLIP", "points": 460, "flip": -1.0, "shove": 0.0, "spin": 0.0}
+	if sector == Vector2(0.0, -1.0):
+		return {"name": "POP SHOVE-IT", "points": 360, "flip": 0.0, "shove": 0.5, "spin": 0.0}
+	if sector == Vector2(-1.0, 1.0):
+		return {"name": "VARIAL KICKFLIP", "points": 620, "flip": 1.0, "shove": 0.5, "spin": 0.0}
+	if sector == Vector2(-1.0, -1.0):
+		return {"name": "360 FLIP", "points": 820, "flip": 1.0, "shove": 1.0, "spin": 0.0}
+	if sector == Vector2(1.0, 1.0):
+		return {"name": "VARIAL HEELFLIP", "points": 650, "flip": -1.0, "shove": 0.5, "spin": 0.0}
+	if sector == Vector2(1.0, -1.0):
+		return {"name": "INWARD 360 FLIP", "points": 880, "flip": -1.0, "shove": 1.0, "spin": 0.0}
+	return {}
+
+func handle_joystick_flick(direction: Vector2) -> void:
+	if bailed_state:
+		return
+	var sector := _quantize_stick_direction(direction)
+	if sector == Vector2.ZERO:
+		return
+	if is_on_floor() or coyote_clock > 0.0 or grinding:
+		if absf(sector.x) < 0.1 and sector.y < -0.5:
+			queued_jump_type = "OLLIE"
+		elif absf(sector.x) < 0.1 and sector.y > 0.5:
+			queued_jump_type = "NOLLIE"
+	elif air_time > 0.025:
+		var trick := _resolve_air_trick(sector)
+		if not trick.is_empty():
+			queued_air_trick = trick
 
 func _physics_process(delta: float) -> void:
 	anim_clock += delta
