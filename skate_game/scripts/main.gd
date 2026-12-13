@@ -529,8 +529,8 @@ func _build_hud() -> void:
 	trick_joystick.offset_top = -248
 	trick_joystick.offset_right = -24
 	trick_joystick.offset_bottom = -26
-	trick_joystick.axis_changed.connect(_on_joystick_axis_changed)
-	trick_joystick.flicked.connect(_on_joystick_flicked)
+	trick_joystick.connect("axis_changed", Callable(self, "_on_joystick_axis_changed"))
+	trick_joystick.connect("flicked", Callable(self, "_on_joystick_flicked"))
 	root.add_child(trick_joystick)
 
 func _on_joystick_axis_changed(value: Vector2) -> void:
