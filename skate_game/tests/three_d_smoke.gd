@@ -216,9 +216,13 @@ func _run_test() -> void:
 	# the higher-detail hero mesh through the rest-compensated rig bridge.
 	for target_bone_name in ["hips", "spine1", "spine2", "leftupleg", "rightupleg", "leftarm", "rightarm"]:
 		hero_skeleton.reset_bone_pose(int(bone_map[target_bone_name]))
+	# Freeze the gameplay state machine during this isolated animation test so
+	# its airborne/grounded selection cannot override the test clip mid-frame.
+	found_skater.set("bailed_state", true)
+	found_skater.set("bail_clock", 10.0)
 	found_skater.call("_play_authored_skate_animation", "drive", 0.0, 0.58)
-	for frame_index in range(5):
-		await physics_frame
+	await process_frame
+	await process_frame
 	found_skater.call("_apply_authored_skate_animation_pose")
 	var driven_bones := 0
 	for target_bone_name in ["hips", "spine1", "spine2", "leftupleg", "rightupleg", "leftarm", "rightarm"]:
@@ -231,12 +235,12 @@ func _run_test() -> void:
 		return
 	found_skater.call("_play_authored_skate_animation", "skate", 0.0, 1.0)
 	await process_frame
-	await physics_frame
 	await process_frame
 	if authored_player.current_animation != "skate":
 		push_error("3D smoke test: authored coast animation did not switch from drive to skate; current=" + authored_player.current_animation)
 		quit(1)
 		return
+	found_skater.set("bailed_state", false)
 	found_skater.call("_update_hero_bones", 0.15, true, 0.18, 0.0, false)
 	var left_arm_pose := hero_skeleton.get_bone_pose_rotation(int(bone_map["leftarm"]))
 	var right_arm_pose := hero_skeleton.get_bone_pose_rotation(int(bone_map["rightarm"]))
