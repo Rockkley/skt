@@ -450,9 +450,14 @@ func _update_hero_bones(delta: float, grounded: bool, crouch: float, stride: flo
 	var trick_phase := clampf(trick_clock / maxf(trick_duration, 0.01), 0.0, 1.0) if trick_active else 0.0
 	var trick_peak := sin(trick_phase * PI) if trick_active else 0.0
 	var trick_counter := sin(trick_phase * TAU) if trick_active else 0.0
-	var push_wave := pow(maxf(0.0, sin(push_cycle * PI)), 0.82) if push_pose else 0.0
+	# Four readable push phases: load, extension/contact, recovery and plant.
+	var push_phase := fposmod(push_cycle, 1.0)
+	var push_extend := smoothstep(0.08, 0.34, push_phase) * (1.0 - smoothstep(0.46, 0.70, push_phase))
+	var push_recover := smoothstep(0.58, 0.88, push_phase) * (1.0 - smoothstep(0.92, 1.0, push_phase))
+	var push_wave := clampf(push_extend * 0.92 + push_recover * 0.24, 0.0, 1.0) if push_pose else 0.0
 	var right_push := push_wave if push_side > 0.0 else 0.0
 	var left_push := push_wave if push_side < 0.0 else 0.0
+	var push_load := (1.0 - smoothstep(0.0, 0.18, push_phase)) if push_pose else 0.0
 	var manual_weight := 1.0 if grounded and Input.is_action_pressed("manual") else 0.0
 	var grind_weight := 1.0 if grinding else 0.0
 
@@ -473,13 +478,14 @@ func _update_hero_bones(delta: float, grounded: bool, crouch: float, stride: flo
 
 	# Arms are asymmetric counterweights, not decorative horizontal wings.
 	var arm_drop := 0.98 + (0.12 if not grounded else 0.0)
-	var arm_tuck := trick_peak * 0.14
-	var arm_air_spread := air_arc * 0.14
-	var push_counter := push_wave * 0.34
-	var left_arm_swing := right_push * 0.30 - left_push * 0.12
-	var right_arm_swing := left_push * 0.30 - right_push * 0.12
-	var left_arm_z := -arm_drop - arm_air_spread + arm_tuck + grind_weight * 0.08
-	var right_arm_z := arm_drop + arm_air_spread - arm_tuck - grind_weight * 0.08
+	var arm_tuck := trick_peak * 0.20
+	var arm_air_spread := air_arc * 0.10
+	var board_flick_counter := trick_peak * signf(trick_flip) * 0.12
+	var push_counter := push_wave * 0.30 + push_load * 0.12
+	var left_arm_swing := right_push * 0.38 - left_push * 0.16
+	var right_arm_swing := left_push * 0.38 - right_push * 0.16
+	var left_arm_z := -arm_drop - arm_air_spread + arm_tuck + grind_weight * 0.08 + board_flick_counter
+	var right_arm_z := arm_drop + arm_air_spread - arm_tuck - grind_weight * 0.08 - board_flick_counter
 	var left_arm_y := -turn_load * 0.12 + trick_counter * 0.08
 	var right_arm_y := -turn_load * 0.12 - trick_counter * 0.08
 	_set_hero_bone_pose("leftshoulder", Vector3(0.035, left_arm_y, -0.10 - turn_load * 0.05), blend)
@@ -527,8 +533,11 @@ func _update_hero_bones(delta: float, grounded: bool, crouch: float, stride: flo
 		left_ankle -= trick_peak * 0.06
 		right_ankle += trick_peak * 0.06
 	if landing > 0.0:
-		left_knee += landing * 0.24
-		right_knee += landing * 0.24
+		left_knee += landing * 0.28
+		right_knee += landing * 0.28
+	# Keep shoes aligned to the deck: local joint rotations add along the leg chain.
+	left_ankle = -left_thigh - left_knee + left_push * 0.08
+	right_ankle = -right_thigh - right_knee + right_push * 0.08
 
 	_set_hero_bone_pose("leftupleg", Vector3(left_thigh, 0.0, 0.025 + turn_load * 0.045), blend)
 	_set_hero_bone_pose("rightupleg", Vector3(right_thigh, 0.0, -0.025 + turn_load * 0.045), blend)
@@ -705,12 +714,11 @@ func _physics_process(delta: float) -> void:
 	var speed_ratio := clampf(absf(longitudinal_speed) / MAX_SPEED, 0.0, 1.0)
 	if was_grounded:
 		if queued_jump_type != "" and coyote_clock > 0.0:
-			if absf(longitudinal_speed) > 0.35:
-				_ollie(queued_jump_type == "NOLLIE")
-				jump_buffer = 0.0
-				coyote_clock = 0.0
-			else:
-				message_changed.emit("PUSH TO BUILD SPEED")
+			# Pop is a stance action, not a speed-gated action. A skater can
+			# ollie or nollie from a complete standstill.
+			_ollie(queued_jump_type == "NOLLIE")
+			jump_buffer = 0.0
+			coyote_clock = 0.0
 			queued_jump_type = ""
 		if Input.is_action_pressed("push"):
 			var old_push_cycle := push_cycle
@@ -1088,12 +1096,12 @@ func _update_pose(delta: float, grounded: bool) -> void:
 	steering_yaw = -steer_amount * lerpf(0.12, 0.24, steer_speed)
 	if trick_active:
 		var phase := clampf(trick_clock / trick_duration, 0.0, 1.0)
-		var rotation_ease := phase * phase * (3.0 - 2.0 * phase)
-		# flip is a full spin around the deck's long Z axis; shove is measured
-		# in full turns around its vertical Y axis. Board origin is deck-centred.
-		board.rotation.x = sin(phase * PI) * 0.045
-		board.rotation.z = TAU * trick_flip * rotation_ease - steer_amount * 0.035
-		board.rotation.y = TAU * trick_shove * rotation_ease + PI * trick_spin * rotation_ease + steering_yaw * 0.18
+		# A fast flick at the beginning followed by a controlled catch near landing.
+		# The deck's local origin is its geometric centre, so rotations stay centred.
+		var rotation_ease := 1.0 - pow(1.0 - phase, 1.65)
+		board.rotation.x = sin(phase * PI) * 0.065
+		board.rotation.z = TAU * trick_flip * rotation_ease - steer_amount * 0.025
+		board.rotation.y = TAU * trick_shove * rotation_ease + PI * trick_spin * rotation_ease + steering_yaw * 0.12
 		board.position.y = 0.23 + sin(phase * PI) * 0.095
 		if absf(trick_spin) > 0.0:
 			skater_visual.rotation.y = phase * PI * trick_spin + steering_yaw * 0.65
