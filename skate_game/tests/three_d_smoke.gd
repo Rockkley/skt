@@ -161,7 +161,8 @@ func _run_test() -> void:
 			return
 
 	found_skater.call("set_stick_input", Vector2(-0.82, 0.0))
-	if not is_equal_approx(Vector2(found_skater.get("stick_input")).x, -0.82):
+	var stored_stick: Vector2 = found_skater.get("stick_input")
+	if not is_equal_approx(stored_stick.x, -0.82):
 		push_error("3D smoke test: analogue steering stick input was not stored")
 		quit(1)
 		return
@@ -187,7 +188,7 @@ func _run_test() -> void:
 		push_error("3D smoke test: diagonal air flick did not queue 360 flip")
 		quit(1)
 		return
-	found_skater.get("queued_air_trick").clear()
+	found_skater.set("queued_air_trick", {})
 
 	var visual_root := found_skater.get_node_or_null("Skater model") as Node3D
 	if visual_root == null or not visual_root.visible or absf(visual_root.position.y - 0.205) > 0.01:
