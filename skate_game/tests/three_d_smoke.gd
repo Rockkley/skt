@@ -230,9 +230,11 @@ func _run_test() -> void:
 		quit(1)
 		return
 	found_skater.call("_play_authored_skate_animation", "skate", 0.0, 1.0)
+	await process_frame
 	await physics_frame
+	await process_frame
 	if authored_player.current_animation != "skate":
-		push_error("3D smoke test: authored coast animation did not switch from drive to skate")
+		push_error("3D smoke test: authored coast animation did not switch from drive to skate; current=" + authored_player.current_animation)
 		quit(1)
 		return
 	found_skater.call("_update_hero_bones", 0.15, true, 0.18, 0.0, false)
