@@ -33,6 +33,8 @@ var speed_meter: ColorRect
 var combo_label: Label
 var state_label: Label
 var trick_joystick: Control
+var camera_follow_velocity := Vector3.ZERO
+var camera_fov_velocity := 0.0
 var session_time := 0.0
 
 func _ready() -> void:
@@ -59,8 +61,9 @@ func _process(delta: float) -> void:
 		var camera_behind := -travel_direction
 		var camera_right := skater.global_transform.basis.x.normalized()
 		# Keep the rider large and readable; speed adds only a small pull-back.
-		var camera_height := 1.92 + speed_ratio * 0.20 + (0.16 if airborne else 0.0)
-		var camera_distance := 3.25 + speed_ratio * 0.48
+		var jump_height := maxf(0.0, skater.global_position.y)
+		var camera_height := 1.92 + speed_ratio * 0.20 + minf(jump_height * 0.16, 0.42) + (0.12 if airborne else 0.0)
+		var camera_distance := 3.25 + speed_ratio * 0.48 + minf(jump_height * 0.10, 0.24)
 		var camera_side: float = -steer * (0.28 + speed_ratio * 0.22)
 		var focus_point := skater.global_position + Vector3.UP * (1.05 + (0.12 if airborne else 0.0))
 		var target_position := skater.global_position + camera_behind * camera_distance + camera_right * camera_side + Vector3.UP * camera_height
@@ -70,8 +73,13 @@ func _process(delta: float) -> void:
 		var camera_hit := skater.get_world_3d().direct_space_state.intersect_ray(camera_query)
 		if not camera_hit.is_empty():
 			target_position = camera_hit.position + camera_hit.normal * 0.24
-		var follow_blend := 1.0 - exp(-lerpf(7.5, 10.5, speed_ratio) * delta)
-		camera.global_position = camera.global_position.lerp(target_position, follow_blend)
+		# Critically damped follow keeps the rider framed without the rubber-band
+		# lag caused by a simple position lerp.
+		var follow_frequency := lerpf(5.5, 7.5, speed_ratio)
+		var follow_omega := TAU * follow_frequency
+		var follow_acceleration := (target_position - camera.global_position) * follow_omega * follow_omega - camera_follow_velocity * (2.0 * follow_omega)
+		camera_follow_velocity += follow_acceleration * delta
+		camera.global_position += camera_follow_velocity * delta
 		var velocity_lookahead := horizontal_velocity * 0.035 + Vector3(0.0, clampf(skater.velocity.y * 0.025, -0.20, 0.28), 0.0)
 		var look_target := skater.global_position + travel_direction * (0.48 + speed_ratio * 0.42) + velocity_lookahead + Vector3.UP * 1.02
 		if camera_shake > 0.0:
@@ -82,8 +90,12 @@ func _process(delta: float) -> void:
 		camera.look_at(look_target, Vector3.UP)
 		var desired_bank: float = -steer * deg_to_rad(2.8) * speed_ratio
 		camera.rotation.z = lerpf(camera.rotation.z, desired_bank, 1.0 - exp(-5.5 * delta))
-		var desired_fov := 67.0 + speed_ratio * 4.5 + (1.5 if airborne else 0.0)
-		camera.fov = lerpf(camera.fov, desired_fov, 1.0 - exp(-2.8 * delta))
+		var trick_intensity: float = 1.0 if skater.trick_active else 0.0
+		var big_air_bonus := clampf(skater.air_time * 1.6, 0.0, 1.0) if airborne else 0.0
+		var desired_fov := 67.0 + speed_ratio * 4.5 + big_air_bonus * 2.2 + trick_intensity * 1.8
+		var fov_acceleration := (desired_fov - camera.fov) * 64.0 - camera_fov_velocity * 16.0
+		camera_fov_velocity += fov_acceleration * delta
+		camera.fov = clampf(camera.fov + camera_fov_velocity * delta, 62.0, 76.0)
 		if is_instance_valid(speed_label):
 			speed_label.text = "%02d KM/H" % int(speed * 3.6)
 		if is_instance_valid(speed_meter):
@@ -157,6 +169,8 @@ func _clear_game_nodes() -> void:
 	level = null
 	skater = null
 	camera = null
+	camera_follow_velocity = Vector3.ZERO
+	camera_fov_velocity = 0.0
 	trick_joystick = null
 	hud_layer = null
 	menu_layer = null
@@ -536,10 +550,29 @@ func _build_hud() -> void:
 func _on_joystick_axis_changed(value: Vector2) -> void:
 	if is_instance_valid(skater) and skater.has_method("set_stick_input"):
 		skater.call("set_stick_input", value)
+	if not is_instance_valid(trick_joystick) or not is_instance_valid(skater):
+		return
+	var preview := ""
+	if skater.is_on_floor():
+		if absf(value.x) < 0.24 and value.y < -0.35:
+			preview = "OLLIE"
+		elif absf(value.x) < 0.24 and value.y > 0.35:
+			preview = "NOLLIE"
+		elif absf(value.x) >= 0.24:
+			preview = "CARVE LEFT" if value.x < 0.0 else "CARVE RIGHT"
+	else:
+		var trick: Dictionary = skater.call("_resolve_air_trick", value)
+		preview = str(trick.get("name", "")) if not trick.is_empty() else ""
+	if trick_joystick.has_method("set_preview"):
+		trick_joystick.call("set_preview", preview)
 
 func _on_joystick_flicked(direction: Vector2) -> void:
 	if is_instance_valid(skater) and skater.has_method("handle_joystick_flick"):
 		skater.call("handle_joystick_flick", direction)
+	if is_instance_valid(trick_joystick) and is_instance_valid(skater) and not skater.is_on_floor():
+		var trick: Dictionary = skater.call("_resolve_air_trick", direction)
+		if trick_joystick.has_method("set_preview"):
+			trick_joystick.call("set_preview", str(trick.get("name", "")))
 
 func _add_touch_button(root: Control, text_value: String, action: String, offset: Vector2, size: Vector2, hold: bool) -> void:
 	var button := Button.new()
