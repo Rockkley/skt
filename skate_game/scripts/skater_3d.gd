@@ -777,14 +777,10 @@ func _physics_process(delta: float) -> void:
 	var steer := clampf(keyboard_steer + stick_input.x, -1.0, 1.0)
 	steer_amount = lerpf(steer_amount, steer, 1.0 - exp(-10.0 * delta))
 	var speed_ratio := clampf(absf(longitudinal_speed) / MAX_SPEED, 0.0, 1.0)
+	if was_grounded and queued_jump_type != "" and coyote_clock > 0.0:
+		_consume_ground_jump_request()
 	if was_grounded:
-		if queued_jump_type != "" and coyote_clock > 0.0:
-			# Pop is a stance action, not a speed-gated action. A skater can
-			# ollie or nollie from a complete standstill.
-			_ollie(queued_jump_type == "NOLLIE")
-			jump_buffer = 0.0
-			coyote_clock = 0.0
-			queued_jump_type = ""
+
 		if Input.is_action_pressed("push"):
 			var old_push_cycle := push_cycle
 			push_cycle = fmod(push_cycle + delta * lerpf(1.25, 2.1, speed_ratio), 1.0)
@@ -897,6 +893,17 @@ func _check_hard_collision(pre_collision_velocity: Vector3) -> bool:
 			_trigger_bail("HARD COLLISION", pre_collision_velocity)
 			return true
 	return false
+
+func _consume_ground_jump_request() -> bool:
+	if queued_jump_type.is_empty():
+		return false
+	var nollie := queued_jump_type == "NOLLIE"
+	queued_jump_type = ""
+	jump_buffer = 0.0
+	coyote_clock = 0.0
+	# No minimum-speed requirement: the pop is available while stationary.
+	_ollie(nollie)
+	return true
 
 func _ollie(nollie: bool = false) -> void:
 	var horizontal_speed := Vector2(velocity.x, velocity.z).length()
