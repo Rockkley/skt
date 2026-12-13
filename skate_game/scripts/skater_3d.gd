@@ -11,6 +11,30 @@ const GRAVITY := 22.0
 const MAX_SPEED := 11.5
 const OLLIE_IMPULSE := 5.75
 const SKATE_STANCE_YAW := 0.488692
+const RECOVERY_SOURCE_TO_TARGET := {
+	"pelvis": "hips",
+	"spine01": "spine",
+	"spine02": "spine1",
+	"spine03": "spine2",
+	"neck01": "neck",
+	"head": "head",
+	"claviclel": "leftshoulder",
+	"upperarml": "leftarm",
+	"lowerarml": "leftforearm",
+	"handl": "lefthand",
+	"thighl": "leftupleg",
+	"calfl": "leftleg",
+	"footl": "leftfoot",
+	"balll": "lefttoebase",
+	"clavicler": "rightshoulder",
+	"upperarmr": "rightarm",
+	"lowerarmr": "rightforearm",
+	"handr": "righthand",
+	"thighr": "rightupleg",
+	"calfr": "rightleg",
+	"footr": "rightfoot",
+	"ballr": "righttoebase"
+}
 
 var level: Node3D
 var board: Node3D
@@ -26,6 +50,16 @@ var authored_animation_skeleton: Skeleton3D
 var authored_animation_player: AnimationPlayer
 var authored_animation_ready := false
 var authored_animation_name := ""
+var recovery_animation_root: Node3D
+var recovery_animation_player: AnimationPlayer
+var recovery_source_nodes: Dictionary = {}
+var recovery_source_local_rests: Dictionary = {}
+var recovery_source_parent_rests: Dictionary = {}
+var recovery_animation_ready := false
+var recovery_active := false
+var recovery_clock := 0.0
+var recovery_duration := 1.5
+const RECOVERY_ANIMATION_NAME := "Move_get_up_from_the_ground"
 var torso: Node3D
 var head: Node3D
 var left_arm: Node3D
@@ -300,6 +334,7 @@ func _setup_authored_skate_animation_source() -> void:
 			return
 	authored_animation_ready = true
 	_play_authored_skate_animation("skate-stand", 0.0, 1.0)
+	_setup_ground_getup_animation_source()
 	print("SKATE_ANIMATION_BRIDGE_READY source_bones=", authored_animation_skeleton.get_bone_count(),
 		" clips=", authored_animation_player.get_animation_list(),
 		" target_bones=", hero_skeleton.get_bone_count())
@@ -339,7 +374,101 @@ func _retarget_authored_bone(source_name: String, target_name: String, weight: f
 	var pose_rotation := Quaternion.IDENTITY.slerp(extracted_basis.get_rotation_quaternion(), clampf(weight, 0.0, 1.0))
 	hero_skeleton.set_bone_pose_rotation(target_index, pose_rotation)
 
+func _get_recovery_node_transform_to_root(root_node: Node3D, target_node: Node3D) -> Transform3D:
+	var accumulated := Transform3D.IDENTITY
+	var cursor: Node = target_node
+	while cursor != null and cursor != root_node:
+		if cursor is Node3D:
+			accumulated = (cursor as Node3D).transform * accumulated
+		cursor = cursor.get_parent()
+	return accumulated
+
+func _setup_ground_getup_animation_source() -> void:
+	if not is_instance_valid(skater_visual) or not is_instance_valid(hero_skeleton):
+		return
+	var source_path := "res://assets/animations/kinemiq/GLB/Move_get_up_from_the_ground.glb"
+	var packed := load(source_path) as PackedScene
+	if packed == null:
+		push_warning("Ground get-up source is missing: " + source_path)
+		return
+	var source := packed.instantiate() as Node3D
+	if source == null:
+		push_warning("Ground get-up animation scene could not be instantiated.")
+		return
+	# Preserve the imported child path Move_get_up_from_the_ground/Scene/...:
+	# the source AnimationPlayer uses that path relative to its AuxScene root.
+	skater_visual.add_child(source)
+	recovery_animation_root = source
+	var players := source.find_children("*", "AnimationPlayer", true, false)
+	if players.is_empty():
+		push_warning("Ground get-up animation source has no AnimationPlayer.")
+		source.queue_free()
+		recovery_animation_root = null
+		return
+	recovery_animation_player = players[0] as AnimationPlayer
+	recovery_animation_player.process_priority = -11
+	recovery_animation_player.stop()
+	recovery_source_nodes.clear()
+	recovery_source_local_rests.clear()
+	recovery_source_parent_rests.clear()
+	for node in source.find_children("*", "Node3D", true, false):
+		if not node is Node3D:
+			continue
+		var source_node := node as Node3D
+		var source_key := _canonical_bone_name(str(source_node.name))
+		if not RECOVERY_SOURCE_TO_TARGET.has(source_key):
+			continue
+		var target_bone_name := str(RECOVERY_SOURCE_TO_TARGET[source_key])
+		if not hero_bones.has(target_bone_name):
+			continue
+		var source_parent := source_node.get_parent() as Node3D
+		if source_parent == null:
+			continue
+		recovery_source_nodes[target_bone_name] = source_node
+		recovery_source_local_rests[target_bone_name] = source_node.transform
+		recovery_source_parent_rests[target_bone_name] = _get_recovery_node_transform_to_root(source, source_parent)
+	var required_targets := ["hips", "spine", "spine1", "spine2", "head", "leftarm", "rightarm", "leftupleg", "rightupleg", "leftleg", "rightleg"]
+	var missing_targets: Array[String] = []
+	for target_bone_name in required_targets:
+		if not recovery_source_nodes.has(target_bone_name):
+			missing_targets.append(target_bone_name)
+	if not recovery_animation_player.has_animation(RECOVERY_ANIMATION_NAME) or not missing_targets.is_empty():
+		push_warning("Ground get-up source is incomplete. Missing target bones: " + str(missing_targets))
+		return
+	recovery_duration = recovery_animation_player.get_animation(RECOVERY_ANIMATION_NAME).length
+	recovery_animation_ready = true
+	print("GROUND_RECOVERY_BRIDGE_READY clip=", RECOVERY_ANIMATION_NAME,
+		" duration=", recovery_duration,
+		" mapped_targets=", recovery_source_nodes.keys())
+
+func _apply_ground_getup_animation_pose() -> void:
+	if not recovery_animation_ready or not recovery_active or not is_instance_valid(recovery_animation_player) or not is_instance_valid(hero_skeleton):
+		return
+	for target_bone_name in recovery_source_nodes.keys():
+		if not hero_bones.has(target_bone_name):
+			continue
+		var source_node := recovery_source_nodes[target_bone_name] as Node3D
+		if not is_instance_valid(source_node):
+			continue
+		var target_index := int(hero_bones[target_bone_name])
+		var source_rest_local: Transform3D = recovery_source_local_rests[target_bone_name]
+		var source_parent_global_rest: Transform3D = recovery_source_parent_rests[target_bone_name]
+		var target_parent_index := hero_skeleton.get_bone_parent(target_index)
+		var target_parent_global_rest := Transform3D.IDENTITY
+		if target_parent_index >= 0:
+			target_parent_global_rest = hero_skeleton.get_bone_global_rest(target_parent_index)
+		var target_rest := hero_skeleton.get_bone_rest(target_index)
+		# Same parent/rest-space compensation as Godot's RetargetModifier3D.
+		# The KinemIQ clip animates real 66-bone source nodes; these transforms
+		# are transferred to the matching joints of the production skater rig.
+		var pre_basis := target_parent_global_rest.basis.inverse() * source_parent_global_rest.basis
+		var post_basis := source_rest_local.basis.inverse() * source_parent_global_rest.basis.inverse() * target_parent_global_rest.basis * target_rest.basis
+		var target_pose_basis := pre_basis * source_node.transform.basis * post_basis
+		hero_skeleton.set_bone_pose_rotation(target_index, target_pose_basis.get_rotation_quaternion())
+
 func _apply_authored_skate_animation_pose() -> void:
+	if recovery_active:
+		return
 	if not authored_animation_ready or not is_instance_valid(authored_animation_player) or not is_instance_valid(hero_skeleton):
 		return
 	if not authored_animation_player.is_playing():
@@ -365,9 +494,11 @@ func _apply_authored_skate_animation_pose() -> void:
 	_set_hero_bone_pose("rightforearm", Vector3(-0.08, 0.0, 0.42), 0.82)
 
 func _process(_delta: float) -> void:
-	# AnimationPlayer is given an earlier process priority, so source poses are
-	# sampled after the clip update and before this parent copies them to the hero.
-	_apply_authored_skate_animation_pose()
+	# AnimationPlayers run first; copy their sampled pose to the production rig.
+	if recovery_active:
+		_apply_ground_getup_animation_pose()
+	else:
+		_apply_authored_skate_animation_pose()
 
 func _get_visual_bounds(root_node: Node3D) -> AABB:
 	var combined := AABB()
@@ -934,6 +1065,22 @@ func _physics_process(delta: float) -> void:
 		_update_rolling_audio(delta)
 		if bail_clock <= 0.0:
 			_respawn()
+		return
+	if recovery_active:
+		recovery_clock += delta
+		velocity = Vector3.ZERO
+		longitudinal_speed = 0.0
+		steer_amount = 0.0
+		if recovery_clock >= recovery_duration:
+			recovery_active = false
+			if is_instance_valid(recovery_animation_player):
+				recovery_animation_player.stop()
+			if is_instance_valid(authored_animation_player):
+				authored_animation_ready = true
+				_play_authored_skate_animation("skate-stand", 0.08, 1.0)
+			message_changed.emit("BACK ON THE BOARD  ·  PUSH")
+		_update_contact_shadow(delta)
+		_update_rolling_audio(delta)
 		return
 
 	var was_grounded := is_on_floor()
@@ -1811,9 +1958,18 @@ func _respawn() -> void:
 	if is_instance_valid(hero_skeleton):
 		hero_skeleton.reset_bone_poses()
 		hero_skeleton.force_update_all_bone_transforms()
+	recovery_active = false
+	recovery_clock = 0.0
+	if is_instance_valid(recovery_animation_player):
+		recovery_animation_player.stop()
 	if is_instance_valid(authored_animation_player):
 		authored_animation_ready = true
-		_play_authored_skate_animation("skate-stand", 0.08, 1.0)
+		if recovery_animation_ready and is_instance_valid(recovery_animation_player):
+			authored_animation_ready = false
+			recovery_active = true
+			recovery_animation_player.play(RECOVERY_ANIMATION_NAME, 0.08, 1.0)
+		else:
+			_play_authored_skate_animation("skate-stand", 0.08, 1.0)
 	if is_instance_valid(skater_visual):
 		skater_visual.reparent(self, true)
 		skater_visual.transform = skater_visual_home_transform
