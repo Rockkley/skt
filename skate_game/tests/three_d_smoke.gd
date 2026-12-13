@@ -394,6 +394,8 @@ func _run_test() -> void:
 			push_error("3D smoke test: level " + str(level_index) + " lacks obstacles, environmental detail or a finish gate: " + str(diagnostics))
 			quit(1)
 			return
+			quit(1)
+			return
 		for zone_index in range(zones.size()):
 			var zone_a: Dictionary = zones[zone_index]
 			var bounds_a: Rect2 = zone_a["bounds"]
