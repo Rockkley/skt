@@ -935,6 +935,15 @@ func _physics_process(delta: float) -> void:
 	else:
 		wheel_dust_clock = 0.0
 
+	# The finish is a real course trigger, not a decorative arch. Complete the
+	# run only when the board rolls through the gate on the ground.
+	if is_on_floor() and not grinding and position.z <= finish_z and velocity.z < -0.5:
+		_complete_lap()
+		_update_pose(delta, true)
+		_update_contact_shadow(delta)
+		_update_rolling_audio(delta)
+		return
+
 func _check_hard_collision(pre_collision_velocity: Vector3) -> bool:
 	if bailed_state or get_slide_collision_count() == 0:
 		return false
