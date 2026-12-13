@@ -15,6 +15,13 @@ func _collect_glb_files(directory_path: String) -> void:
 	for subdirectory in directory.get_directories():
 		_collect_glb_files(directory_path.path_join(subdirectory))
 
+func _dump_recovery_tree(node: Node, depth: int = 0) -> void:
+	if depth > 16:
+		return
+	print("RECOVERY_TREE ", " ".repeat(depth), node.name, " [", node.get_class(), "]")
+	for child in node.get_children():
+		_dump_recovery_tree(child, depth + 1)
+
 func _run_test() -> void:
 	_collect_glb_files("res://assets/animations/kinemiq")
 	if glb_paths.is_empty():
@@ -34,6 +41,9 @@ func _run_test() -> void:
 		var instance := packed.instantiate()
 		root.add_child(instance)
 		await process_frame
+		if asset_path.ends_with("Move_get_up_from_the_ground.glb"):
+			_dump_recovery_tree(instance)
+			print("RECOVERY_SKELETON_COUNT ", instance.find_children("*", "Skeleton3D", true, false).size())
 		var source_skeleton: Skeleton3D
 		for node in instance.find_children("*", "Skeleton3D", true, false):
 			var skeleton := node as Skeleton3D
@@ -59,6 +69,20 @@ func _run_test() -> void:
 			for bone_index in range(source_skeleton.get_bone_count()):
 				print("RECOVERY_BONE ", bone_index, " ", source_skeleton.get_bone_name(bone_index), " parent=", source_skeleton.get_bone_parent(bone_index))
 		instance.queue_free()
+		await process_frame
+
+	var mannequin_packed := load("res://assets/animations/kinemiq/KinemIQ_Mannequin.glb") as PackedScene
+	if mannequin_packed != null:
+		var mannequin := mannequin_packed.instantiate()
+		root.add_child(mannequin)
+		await process_frame
+		var mannequin_skeleton := _find_skeleton(mannequin)
+		if mannequin_skeleton != null:
+			print("RECOVERY_MANNEQUIN_SKELETON bones=", mannequin_skeleton.get_bone_count())
+			for bone_index in range(mannequin_skeleton.get_bone_count()):
+				print("RECOVERY_MANNEQUIN_BONE ", bone_index, " ", mannequin_skeleton.get_bone_name(bone_index), " parent=", mannequin_skeleton.get_bone_parent(bone_index))
+		_dump_recovery_tree(mannequin)
+		mannequin.queue_free()
 		await process_frame
 
 	if not invalid_scenes.is_empty():
