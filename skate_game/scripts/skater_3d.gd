@@ -752,7 +752,7 @@ func _physics_process(delta: float) -> void:
 		var air_forward := -global_transform.basis.z.normalized()
 		velocity.x = move_toward(velocity.x, air_forward.x * longitudinal_speed, 4.5 * delta)
 		velocity.z = move_toward(velocity.z, air_forward.z * longitudinal_speed, 4.5 * delta)
-		if not queued_air_trick.is_empty():
+		if not queued_air_trick.is_empty() and not trick_active:
 			var trick_request := queued_air_trick.duplicate(true)
 			queued_air_trick.clear()
 			_start_trick(
@@ -921,6 +921,7 @@ func _land(impact_speed: float) -> void:
 	var missed_trick := trick_active and not combo_names.is_empty()
 	var board_not_under_feet := absf(board.rotation.z) > 0.48 or absf(board.rotation.x) > 0.48
 	trick_active = false
+	queued_air_trick.clear()
 	board.position.y = 0.16
 	landing_shake = clampf(impact_speed / 19.0, 0.0, 1.0)
 	if impact_speed > 16.7 or missed_trick or (not combo_names.is_empty() and board_not_under_feet):
@@ -1421,6 +1422,11 @@ func _respawn() -> void:
 	landing_pose_clock = 0.0
 	push_cycle = 0.0
 	push_side = 1.0
+	stick_input = Vector2.ZERO
+	queued_jump_type = ""
+	queued_air_trick.clear()
+	pop_clock = 0.0
+	pop_is_nollie = false
 	combo_multiplier = 1.0
 	message_changed.emit("BACK ON THE BOARD  ·  PUSH")
 
@@ -1448,6 +1454,11 @@ func _reset_run() -> void:
 	landing_pose_clock = 0.0
 	push_cycle = 0.0
 	push_side = 1.0
+	stick_input = Vector2.ZERO
+	queued_jump_type = ""
+	queued_air_trick.clear()
+	pop_clock = 0.0
+	pop_is_nollie = false
 	anim_clock = 0.0
 	combo_multiplier = 1.0
 	global_position = Vector3(0, 0.04, 7.0)
