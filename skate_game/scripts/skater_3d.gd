@@ -558,7 +558,7 @@ func _update_hero_bones(delta: float, grounded: bool, crouch: float, stride: flo
 	var arm_tuck := trick_peak * 0.20
 	var arm_air_spread := air_arc * 0.10
 	var board_flick_counter := trick_peak * signf(trick_flip) * 0.12
-	var push_counter := push_drive * 0.34 + push_recover * 0.18 + push_load * 0.08
+	var push_counter := (push_drive * 0.34 + push_recover * 0.18 + push_load * 0.08) if push_pose else 0.0
 	var left_arm_swing := (right_push - left_push) * (push_drive * 0.44 + push_recover * 0.20)
 	var right_arm_swing := (left_push - right_push) * (push_drive * 0.44 + push_recover * 0.20)
 	var left_arm_z := -arm_drop - arm_air_spread + arm_tuck + grind_weight * 0.08 + board_flick_counter
