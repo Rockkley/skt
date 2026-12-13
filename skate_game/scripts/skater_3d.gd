@@ -643,8 +643,13 @@ func handle_joystick_flick(direction: Vector2) -> void:
 
 func _physics_process(delta: float) -> void:
 	anim_clock += delta
+	pop_clock = maxf(0.0, pop_clock - delta)
 	landing_pose_clock = maxf(0.0, landing_pose_clock - delta)
 	if Input.is_action_just_pressed("ollie"):
+		queued_jump_type = "OLLIE"
+		jump_buffer = 0.14
+	elif Input.is_action_just_pressed("nollie"):
+		queued_jump_type = "NOLLIE"
 		jump_buffer = 0.14
 	else:
 		jump_buffer = maxf(0.0, jump_buffer - delta)
@@ -669,14 +674,19 @@ func _physics_process(delta: float) -> void:
 		_update_contact_shadow(delta)
 		return
 
-	var steer := Input.get_axis("steer_left", "steer_right")
-	steer_amount = lerpf(steer_amount, steer, 1.0 - exp(-8.0 * delta))
+	var keyboard_steer := Input.get_axis("steer_left", "steer_right")
+	var steer := clampf(keyboard_steer + stick_input.x, -1.0, 1.0)
+	steer_amount = lerpf(steer_amount, steer, 1.0 - exp(-10.0 * delta))
 	var speed_ratio := clampf(absf(longitudinal_speed) / MAX_SPEED, 0.0, 1.0)
 	if was_grounded:
-		if jump_buffer > 0.0 and coyote_clock > 0.0:
-			_ollie()
-			jump_buffer = 0.0
-			coyote_clock = 0.0
+		if queued_jump_type != "" and coyote_clock > 0.0:
+			if absf(longitudinal_speed) > 0.35:
+				_ollie(queued_jump_type == "NOLLIE")
+				jump_buffer = 0.0
+				coyote_clock = 0.0
+			else:
+				message_changed.emit("PUSH TO BUILD SPEED")
+			queued_jump_type = ""
 		if Input.is_action_pressed("push"):
 			var old_push_cycle := push_cycle
 			push_cycle = fmod(push_cycle + delta * lerpf(1.25, 2.1, speed_ratio), 1.0)
@@ -717,22 +727,16 @@ func _physics_process(delta: float) -> void:
 		var air_forward := -global_transform.basis.z.normalized()
 		velocity.x = move_toward(velocity.x, air_forward.x * longitudinal_speed, 4.5 * delta)
 		velocity.z = move_toward(velocity.z, air_forward.z * longitudinal_speed, 4.5 * delta)
-		if Input.is_action_just_pressed("flip"):
-			_start_trick("KICKFLIP", 420, 1.0, 0.0, 0.0)
-		elif Input.is_action_just_pressed("heel"):
-			_start_trick("HEELFLIP", 460, -1.0, 0.0, 0.0)
-		elif Input.is_action_just_pressed("shove"):
-			_start_trick("POP SHOVE-IT", 360, 0.0, 1.0, 0.0)
-		elif Input.is_action_just_pressed("varial"):
-			_start_trick("VARIAL FLIP", 620, 1.0, 1.0, 0.0)
-		elif Input.is_action_just_pressed("hardflip"):
-			_start_trick("HARDFLIP", 680, -1.0, 1.0, 0.0)
-		elif Input.is_action_just_pressed("tre_flip"):
-			_start_trick("360 FLIP", 820, 1.0, 2.0, 0.0)
-		elif Input.is_action_just_pressed("spin"):
-			_start_trick("BS 180", 480, 0.0, 0.0, 1.0)
-		elif Input.is_action_just_pressed("fs_spin"):
-			_start_trick("FS 180", 500, 0.0, 0.0, -1.0)
+		if not queued_air_trick.is_empty():
+			var trick_request := queued_air_trick.duplicate(true)
+			queued_air_trick.clear()
+			_start_trick(
+				str(trick_request["name"]),
+				int(trick_request["points"]),
+				float(trick_request["flip"]),
+				float(trick_request["shove"]),
+				float(trick_request["spin"])
+			)
 		if Input.is_action_just_pressed("grind"):
 			_try_grind()
 
@@ -790,18 +794,20 @@ func _check_hard_collision(pre_collision_velocity: Vector3) -> bool:
 			return true
 	return false
 
-func _ollie() -> void:
+func _ollie(nollie: bool = false) -> void:
 	var horizontal_speed := Vector2(velocity.x, velocity.z).length()
-	velocity.y = OLLIE_IMPULSE + minf(horizontal_speed * 0.035, 1.2)
+	velocity.y = OLLIE_IMPULSE * (0.96 if nollie else 1.0) + minf(horizontal_speed * 0.035, 1.2)
 	air_time = 0.0
+	pop_clock = 0.16
+	pop_is_nollie = nollie
 	landing_pose_clock = 0.0
 	combo_points = 0
 	combo_names.clear()
 	trick_active = false
-	trick_name = "OLLIE"
+	trick_name = "NOLLIE" if nollie else "OLLIE"
 	_play_skate_sfx("pop", 0.48)
 	board.position.y = 0.23
-	message_changed.emit("OLLIE  ·  ADD A TRICK")
+	message_changed.emit(("NOLLIE" if nollie else "OLLIE") + "  ·  FLICK A TRICK")
 
 func _start_trick(name_value: String, points: int, flip: float, shove_value: float, spin: float) -> void:
 	if trick_active or combo_names.size() >= 4:
@@ -814,12 +820,11 @@ func _start_trick(name_value: String, points: int, flip: float, shove_value: flo
 	trick_spin = spin
 	trick_clock = 0.0
 	match name_value:
-		"KICKFLIP", "HEELFLIP": trick_duration = 0.48
-		"POP SHOVE-IT": trick_duration = 0.44
-		"VARIAL FLIP", "HARDFLIP": trick_duration = 0.53
-		"360 FLIP": trick_duration = 0.58
-		"BS 180", "FS 180": trick_duration = 0.56
-		_: trick_duration = 0.50
+		"KICKFLIP", "HEELFLIP": trick_duration = 0.34
+		"POP SHOVE-IT": trick_duration = 0.31
+		"VARIAL KICKFLIP", "VARIAL HEELFLIP": trick_duration = 0.38
+		"360 FLIP", "INWARD 360 FLIP": trick_duration = 0.42
+		_: trick_duration = 0.36
 	trick_active = true
 	message_changed.emit(name_value + "  ·  LAND CLEAN")
 
@@ -851,11 +856,14 @@ func _process_grind(delta: float) -> void:
 	if grind_spark_clock >= 0.16:
 		grind_spark_clock = 0.0
 		_spawn_grind_sparks()
-	if Input.is_action_just_pressed("ollie") or Input.is_action_just_pressed("brake"):
+	if queued_jump_type != "" or Input.is_action_just_pressed("ollie") or Input.is_action_just_pressed("nollie") or Input.is_action_just_pressed("brake"):
 		grinding = false
-		velocity.y = OLLIE_IMPULSE * 0.7
+		velocity.y = OLLIE_IMPULSE * 0.7 * (0.96 if queued_jump_type == "NOLLIE" or Input.is_action_just_pressed("nollie") else 1.0)
 		position.y += 0.08
 		air_time = 0.0
+		pop_clock = 0.16
+		pop_is_nollie = queued_jump_type == "NOLLIE" or Input.is_action_just_pressed("nollie")
+		queued_jump_type = ""
 		return
 	var grind_sign := signf(longitudinal_speed) if absf(longitudinal_speed) > 0.1 else 1.0
 	longitudinal_speed = move_toward(longitudinal_speed, 14.0 * grind_sign, 3.0 * delta)
@@ -1018,13 +1026,13 @@ func _spawn_landing_dust(impact_speed: float) -> void:
 
 func _update_pose(delta: float, grounded: bool) -> void:
 	var crouch := 0.12 + clampf(absf(longitudinal_speed) / MAX_SPEED, 0.0, 1.0) * 0.10 if grounded else 0.10 + clampf(air_time * 0.10, 0.0, 0.16)
-	if grounded and Input.is_action_pressed("ollie"):
+	if grounded and (Input.is_action_pressed("ollie") or Input.is_action_pressed("nollie") or pop_clock > 0.0):
 		crouch += 0.16
 	if landing_pose_clock > 0.0:
 		crouch += landing_pose_clock * 1.0
 	var speed_ratio := clampf(absf(longitudinal_speed) / MAX_SPEED, 0.0, 1.0)
 	var stride := sin(anim_clock * 8.0) * speed_ratio
-	var speed_sway := sin(Time.get_ticks_msec() * 0.009) * minf(speed_ratio, 0.10)
+	var speed_sway := sin(anim_clock * 2.4) * minf(speed_ratio, 0.10)
 	if is_instance_valid(torso):
 		torso.rotation.x = lerpf(torso.rotation.x, -crouch - speed_sway, 1.0 - exp(-9.0 * delta))
 		torso.rotation.z = lerpf(torso.rotation.z, -steer_amount * 0.13, 1.0 - exp(-8.0 * delta))
@@ -1049,11 +1057,13 @@ func _update_pose(delta: float, grounded: bool) -> void:
 	steering_yaw = -steer_amount * lerpf(0.12, 0.24, steer_speed)
 	if trick_active:
 		var phase := clampf(trick_clock / trick_duration, 0.0, 1.0)
-		# One clean, continuous rotation per trick: no artificial mid-air reversal.
-		board.rotation.x = sin(phase * PI) * 0.07
-		board.rotation.z = wrapf(phase * TAU * trick_flip, -PI, PI) - steer_amount * 0.06
-		board.rotation.y = wrapf(phase * TAU * trick_shove + phase * PI * trick_spin + steering_yaw * 0.28, -PI, PI)
-		board.position.y = 0.22 + sin(phase * PI) * 0.11
+		var rotation_ease := phase * phase * (3.0 - 2.0 * phase)
+		# flip is a full spin around the deck's long Z axis; shove is measured
+		# in full turns around its vertical Y axis. Board origin is deck-centred.
+		board.rotation.x = sin(phase * PI) * 0.045
+		board.rotation.z = TAU * trick_flip * rotation_ease - steer_amount * 0.035
+		board.rotation.y = TAU * trick_shove * rotation_ease + PI * trick_spin * rotation_ease + steering_yaw * 0.18
+		board.position.y = 0.23 + sin(phase * PI) * 0.095
 		if absf(trick_spin) > 0.0:
 			skater_visual.rotation.y = phase * PI * trick_spin + steering_yaw * 0.65
 	else:
