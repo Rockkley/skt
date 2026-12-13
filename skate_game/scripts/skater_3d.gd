@@ -770,6 +770,11 @@ func _physics_process(delta: float) -> void:
 		if trick_clock >= trick_duration:
 			trick_clock = trick_duration
 			trick_active = false
+			# Normalize the completed orientation; do not interpolate a completed
+			# 360-degree spin backwards during the idle blend.
+			board.rotation.x = wrapf(board.rotation.x, -PI, PI)
+			board.rotation.y = wrapf(board.rotation.y, -PI, PI)
+			board.rotation.z = wrapf(board.rotation.z, -PI, PI)
 			if absf(trick_spin) > 0.0:
 				# Commit the 180 as a stance change while preserving world-space travel.
 				heading_yaw = wrapf(heading_yaw + PI * signf(trick_spin), -TAU, TAU)
