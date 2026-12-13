@@ -33,6 +33,7 @@ var score := 0
 var combo_points := 0
 var combo_names: Array[String] = []
 var air_time := 0.0
+var air_duration_estimate := 0.68
 var trick_clock := 0.0
 var trick_duration := 0.72
 var trick_active := false
@@ -501,7 +502,7 @@ func _update_hero_bones(delta: float, grounded: bool, crouch: float, stride: flo
 	var idle_sway := sin(anim_clock * 0.83) * (1.0 - speed_ratio) * 0.025
 	var landing := clampf(landing_pose_clock / 0.18, 0.0, 1.0)
 	var pop := clampf(pop_clock / 0.16, 0.0, 1.0) if pop_clock > 0.0 else 0.0
-	var air_phase := clampf(air_time / 0.62, 0.0, 1.0)
+	var air_phase := clampf(air_time / maxf(air_duration_estimate, 0.35), 0.0, 1.0)
 	var air_arc := sin(air_phase * PI)
 	var trick_phase := clampf(trick_clock / maxf(trick_duration, 0.01), 0.0, 1.0) if trick_active else 0.0
 	var trick_peak := sin(trick_phase * PI) if trick_active else 0.0
@@ -589,12 +590,23 @@ func _update_hero_bones(delta: float, grounded: bool, crouch: float, stride: flo
 			right_thigh -= pop * 0.16
 			left_thigh -= pop * 0.04
 	if trick_active:
-		left_thigh -= trick_peak * 0.12
-		right_thigh += trick_peak * 0.12
-		left_knee += trick_peak * 0.16
-		right_knee += trick_peak * 0.16
-		left_ankle -= trick_peak * 0.06
-		right_ankle += trick_peak * 0.06
+		var board_flick := trick_peak * clampf(absf(trick_flip) + absf(trick_shove) * 0.5, 0.0, 1.0)
+		# The lead foot flicks the deck while the rear leg retracts to clear it.
+		if trick_flip >= 0.0:
+			left_thigh -= board_flick * 0.22
+			left_knee += board_flick * 0.30
+			left_ankle += board_flick * 0.12
+			right_thigh += board_flick * 0.10
+			right_knee += board_flick * 0.14
+		else:
+			right_thigh -= board_flick * 0.22
+			right_knee += board_flick * 0.30
+			right_ankle += board_flick * 0.12
+			left_thigh += board_flick * 0.10
+			left_knee += board_flick * 0.14
+		if absf(trick_shove) > 0.0:
+			left_thigh -= trick_peak * 0.08
+			right_thigh += trick_peak * 0.08
 	if landing > 0.0:
 		left_knee += landing * 0.28
 		right_knee += landing * 0.28
@@ -764,6 +776,9 @@ func _physics_process(delta: float) -> void:
 	if was_grounded:
 		coyote_clock = 0.12
 	else:
+		if air_time <= delta:
+			air_duration_estimate = maxf(0.42, 2.0 * maxf(velocity.y, 0.5) / GRAVITY)
+	else:
 		coyote_clock = maxf(0.0, coyote_clock - delta)
 	var impact_speed := absf(velocity.y)
 	if grinding:
@@ -909,6 +924,7 @@ func _ollie(nollie: bool = false) -> void:
 	var horizontal_speed := Vector2(velocity.x, velocity.z).length()
 	velocity.y = OLLIE_IMPULSE * (0.96 if nollie else 1.0) + minf(horizontal_speed * 0.035, 1.2)
 	air_time = 0.0
+	air_duration_estimate = maxf(0.48, 2.0 * velocity.y / GRAVITY)
 	pop_clock = 0.16
 	pop_is_nollie = nollie
 	landing_pose_clock = 0.0
@@ -972,6 +988,7 @@ func _process_grind(delta: float) -> void:
 		velocity.y = OLLIE_IMPULSE * 0.7 * (0.96 if queued_jump_type == "NOLLIE" or Input.is_action_just_pressed("nollie") else 1.0)
 		position.y += 0.08
 		air_time = 0.0
+		air_duration_estimate = maxf(0.42, 2.0 * velocity.y / GRAVITY)
 		pop_clock = 0.16
 		pop_is_nollie = queued_jump_type == "NOLLIE" or Input.is_action_just_pressed("nollie")
 		queued_jump_type = ""
@@ -1188,7 +1205,11 @@ func _update_pose(delta: float, grounded: bool) -> void:
 		board.rotation.y = lerp_angle(board.rotation.y, steering_yaw, blend)
 		board.rotation.z = lerpf(board.rotation.z, target_roll, blend)
 		var target_deck_height := 0.16 if grounded else 0.23
-		board.position.y = lerpf(board.position.y, target_deck_height, 1.0 - exp(-10.0 * delta))
+		var pop_progress := 1.0 - clampf(pop_clock / 0.16, 0.0, 1.0)
+		var pop_snap := sin(pop_progress * PI) if pop_clock > 0.0 else 0.0
+		var pop_pitch := (0.24 if not pop_is_nollie else -0.24) * pop_snap
+		board.rotation.x = lerpf(board.rotation.x, target_pitch + pop_pitch, blend)
+		board.position.y = lerpf(board.position.y, target_deck_height + pop_snap * 0.045, 1.0 - exp(-12.0 * delta))
 		skater_visual.rotation.y = lerp_angle(skater_visual.rotation.y, 0.0, 1.0 - exp(-7.0 * delta))
 		skater_visual.rotation.z = lerpf(skater_visual.rotation.z, -steer_amount * 0.045, blend)
 	if grounded and absf(longitudinal_speed) > 0.6:
@@ -1496,6 +1517,7 @@ func _respawn() -> void:
 		board.position.y = 0.16
 	bailed_state = false
 	air_time = 0.0
+	air_duration_estimate = 0.68
 	trick_clock = 0.0
 	trick_active = false
 	jump_buffer = 0.0
