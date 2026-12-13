@@ -4,6 +4,7 @@ var level_id := 0
 var level_name := "COASTLINE PLAZA"
 var rail_records: Array[Dictionary] = []
 var spot_zones: Array[Dictionary] = []
+var course_lines: Array[Dictionary] = []
 var finish_z := -124.0
 
 var concrete: StandardMaterial3D
@@ -24,6 +25,7 @@ func configure(id: int) -> void:
 	level_name = ["COASTLINE PLAZA", "CITY STREET", "FREIGHT YARD", "HILLSIDE RUN"][level_id]
 	rail_records.clear()
 	spot_zones.clear()
+	course_lines.clear()
 	wind_nodes.clear()
 	pulse_lights.clear()
 	wind_clock = 0.0
@@ -36,6 +38,7 @@ func configure(id: int) -> void:
 		2: _build_freight_yard()
 		3: _build_hillside()
 	_build_open_wings()
+	_build_secondary_lines()
 	_build_finish_gate()
 	_build_route_details()
 
@@ -230,6 +233,83 @@ func _build_open_wings() -> void:
 		1: _build_city_course()
 		2: _build_freight_course()
 		3: _build_hillside_course()
+
+func _build_secondary_lines() -> void:
+	# The central line remains the readable first-time route. Two lateral lines
+	# per venue provide alternative risk/reward choices and replayable combos.
+	match level_id:
+		0:
+			_register_course_line("PROMENADE FLOW", "CENTRE", "BEGINNER", "Continuous banks, low ledges and one safe transfer.", Vector3(0.0, 0.0, 7.0), Vector3(0.0, 0.0, -124.0))
+			_register_course_line("SHORELINE WALL LINE", "WEST", "ADVANCED", "Higher banks, long rail transfer and a tight landing.", Vector3(-30.0, 0.0, 7.0), Vector3(-30.0, 0.0, -122.0))
+			_add_ramp("Shoreline transition entry", Vector3(5.6, 0.58, 6.0), Vector3(-30.0, 0.29, -18.0), -0.19, accent)
+			_add_rail(-30.0, -22.0, -37.0, 0.76, 0.042)
+			_add_ledge(-31.0, -45.0, 9.0, 0.48)
+			_add_ramp("West bowl transfer", Vector3(6.0, 0.72, 7.0), Vector3(-29.0, 0.36, -61.0), -0.21, concrete)
+			_add_rail_x(-36.0, -24.0, -79.0, 0.70, 0.04)
+			_add_ledge(-30.0, -96.0, 10.0, 0.50)
+			_register_course_line("SUNSET DECK LINE", "EAST", "INTERMEDIATE", "Manual pads and a long promenade rail with ocean-side exposure.", Vector3(29.0, 0.0, 7.0), Vector3(29.0, 0.0, -122.0))
+			_add_ledge(29.0, -17.0, 9.0, 0.40)
+			_add_rail(30.0, -23.0, -40.0, 0.67, 0.038)
+			_add_static_box("Promenade manual pad", Vector3(4.6, 0.32, 7.0), Vector3(29.0, 0.16, -56.0), dark_concrete)
+			_add_ramp("Seafront transfer kicker", Vector3(5.2, 0.48, 5.8), Vector3(30.0, 0.24, -85.0), 0.18, accent)
+			_add_rail_x(24.0, 36.0, -104.0, 0.70, 0.04)
+		1:
+			_register_course_line("MAIN STREET LINE", "CENTRE", "BEGINNER", "Low curb, broad landing and forgiving first trick opportunities.", Vector3(0.0, 0.0, 7.0), Vector3(0.0, 0.0, -124.0))
+			_register_course_line("SCHOOL HANDRAIL LINE", "WEST", "EXPERT", "Stair approach, long handrail and a narrow final manual.", Vector3(-28.0, 0.0, 7.0), Vector3(-28.0, 0.0, -122.0))
+			_add_stair_set(Vector3(-28.0, 0.0, -27.0), 6, 0.17, 0.38, -1.0)
+			_add_rail(-28.0, -31.0, -44.0, 0.84, 0.045)
+			_add_ledge(-29.0, -56.0, 11.0, 0.58)
+			_add_ramp("School loading kicker", Vector3(5.0, 0.52, 5.8), Vector3(-28.0, 0.26, -84.0), -0.18, concrete)
+			_add_rail_x(-35.0, -21.0, -102.0, 0.76, 0.043)
+			_add_ledge(-28.0, -116.0, 9.0, 0.52)
+			_register_course_line("SHOPFRONT CURB LINE", "EAST", "INTERMEDIATE", "Slappy-style curbs, a bus-stop pad and a compact stair transfer.", Vector3(28.0, 0.0, 7.0), Vector3(28.0, 0.0, -122.0))
+			_add_ledge(29.0, -17.0, 10.0, 0.38)
+			_add_rail(28.0, -23.0, -40.0, 0.63, 0.036)
+			_add_static_box("Shopfront manual platform", Vector3(4.5, 0.34, 8.0), Vector3(28.0, 0.17, -62.0), dark_concrete)
+			_add_stair_set(Vector3(28.0, 0.0, -84.0), 4, 0.15, 0.34, 1.0)
+			_add_rail_x(22.0, 34.0, -102.0, 0.68, 0.038)
+			_add_ramp("Shopfront exit bank", Vector3(5.2, 0.46, 5.2), Vector3(28.0, 0.23, -115.0), 0.16, accent)
+		2:
+			_register_course_line("YARD SPINE", "CENTRE", "INTERMEDIATE", "Large transfer features with broad, legible landings.", Vector3(0.0, 0.0, 7.0), Vector3(0.0, 0.0, -124.0))
+			_register_course_line("LOADING DOCK LINE", "WEST", "ADVANCED", "Raised dock, two-stage drop and a rail exit.", Vector3(-27.0, 0.0, 7.0), Vector3(-27.0, 0.0, -122.0))
+			_add_ramp("West dock approach", Vector3(5.6, 0.66, 7.2), Vector3(-27.0, 0.33, -25.0), -0.18, rust)
+			_add_static_box("West loading dock", Vector3(6.2, 0.88, 8.0), Vector3(-27.0, 0.44, -36.0), dark_concrete)
+			_add_ramp("West dock drop", Vector3(5.8, 0.70, 7.4), Vector3(-27.0, 0.35, -47.0), 0.20, concrete)
+			_add_rail(-27.0, -50.0, -65.0, 0.82, 0.045)
+			_add_static_box("West steel transfer", Vector3(5.6, 0.34, 5.8), Vector3(-27.0, 0.17, -82.0), rust)
+			_add_ramp("West freight kicker", Vector3(5.4, 0.56, 5.6), Vector3(-27.0, 0.28, -103.0), -0.18, accent)
+			_register_course_line("CONTAINER SLALOM", "EAST", "EXPERT", "Alternating gaps, short rails and late line changes between cargo.", Vector3(27.0, 0.0, 7.0), Vector3(27.0, 0.0, -122.0))
+			_add_ledge(27.0, -16.0, 8.0, 0.46)
+			_add_rail(27.0, -22.0, -38.0, 0.74, 0.042)
+			_add_ramp("East container takeoff", Vector3(5.3, 0.58, 5.4), Vector3(27.0, 0.29, -57.0), -0.19, rust)
+			_add_rail_x(21.0, 33.0, -73.0, 0.76, 0.043)
+			_add_static_box("East container transfer", Vector3(5.0, 0.42, 6.0), Vector3(27.0, 0.21, -88.0), dark_concrete)
+			_add_rail(27.0, -96.0, -114.0, 0.70, 0.04)
+		3:
+			_register_course_line("RIDGE CARVE LINE", "CENTRE", "BEGINNER", "Long flowing route with wide turns and forgiving transitions.", Vector3(0.0, 0.0, 7.0), Vector3(0.0, 0.0, -124.0))
+			_register_course_line("INSIDE TECHNICAL LINE", "WEST", "ADVANCED", "Compact bank-to-rail transfers demanding precise speed control.", Vector3(-8.0, 0.0, 7.0), Vector3(-8.0, 0.0, -122.0))
+			_add_ramp("Inside switchback entry", Vector3(4.6, 0.62, 7.0), Vector3(-8.0, 0.31, -22.0), -0.20, concrete)
+			_add_rail(-8.0, -29.0, -44.0, 0.78, 0.043)
+			_add_ledge(-8.0, -52.0, 8.0, 0.50)
+			_add_ramp("Inside canyon transfer", Vector3(4.8, 0.64, 6.4), Vector3(-8.0, 0.32, -66.0), 0.20, accent)
+			_add_rail_x(-13.0, -3.0, -82.0, 0.72, 0.04)
+			_add_ledge(-8.0, -101.0, 9.0, 0.46)
+			_register_course_line("OUTSIDE SPEED LINE", "EAST", "EXPERT", "High-speed bank transfers with longer commitment and larger landings.", Vector3(8.0, 0.0, 7.0), Vector3(8.0, 0.0, -122.0))
+			_add_ramp("Outside downhill bank", Vector3(5.2, 0.72, 8.0), Vector3(8.0, 0.36, -18.0), 0.20, dark_concrete)
+			_add_rail(8.0, -26.0, -43.0, 0.72, 0.04)
+			_add_ramp("Outside canyon kicker", Vector3(5.2, 0.74, 7.0), Vector3(8.0, 0.37, -59.0), -0.22, accent)
+			_add_rail_x(3.0, 13.0, -78.0, 0.74, 0.04)
+			_add_ramp("Outside ridge landing bank", Vector3(5.4, 0.62, 8.2), Vector3(8.0, 0.31, -98.0), 0.18, concrete)
+
+func _register_course_line(line_name: String, lane: String, difficulty: String, focus: String, entry: Vector3, exit: Vector3) -> void:
+	course_lines.append({
+		"name": line_name,
+		"lane": lane,
+		"difficulty": difficulty,
+		"focus": focus,
+		"entry": entry,
+		"exit": exit
+	})
 
 func _build_coast_course() -> void:
 	_register_spot_zone("COAST / ENTRY PLAZA", 0.0, -8.0, 66.0, 18.0)
@@ -503,6 +583,8 @@ func get_level_diagnostics() -> Dictionary:
 	return {
 		"name": level_name,
 		"sections": spot_zones.size(),
+		"course_lines": course_lines.size(),
+		"course_line_names": course_lines.map(func(line: Dictionary) -> String: return str(line.get("name", ""))),
 		"rails": rail_records.size(),
 		"mesh_details": find_children("*", "MeshInstance3D", true, false).size(),
 		"wind_nodes": wind_nodes.size(),
