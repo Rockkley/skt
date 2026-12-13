@@ -19,6 +19,9 @@ var wind_nodes: Array[Dictionary] = []
 var pulse_lights: Array[Dictionary] = []
 var wind_clock := 0.0
 var light_clock := 0.0
+const KENNEY_MODEL_ROOT := "res://assets/kenney_mini_skate/Models/GLB format"
+var kenney_model_cache: Dictionary = {}
+var imported_kenney_visuals := 0
 
 func configure(id: int) -> void:
 	level_id = clampi(id, 0, 3)
@@ -26,6 +29,7 @@ func configure(id: int) -> void:
 	rail_records.clear()
 	spot_zones.clear()
 	course_lines.clear()
+	imported_kenney_visuals = 0
 	wind_nodes.clear()
 	pulse_lights.clear()
 	wind_clock = 0.0
@@ -41,6 +45,82 @@ func configure(id: int) -> void:
 	_build_secondary_lines()
 	_build_finish_gate()
 	_build_route_details()
+
+func _load_kenney_model(asset_name: String) -> PackedScene:
+	if kenney_model_cache.has(asset_name):
+		return kenney_model_cache[asset_name] as PackedScene
+	var asset_path := KENNEY_MODEL_ROOT.path_join(asset_name + ".glb")
+	var packed := load(asset_path) as PackedScene
+	if packed != null:
+		kenney_model_cache[asset_name] = packed
+	return packed
+
+func _get_imported_model_bounds(root_node: Node3D) -> AABB:
+	var combined := AABB()
+	var has_bounds := false
+	var root_inverse := root_node.global_transform.affine_inverse()
+	for node in root_node.find_children("*", "VisualInstance3D", true, false):
+		if not node is VisualInstance3D:
+			continue
+		var visual := node as VisualInstance3D
+		var local_transform := root_inverse * visual.global_transform
+		var bounds := local_transform * visual.get_aabb()
+		if bounds.size.length() <= 0.0001:
+			continue
+		if has_bounds:
+			combined = combined.merge(bounds)
+		else:
+			combined = bounds
+			has_bounds = true
+	return combined
+
+func _add_kenney_visual(parent: Node3D, asset_name: String, node_name: String, target_size: Vector3, local_position: Vector3 = Vector3.ZERO, local_rotation: Vector3 = Vector3.ZERO) -> Node3D:
+	var packed := _load_kenney_model(asset_name)
+	if packed == null:
+		push_warning("Kenney model not available: " + asset_name)
+		return null
+	var instance := packed.instantiate() as Node3D
+	if instance == null:
+		push_warning("Kenney model could not be instantiated: " + asset_name)
+		return null
+	instance.name = node_name
+	instance.position = local_position
+	instance.rotation = local_rotation
+	parent.add_child(instance)
+	var bounds := _get_imported_model_bounds(instance)
+	if bounds.size.x <= 0.0001 or bounds.size.y <= 0.0001 or bounds.size.z <= 0.0001:
+		instance.queue_free()
+		push_warning("Kenney model has invalid bounds: " + asset_name)
+		return null
+	var scale_factor := Vector3(
+		target_size.x / bounds.size.x,
+		target_size.y / bounds.size.y,
+		target_size.z / bounds.size.z
+	)
+	instance.scale = scale_factor
+	# Centre X/Z and align the imported model's feet/base with the collision
+	# volume. Parent offsets are expressed in the obstacle's local space.
+	instance.position += Vector3(
+		-bounds.get_center().x * scale_factor.x,
+		-bounds.position.y * scale_factor.y,
+		-bounds.get_center().z * scale_factor.z
+	)
+	for node in instance.find_children("*", "VisualInstance3D", true, false):
+		if node is VisualInstance3D:
+			var visual := node as VisualInstance3D
+			visual.visible = true
+			visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+			visual.layers = 1
+	imported_kenney_visuals += 1
+	return instance
+
+func _ramp_asset_for_name(name_value: String) -> String:
+	var lower_name := name_value.to_lower()
+	if "bowl" in lower_name or "transition" in lower_name or "quarter" in lower_name:
+		return "half-pipe"
+	if "kicker" in lower_name or "launch" in lower_name or "takeoff" in lower_name:
+		return "obstacle-end"
+	return "obstacle-middle"
 
 func _build_materials() -> void:
 	concrete = _mat(Color("a5a69f"), 0.88)
@@ -148,28 +228,34 @@ func _add_rail(x: float, z_start: float, z_end: float, height: float = 0.78, rad
 	var length := absf(z_end - z_start)
 	var center_z := (z_start + z_end) * 0.5
 	var body := StaticBody3D.new()
-	body.name = "Skate rail"
+	body.name = "Kenney high skate rail"
 	body.position = Vector3(x, height, center_z)
-	body.rotation.x = PI * 0.5
 	add_child(body)
-	var rail_mesh := MeshInstance3D.new()
-	var cylinder := CylinderMesh.new()
-	cylinder.top_radius = radius
-	cylinder.bottom_radius = radius
-	cylinder.height = length
-	cylinder.radial_segments = 16
-	rail_mesh.mesh = cylinder
-	rail_mesh.material_override = metal
-	body.add_child(rail_mesh)
 	var rail_shape := CollisionShape3D.new()
 	var cylinder_shape := CylinderShape3D.new()
 	cylinder_shape.radius = radius
 	cylinder_shape.height = length
 	rail_shape.shape = cylinder_shape
+	rail_shape.rotation.x = PI * 0.5
 	body.add_child(rail_shape)
-	for z in [z_start + 0.18, z_end - 0.18]:
-		var leg := _add_visual_box("Rail support", Vector3(0.075, height, 0.075), Vector3(x, height * 0.5, z), metal)
-		leg.material_override = metal
+	var imported := _add_kenney_visual(
+		body, "rail-high", "Imported high rail",
+		Vector3(maxf(radius * 2.0, 0.09), height, length),
+		Vector3(0.0, -height, 0.0)
+	)
+	if imported == null:
+		var rail_mesh := MeshInstance3D.new()
+		var cylinder := CylinderMesh.new()
+		cylinder.top_radius = radius
+		cylinder.bottom_radius = radius
+		cylinder.height = length
+		cylinder.radial_segments = 16
+		rail_mesh.mesh = cylinder
+		rail_mesh.material_override = metal
+		rail_mesh.rotation.x = PI * 0.5
+		body.add_child(rail_mesh)
+		for z in [z_start + 0.18, z_end - 0.18]:
+			_add_visual_box("Rail support", Vector3(0.075, height, 0.075), Vector3(x, height * 0.5, z), metal)
 	rail_records.append({"x": x, "z_min": minf(z_start, z_end), "z_max": maxf(z_start, z_end), "height": height})
 
 func get_rail_near(position_value: Vector3, max_distance: float = 1.25) -> Dictionary:
@@ -191,38 +277,65 @@ func get_rail_near(position_value: Vector3, max_distance: float = 1.25) -> Dicti
 	return best
 
 func _add_ramp(name_value: String, size: Vector3, position_value: Vector3, pitch: float, material: Material) -> void:
-	_add_static_box(name_value, size, position_value, material, Vector3(pitch, 0.0, 0.0))
-	_add_visual_box(name_value + " coping", Vector3(size.x + 0.06, 0.07, 0.10), position_value + Vector3(0.0, size.y * 0.5 + 0.045, -size.z * 0.5), metal)
+	var body := _add_static_box(name_value, size, position_value, material, Vector3(pitch, 0.0, 0.0))
+	var primitive_mesh := body.get_node_or_null("MeshInstance3D") as MeshInstance3D
+	if primitive_mesh != null:
+		primitive_mesh.visible = false
+	var imported := _add_kenney_visual(
+		body, _ramp_asset_for_name(name_value), "Imported skate transition",
+		size, Vector3(0.0, -size.y * 0.5, 0.0)
+	)
+	if imported == null and primitive_mesh != null:
+		primitive_mesh.visible = true
+		_add_visual_box(name_value + " coping", Vector3(size.x + 0.06, 0.07, 0.10), Vector3(0.0, size.y * 0.5 + 0.045, -size.z * 0.5), metal)
 
 func _add_ledge(x: float, z: float, length: float, height: float = 0.48) -> void:
-	_add_static_box("Granite ledge", Vector3(0.82, height, length), Vector3(x, height * 0.5, z), dark_concrete)
+	var size := Vector3(0.82, height, length)
+	var body := _add_static_box("Granite ledge", size, Vector3(x, height * 0.5, z), dark_concrete)
+	var primitive_mesh := body.get_node_or_null("MeshInstance3D") as MeshInstance3D
+	if primitive_mesh != null:
+		primitive_mesh.visible = false
+	var imported := _add_kenney_visual(
+		body, "obstacle-box", "Imported waxed grind box",
+		size, Vector3(0.0, -height * 0.5, 0.0)
+	)
+	if imported == null and primitive_mesh != null:
+		primitive_mesh.visible = true
 	_add_visual_box("Ledge waxed edge", Vector3(0.86, 0.035, length + 0.03), Vector3(x, height + 0.012, z), metal)
 
 func _add_rail_x(x_start: float, x_end: float, z: float, height: float = 0.76, radius: float = 0.04) -> void:
 	var length := absf(x_end - x_start)
 	var center_x := (x_start + x_end) * 0.5
 	var body := StaticBody3D.new()
-	body.name = "Crosswise skate rail"
+	body.name = "Imported crosswise skate rail"
 	body.position = Vector3(center_x, height, z)
-	body.rotation.z = PI * 0.5
 	add_child(body)
-	var rail_mesh := MeshInstance3D.new()
-	var cylinder := CylinderMesh.new()
-	cylinder.top_radius = radius
-	cylinder.bottom_radius = radius
-	cylinder.height = length
-	cylinder.radial_segments = 16
-	rail_mesh.mesh = cylinder
-	rail_mesh.material_override = metal
-	body.add_child(rail_mesh)
 	var rail_shape := CollisionShape3D.new()
 	var cylinder_shape := CylinderShape3D.new()
 	cylinder_shape.radius = radius
 	cylinder_shape.height = length
 	rail_shape.shape = cylinder_shape
+	rail_shape.rotation.z = PI * 0.5
 	body.add_child(rail_shape)
-	for x in [x_start + 0.18, x_end - 0.18]:
-		_add_visual_box("Cross rail support", Vector3(0.075, height, 0.075), Vector3(x, height * 0.5, z), metal)
+	var imported := _add_kenney_visual(
+		body, "rail-high", "Imported crosswise high rail",
+		Vector3(maxf(radius * 2.0, 0.09), height, length),
+		Vector3(0.0, -height, 0.0),
+		Vector3(0.0, PI * 0.5, 0.0)
+	)
+	if imported == null:
+		var rail_mesh := MeshInstance3D.new()
+		var cylinder := CylinderMesh.new()
+		cylinder.top_radius = radius
+		cylinder.bottom_radius = radius
+		cylinder.height = length
+		cylinder.radial_segments = 16
+		rail_mesh.mesh = cylinder
+		rail_mesh.material_override = metal
+		rail_mesh.rotation.z = PI * 0.5
+		body.add_child(rail_mesh)
+		for x in [x_start + 0.18, x_end - 0.18]:
+			_add_visual_box("Cross rail support", Vector3(0.075, height, 0.075), Vector3(x, height * 0.5, z), metal)
 	rail_records.append({"orientation": "x", "x_min": minf(x_start, x_end), "x_max": maxf(x_start, x_end), "x": center_x, "z": z, "height": height})
 
 func _build_open_wings() -> void:
@@ -485,10 +598,13 @@ func _add_traffic_cone(position_value: Vector3) -> void:
 	_add_visual_mesh("Cone reflector", band, _mat(Color("f4e8d1"), 0.45), position_value + Vector3(0.0, 0.31, 0.0))
 
 func _add_pallet(position_value: Vector3) -> void:
-	for i in range(4):
-		_add_visual_box("Pallet deck board", Vector3(1.45, 0.09, 0.18), position_value + Vector3(0.0, 0.17, -0.27 + float(i) * 0.18), wood)
-	for x in [-0.48, 0.0, 0.48]:
-		_add_visual_box("Pallet runner", Vector3(0.16, 0.16, 0.72), position_value + Vector3(x, 0.08, 0.0), rust)
+	var imported := _add_kenney_visual(self, "pallet", "Imported wooden freight pallet",
+		Vector3(1.45, 0.28, 0.72), position_value)
+	if imported == null:
+		for i in range(4):
+			_add_visual_box("Pallet deck board", Vector3(1.45, 0.09, 0.18), position_value + Vector3(0.0, 0.17, -0.27 + float(i) * 0.18), wood)
+		for x in [-0.48, 0.0, 0.48]:
+			_add_visual_box("Pallet runner", Vector3(0.16, 0.16, 0.72), position_value + Vector3(x, 0.08, 0.0), rust)
 
 func _add_barrel(position_value: Vector3, color: Color) -> void:
 	var material := _mat(color, 0.58, 0.28)
@@ -582,6 +698,7 @@ func _build_route_details() -> void:
 func get_level_diagnostics() -> Dictionary:
 	return {
 		"name": level_name,
+		"kenney_visuals": imported_kenney_visuals,
 		"sections": spot_zones.size(),
 		"course_lines": course_lines.size(),
 		"course_line_names": course_lines.map(func(line: Dictionary) -> String: return str(line.get("name", ""))),
@@ -805,7 +922,18 @@ func _add_stair_set(position_value: Vector3, count: int, step_height: float, ste
 	for i in range(count):
 		var height := (i + 1) * step_height
 		var z := position_value.z - i * step_depth
-		_add_static_box("Concrete stair", Vector3(3.0, height, step_depth + 0.025), Vector3(position_value.x, height * 0.5, z), concrete)
+		var step_body := _add_static_box("Concrete stair", Vector3(3.0, height, step_depth + 0.025), Vector3(position_value.x, height * 0.5, z), concrete)
+		var primitive_mesh := step_body.get_node_or_null("MeshInstance3D") as MeshInstance3D
+		if primitive_mesh != null:
+			primitive_mesh.visible = false
+	var stair_size := Vector3(3.0, count * step_height, count * step_depth)
+	var stair_center := Vector3(position_value.x, 0.0, position_value.z - (count - 1) * step_depth * 0.5)
+	var imported_steps := _add_kenney_visual(self, "steps", "Imported modular stair set", stair_size, stair_center)
+	if imported_steps == null:
+		for i in range(count):
+			var height := (i + 1) * step_height
+			var z := position_value.z - i * step_depth
+			_add_visual_box("Fallback visible stair", Vector3(3.0, height, step_depth + 0.025), Vector3(position_value.x, height * 0.5, z), concrete)
 	_add_rail(position_value.x + side * 1.85, position_value.z + 0.2, position_value.z - count * step_depth, 0.65 + count * step_height * 0.50, 0.04)
 
 func _add_bus_shelter(position_value: Vector3) -> void:
