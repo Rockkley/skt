@@ -1478,7 +1478,7 @@ func _configure_ragdoll_joint(physical: PhysicalBone3D, bone_name: String) -> vo
 	elif bone_name in ["leftleg", "rightleg"]:
 		swing_span = 36.0
 		twist_span = 16.0
-	elif "arm" in bone_name and not "forearm" in bone_name:
+	elif "arm" in bone_name and bone_name not in ["leftforearm", "rightforearm"]:
 		swing_span = 68.0
 		twist_span = 34.0
 	elif "forearm" in bone_name:
