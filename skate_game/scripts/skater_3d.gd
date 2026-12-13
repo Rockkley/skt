@@ -73,6 +73,11 @@ var grind_spark_clock := 0.0
 var wheel_dust_clock := 0.0
 var dust_trail_clock := 0.0
 var combo_multiplier := 1.0
+var roll_audio_player: AudioStreamPlayer3D
+var pelvis_pitch_spring := Vector2.ZERO
+var pelvis_roll_spring := Vector2.ZERO
+var chest_pitch_spring := Vector2.ZERO
+var head_yaw_spring := Vector2.ZERO
 
 func _ready() -> void:
 	_setup_input()
@@ -80,6 +85,7 @@ func _ready() -> void:
 	_build_board()
 	_build_skater()
 	_build_contact_shadow()
+	_build_rolling_audio()
 	floor_snap_length = 0.28
 	floor_max_angle = deg_to_rad(48.0)
 	motion_mode = CharacterBody3D.MOTION_MODE_GROUNDED
@@ -103,6 +109,46 @@ func _bind_action(action_name: String, keys: Array) -> void:
 		event.physical_keycode = int(key)
 		if not InputMap.action_has_event(action_name, event):
 			InputMap.action_add_event(action_name, event)
+
+func _build_rolling_audio() -> void:
+	var sample_rate := 22050
+	var sample_count := int(sample_rate * 0.40)
+	var pcm := PackedByteArray()
+	pcm.resize(sample_count * 2)
+	for index in range(sample_count):
+		var t := float(index) / float(sample_rate)
+		var fade := minf(1.0, minf(float(index) / 90.0, float(sample_count - index) / 90.0))
+		var rumble := sin(TAU * 43.0 * t) * 0.22 + sin(TAU * 71.0 * t) * 0.12 + sin(TAU * 113.0 * t) * 0.06
+		var grit := randf_range(-1.0, 1.0) * 0.035
+		var sample := clampf((rumble + grit) * fade, -1.0, 1.0)
+		pcm.encode_s16(index * 2, int(sample * 32767.0))
+	var stream := AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate = sample_rate
+	stream.stereo = false
+	stream.data = pcm
+	stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	stream.loop_begin = 0
+	stream.loop_end = sample_count
+	roll_audio_player = AudioStreamPlayer3D.new()
+	roll_audio_player.name = "Continuous wheel roll"
+	roll_audio_player.stream = stream
+	roll_audio_player.volume_db = -54.0
+	roll_audio_player.unit_size = 6.0
+	roll_audio_player.max_distance = 48.0
+	roll_audio_player.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
+	add_child(roll_audio_player)
+	roll_audio_player.play()
+
+func _update_rolling_audio(delta: float) -> void:
+	if not is_instance_valid(roll_audio_player):
+		return
+	var speed_ratio := clampf(absf(longitudinal_speed) / MAX_SPEED, 0.0, 1.0)
+	var target_volume := lerpf(-54.0, -19.0, pow(speed_ratio, 0.72))
+	if grinding:
+		target_volume = maxf(target_volume, -21.0)
+	roll_audio_player.volume_db = lerpf(roll_audio_player.volume_db, target_volume, 1.0 - exp(-4.5 * delta))
+	roll_audio_player.pitch_scale = lerpf(roll_audio_player.pitch_scale, 0.72 + speed_ratio * 0.64, 1.0 - exp(-5.0 * delta))
 
 func _build_collision() -> void:
 	player_collision = CollisionShape3D.new()
@@ -436,6 +482,16 @@ func _set_hero_bone_pose(bone_name: String, euler: Vector3, blend: float) -> voi
 	var target := rest_rotation * Quaternion.from_euler(euler)
 	hero_skeleton.set_bone_pose_rotation(index, current.slerp(target, blend))
 
+func _spring_scalar(state: Vector2, target: float, frequency: float, delta: float) -> Vector2:
+	# Exact critically-damped spring integration stays stable across variable mobile FPS.
+	var omega := TAU * frequency
+	var displacement := state.x - target
+	var temp := (state.y + omega * displacement) * delta
+	var decay := exp(-omega * delta)
+	var next_value := target + (displacement + temp) * decay
+	var next_velocity := (state.y - omega * temp) * decay
+	return Vector2(next_value, next_velocity)
+
 func _update_hero_bones(delta: float, grounded: bool, crouch: float, stride: float, push_pose: bool) -> void:
 	var blend := 1.0 - exp(-13.5 * delta)
 	var speed_ratio := clampf(absf(longitudinal_speed) / MAX_SPEED, 0.0, 1.0)
@@ -465,16 +521,23 @@ func _update_hero_bones(delta: float, grounded: bool, crouch: float, stride: flo
 	var stance := (0.18 + speed_ratio * 0.11) if grounded else (0.13 + air_arc * 0.16)
 	stance += pop * 0.20 + landing * 0.32 + manual_weight * 0.08
 	stance = maxf(stance, crouch * 0.68)
-	var chest_pitch := 0.15 + stance * 0.28 - manual_weight * 0.18
-	var pelvis_pitch := 0.16 + stance * 0.34
-	var pelvis_roll := -turn_load * 0.14 + idle_sway
+	var target_chest_pitch := 0.20 + stance * 0.34 - manual_weight * 0.16
+	var target_pelvis_pitch := 0.18 + stance * 0.40
+	var target_pelvis_roll := -turn_load * 0.20 + idle_sway
+	pelvis_pitch_spring = _spring_scalar(pelvis_pitch_spring, target_pelvis_pitch, 4.8, delta)
+	pelvis_roll_spring = _spring_scalar(pelvis_roll_spring, target_pelvis_roll, 4.2, delta)
+	chest_pitch_spring = _spring_scalar(chest_pitch_spring, target_chest_pitch, 4.5, delta)
+	var pelvis_pitch := pelvis_pitch_spring.x
+	var pelvis_roll := pelvis_roll_spring.x
+	var chest_pitch := chest_pitch_spring.x
 
 	_set_hero_bone_pose("hips", Vector3(pelvis_pitch, 0.0, pelvis_roll), blend)
-	_set_hero_bone_pose("spine", Vector3(chest_pitch + breath, -turn_load * 0.10, -pelvis_roll * 0.72), blend)
+	_set_hero_bone_pose("spine", Vector3(chest_pitch + breath, -turn_load * 0.14, -pelvis_roll * 0.78), blend)
 	_set_hero_bone_pose("spine1", Vector3(0.09 + stance * 0.14 + breath * 0.5, -turn_load * 0.16, -pelvis_roll * 0.42), blend)
 	_set_hero_bone_pose("spine2", Vector3(-0.035 - landing * 0.05, -turn_load * 0.08, pelvis_roll * 0.18), blend)
 	_set_hero_bone_pose("neck", Vector3(-0.035, -turn_load * 0.18, turn_load * 0.08), blend)
-	_set_hero_bone_pose("head", Vector3(0.025, -turn_load * 0.24, turn_load * 0.04), blend)
+	head_yaw_spring = _spring_scalar(head_yaw_spring, -turn_load * 0.28, 5.2, delta)
+	_set_hero_bone_pose("head", Vector3(0.025, head_yaw_spring.x, turn_load * 0.05), blend)
 
 	# Arms are asymmetric counterweights, not decorative horizontal wings.
 	var arm_drop := 0.98 + (0.12 if not grounded else 0.0)
@@ -692,6 +755,7 @@ func _physics_process(delta: float) -> void:
 	if bailed_state:
 		bail_clock -= delta
 		_update_contact_shadow(delta)
+		_update_rolling_audio(delta)
 		if bail_clock <= 0.0:
 			_respawn()
 		return
@@ -706,6 +770,7 @@ func _physics_process(delta: float) -> void:
 		_process_grind(delta)
 		_update_pose(delta, false)
 		_update_contact_shadow(delta)
+		_update_rolling_audio(delta)
 		return
 
 	var keyboard_steer := Input.get_axis("steer_left", "steer_right")
@@ -807,6 +872,7 @@ func _physics_process(delta: float) -> void:
 
 	_update_pose(delta, is_on_floor())
 	_update_contact_shadow(delta)
+	_update_rolling_audio(delta)
 	if is_on_floor() and not grinding and absf(longitudinal_speed) > 5.5:
 		wheel_dust_clock += delta
 		if wheel_dust_clock >= 0.32:
