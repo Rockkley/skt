@@ -92,14 +92,15 @@ func _run_test() -> void:
 		push_error("3D smoke test: hand-held board mesh or its duplicate outline is still visible")
 		quit(1)
 		return
+	var board_pivot := found_skater.get_node_or_null("Skateboard") as Node3D
 	var imported_board := found_skater.get_node_or_null("Skateboard/Imported textured skateboard") as Node3D
-	if imported_board == null:
+	if board_pivot == null or imported_board == null:
 		push_error("3D smoke test: board pivot model missing")
 		quit(1)
 		return
-	var board_bounds: AABB = found_skater.call("_get_visual_bounds", imported_board)
+	var board_bounds: AABB = found_skater.call("_get_visual_bounds", board_pivot)
 	if board_bounds.get_center().length() > 0.035:
-		push_error("3D smoke test: imported skateboard is not centred on its spin pivot: " + str(board_bounds.get_center()))
+		push_error("3D smoke test: skateboard geometry is not centred on its rotating parent pivot: " + str(board_bounds.get_center()))
 		quit(1)
 		return
 	var hero_skeleton := _find_skeleton(character)
