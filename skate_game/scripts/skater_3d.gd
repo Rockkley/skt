@@ -1078,7 +1078,7 @@ func _physics_process(delta: float) -> void:
 			if is_instance_valid(authored_animation_player):
 				authored_animation_ready = true
 				_play_authored_skate_animation("skate-stand", 0.08, 1.0)
-			message_changed.emit("BACK ON THE BOARD  ·  PUSH")
+			message_changed.emit("GETTING BACK UP  ·  RECOVERY" if recovery_active else "BACK ON THE BOARD  ·  PUSH")
 		_update_contact_shadow(delta)
 		_update_rolling_audio(delta)
 		return
