@@ -1420,7 +1420,7 @@ func _spawn_skeletal_ragdoll(inherited_velocity: Vector3) -> void:
 		for physical in ragdoll_physical_bones:
 			if physical.get_bone_id() >= 0:
 				mapped_bones.append(physical)
-				mapped_names[_canonical_bone_name(physical.get_bone_name())] = true
+				mapped_names[_canonical_bone_name(str(physical.get("bone_name")))] = true
 		if mapped_bones.size() == _required_ragdoll_bones().size():
 			break
 	ragdoll_physical_bones = mapped_bones
@@ -1576,7 +1576,7 @@ func _apply_ragdoll_impulse(inherited_velocity: Vector3) -> void:
 			continue
 		physical.set_linear_velocity(inherited_motion)
 		physical.set_angular_velocity(Vector3.ZERO)
-		if _canonical_bone_name(physical.get_bone_name()) == "hips":
+		if _canonical_bone_name(str(physical.get("bone_name"))) == "hips":
 			pelvis = physical
 	if pelvis == null:
 		push_error("Skater ragdoll could not find its pelvis body for impact transfer.")
