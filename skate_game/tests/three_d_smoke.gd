@@ -50,6 +50,19 @@ func _run_test() -> void:
 		push_error("3D smoke test: Camera3D missing")
 		quit(1)
 		return
+	var movement_tuning: Dictionary = found_skater.call("get_movement_tuning")
+	var max_speed := float(movement_tuning["max_speed"])
+	var ollie_impulse := float(movement_tuning["ollie_impulse"])
+	var gravity := float(movement_tuning["gravity"])
+	if max_speed > 12.0 or max_speed < 9.0:
+		push_error("3D smoke test: skate top speed is outside the intended 9-12 m/s range: " + str(max_speed))
+		quit(1)
+		return
+	if ollie_impulse > 5.8 or ollie_impulse < 4.8 or pow(ollie_impulse, 2.0) / (2.0 * gravity) > 0.82:
+		push_error("3D smoke test: ollie impulse still produces an excessive jump")
+		quit(1)
+		return
+
 	var joystick := main.find_child("TrickJoystick", true, false) as Control
 	if joystick == null:
 		push_error("3D smoke test: context-aware trick joystick missing")
@@ -206,6 +219,38 @@ func _run_test() -> void:
 		push_error("3D smoke test: active pushing leg does not extend behind the stance foot")
 		quit(1)
 		return
+
+	# The rolling pose stays in a turned skate stance. Ground contact is driven
+	# by an explicit push action, not by alternating the legs like a walk cycle.
+	var ride_visual := found_skater.get_node_or_null("Skater model") as Node3D
+	found_skater.call("_update_pose", 0.16, true)
+	var ride_yaw := ride_visual.rotation.y if ride_visual != null else 0.0
+	if absf(ride_yaw) < 0.30 or absf(ride_yaw) > 0.70:
+		push_error("3D smoke test: rolling pose is not a sideways skate stance: " + str(ride_yaw))
+		quit(1)
+		return
+
+	# Compare one airborne pose with and without a kickflip. Both the lead and
+	# rear knees must visibly react during the flick/catch window.
+	found_skater.set("air_time", 0.20)
+	found_skater.set("air_duration_estimate", 0.68)
+	found_skater.set("trick_active", false)
+	found_skater.call("_update_hero_bones", 0.15, false, 0.18, 0.0, false)
+	var baseline_left_knee := hero_skeleton.get_bone_pose_rotation(int(bone_map["leftleg"])).get_euler().x
+	var baseline_right_knee := hero_skeleton.get_bone_pose_rotation(int(bone_map["rightleg"])).get_euler().x
+	found_skater.set("trick_active", true)
+	found_skater.set("trick_name", "KICKFLIP")
+	found_skater.set("trick_flip", 1.0)
+	found_skater.set("trick_shove", 0.0)
+	found_skater.set("trick_clock", float(found_skater.get("trick_duration")) * 0.5)
+	found_skater.call("_update_hero_bones", 0.15, false, 0.18, 0.0, false)
+	var trick_left_knee := hero_skeleton.get_bone_pose_rotation(int(bone_map["leftleg"])).get_euler().x
+	var trick_right_knee := hero_skeleton.get_bone_pose_rotation(int(bone_map["rightleg"])).get_euler().x
+	if trick_left_knee < baseline_left_knee + 0.18 or trick_right_knee < baseline_right_knee + 0.10:
+		push_error("3D smoke test: kickflip lead/rear leg articulation is too subtle")
+		quit(1)
+		return
+	found_skater.set("trick_active", false)
 	# The same stick sector has different effects depending on grounded/air state.
 	var trick_expectations := [
 		[Vector2(-1.0, 0.0), "KICKFLIP", 1.0, 0.0],
@@ -235,16 +280,16 @@ func _run_test() -> void:
 	found_skater.set("queued_jump_type", "OLLIE")
 	found_skater.set("coyote_clock", 0.12)
 	found_skater.call("_consume_ground_jump_request")
-	if float(found_skater.velocity.y) < 6.0:
-		push_error("3D smoke test: stationary ollie was rejected or produced no pop")
+	if float(found_skater.velocity.y) < 4.8 or float(found_skater.velocity.y) > 5.6:
+		push_error("3D smoke test: stationary ollie impulse is outside the controlled range")
 		quit(1)
 		return
 	found_skater.set("velocity", Vector3.ZERO)
 	found_skater.set("queued_jump_type", "NOLLIE")
 	found_skater.set("coyote_clock", 0.12)
 	found_skater.call("_consume_ground_jump_request")
-	if float(found_skater.velocity.y) < 6.0:
-		push_error("3D smoke test: stationary nollie was rejected or produced no pop")
+	if float(found_skater.velocity.y) < 4.6 or float(found_skater.velocity.y) > 5.5:
+		push_error("3D smoke test: stationary nollie impulse is outside the controlled range")
 		quit(1)
 		return
 	found_skater.set("velocity", Vector3.ZERO)
@@ -295,10 +340,10 @@ func _run_test() -> void:
 		quit(1)
 		return
 	if found_level.get_node_or_null("West launch bank") == null or found_level.get_node_or_null("East quarter transition") == null:
-		push_error("3D smoke test: open side skate zones are missing")
+		push_error("3D smoke test: separated coastline skate spots are missing")
 		quit(1)
 		return
-	var cross_rail: Dictionary = found_level.call("get_rail_near", Vector3(-24.0, 0.7, -26.0), 1.25)
+	var cross_rail: Dictionary = found_level.call("get_rail_near", Vector3(-27.0, 0.7, -51.0), 1.25)
 	if cross_rail.is_empty() or str(cross_rail.get("orientation", "")) != "x":
 		push_error("3D smoke test: crosswise rail is not available for grinding")
 		quit(1)
@@ -313,6 +358,34 @@ func _run_test() -> void:
 		push_error("3D smoke test: animated water material missing")
 		quit(1)
 		return
+
+	# Build all four level layouts and verify their registered skate spots remain
+	# separated instead of overlapping one another.
+	var level_script := load("res://scripts/level_3d.gd") as Script
+	if level_script == null:
+		push_error("3D smoke test: level layout script failed to load")
+		quit(1)
+		return
+	for level_index in range(4):
+		var layout_probe := level_script.new() as Node3D
+		root.add_child(layout_probe)
+		layout_probe.call("configure", level_index)
+		var zones: Array = layout_probe.get("spot_zones")
+		if zones.size() < 3:
+			push_error("3D smoke test: level " + str(level_index) + " does not have enough distinct skate zones")
+			quit(1)
+			return
+		for zone_index in range(zones.size()):
+			var zone_a: Dictionary = zones[zone_index]
+			var bounds_a: Rect2 = zone_a["bounds"]
+			for other_index in range(zone_index + 1, zones.size()):
+				var zone_b: Dictionary = zones[other_index]
+				var bounds_b: Rect2 = zone_b["bounds"]
+				if bounds_a.grow(1.5).intersects(bounds_b.grow(1.5)):
+					push_error("3D smoke test: overlapping skate zones in level " + str(level_index) + ": " + str(zone_a["name"]) + " / " + str(zone_b["name"]))
+					quit(1)
+					return
+		layout_probe.queue_free()
 
 	# All seven gestures should complete within one fast, readable board flick.
 	var combo_names: Array = found_skater.get("combo_names")

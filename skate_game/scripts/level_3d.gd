@@ -3,6 +3,7 @@ extends Node3D
 var level_id := 0
 var level_name := "COASTLINE PLAZA"
 var rail_records: Array[Dictionary] = []
+var spot_zones: Array[Dictionary] = []
 var finish_z := -124.0
 
 var concrete: StandardMaterial3D
@@ -19,6 +20,10 @@ var wind_clock := 0.0
 func configure(id: int) -> void:
 	level_id = clampi(id, 0, 3)
 	level_name = ["COASTLINE PLAZA", "CITY STREET", "FREIGHT YARD", "HILLSIDE RUN"][level_id]
+	rail_records.clear()
+	spot_zones.clear()
+	wind_nodes.clear()
+	wind_clock = 0.0
 	_build_materials()
 	_build_ground()
 	match level_id:
@@ -210,133 +215,151 @@ func _add_rail_x(x_start: float, x_end: float, z: float, height: float = 0.76, r
 	rail_records.append({"orientation": "x", "x_min": minf(x_start, x_end), "x_max": maxf(x_start, x_end), "x": center_x, "z": z, "height": height})
 
 func _build_open_wings() -> void:
-	# Multiple interlinked skate lines: plaza hubs, banks, ledges and transfers.
-	_add_ramp("West launch bank", Vector3(5.6, 0.58, 6.2), Vector3(-23.0, 0.29, -15.0), -0.20, concrete)
-	_add_static_box("West manual pad", Vector3(5.0, 0.34, 7.2), Vector3(-24.0, 0.17, -34.0), dark_concrete)
-	_add_rail_x(-30.0, -18.0, -26.0, 0.76)
-	_add_ledge(-30.0, -47.0, 8.0, 0.54)
-	_add_static_box("West diagonal pad", Vector3(4.8, 0.42, 6.6), Vector3(-37.0, 0.21, -33.0), dark_concrete, Vector3(0.0, 0.0, -0.10))
+	# The centre line stays open for speed and approach distance. Obstacles are
+	# grouped into separate, themed spots with clear landing and roll-away space.
+	match level_id:
+		0:
+			_register_spot_zone("COAST WEST LEDGE LINE", -27.0, -47.0, 18.0, 42.0)
+			_add_ramp("West launch bank", Vector3(5.6, 0.48, 5.8), Vector3(-27.0, 0.24, -30.0), -0.18, concrete)
+			_add_static_box("West manual pad", Vector3(4.8, 0.32, 7.0), Vector3(-27.0, 0.16, -45.0), dark_concrete)
+			_add_rail_x(-33.0, -21.0, -51.0, 0.72)
+			_add_ledge(-27.0, -64.0, 8.0, 0.48)
 
-	_add_stair_set(Vector3(24.0, 0.0, -25.0), 6, 0.17, 0.40, 1.0)
-	_add_rail_x(18.0, 31.0, -34.5, 0.82)
-	_add_ramp("East quarter transition", Vector3(6.2, 0.66, 6.8), Vector3(29.0, 0.33, -51.0), 0.20, accent)
-	_add_ledge(35.0, -62.0, 9.0, 0.62)
+			_register_spot_zone("COAST EAST STAIR PLAZA", 28.0, -48.0, 20.0, 42.0)
+			_add_stair_set(Vector3(26.0, 0.0, -37.0), 6, 0.16, 0.40, 1.0)
+			_add_ledge(35.0, -63.0, 9.0, 0.56)
 
-	_add_static_box("South transfer platform", Vector3(7.5, 0.28, 8.0), Vector3(0.0, 0.14, -12.5), dark_concrete)
-	_add_rail_x(-8.5, 8.5, -18.5, 0.68)
-	_add_ramp("Southwest kicker", Vector3(4.8, 0.44, 4.8), Vector3(-10.5, 0.22, -8.0), -0.16, concrete)
-	_add_ramp("Southeast kicker", Vector3(4.8, 0.44, 4.8), Vector3(10.5, 0.22, -8.0), 0.16, concrete)
+			_register_spot_zone("COAST WEST QUARTER", -29.0, -99.0, 20.0, 26.0)
+			_add_ramp("West quarter transition", Vector3(6.0, 0.64, 7.0), Vector3(-29.0, 0.32, -96.0), 0.18, accent)
+			_add_rail(-20.0, -88.0, -109.0, 0.72)
 
-	_add_ramp("North hip transfer", Vector3(7.2, 0.74, 7.0), Vector3(0.0, 0.37, -67.0), -0.24, dark_concrete)
-	_add_rail_x(-11.0, 11.0, -76.0, 0.74, 0.045)
-	_add_ledge(12.5, -88.0, 11.0, 0.58)
-	_add_ledge(-13.0, -95.0, 13.0, 0.48)
-	_add_stair_set(Vector3(-21.0, 0.0, -83.0), 5, 0.16, 0.42, -1.0)
-	_add_ramp("South quarter transition", Vector3(6.0, 0.72, 7.8), Vector3(25.0, 0.36, -12.0), 0.23, accent)
-	_add_rail_x(18.0, 32.0, -19.0, 0.76)
-	_add_visual_box("Painted plaza stripe", Vector3(0.10, 0.012, 34.0), Vector3(0.0, -0.018, -43.0), accent)
-	_add_visual_box("Painted plaza stripe", Vector3(0.10, 0.012, 34.0), Vector3(42.0, -0.018, -43.0), accent)
-	_add_visual_box("Spot marker west", Vector3(3.4, 0.018, 0.16), Vector3(-43.0, -0.015, -24.0), accent)
-	_add_visual_box("Spot marker east", Vector3(3.4, 0.018, 0.16), Vector3(43.0, -0.015, -46.0), accent)
-	_add_bench(Vector3(-48.0, 0.0, -15.0))
-	_add_bench(Vector3(48.0, 0.0, -72.0))
-	_add_bollard(Vector3(-45.0, 0.0, -53.0))
-	_add_bollard(Vector3(45.0, 0.0, -27.0))
+			_register_spot_zone("COAST EAST TRANSFER", 30.0, -103.0, 20.0, 26.0)
+			_add_ramp("East quarter transition", Vector3(6.2, 0.62, 7.2), Vector3(30.0, 0.31, -99.0), -0.18, concrete)
+			_add_rail_x(22.0, 38.0, -112.0, 0.70)
+		1:
+			_register_spot_zone("CITY WEST STAIR SET", -9.0, -40.0, 16.0, 24.0)
+			_add_stair_set(Vector3(-9.0, 0.0, -34.0), 7, 0.18, 0.38, -1.0)
+			_add_ledge(-8.0, -50.0, 8.0, 0.52)
+
+			_register_spot_zone("CITY EAST HUBBA", 9.0, -72.0, 18.0, 24.0)
+			_add_ledge(9.0, -70.0, 11.0, 0.62)
+			_add_rail(16.0, -62.0, -82.0, 0.74)
+
+			_register_spot_zone("CITY WEST GAP", -9.0, -105.0, 18.0, 24.0)
+			_add_ramp("Street gap bank", Vector3(4.4, 0.48, 5.0), Vector3(-9.0, 0.24, -104.0), -0.20, dark_concrete)
+			_add_rail_x(-16.0, -2.0, -115.0, 0.66)
+
+			_register_spot_zone("CITY EAST TECHNICAL SET", 10.0, -136.0, 18.0, 22.0)
+			_add_stair_set(Vector3(9.0, 0.0, -129.0), 5, 0.16, 0.38, 1.0)
+			_add_ledge(17.0, -145.0, 8.0, 0.50)
+		2:
+			_register_spot_zone("FREIGHT WEST MANUAL LANE", -27.0, -44.0, 20.0, 28.0)
+			_add_static_box("West loading manual pad", Vector3(5.0, 0.34, 9.0), Vector3(-27.0, 0.17, -42.0), dark_concrete)
+			_add_rail(-20.0, -33.0, -55.0, 0.78)
+			_add_ledge(-33.0, -57.0, 8.0, 0.48)
+
+			_register_spot_zone("FREIGHT EAST DOCK", 28.0, -81.0, 22.0, 34.0)
+			_add_ramp("Dock approach", Vector3(5.4, 0.62, 7.2), Vector3(28.0, 0.31, -70.0), -0.18, concrete)
+			_add_static_box("Loading dock", Vector3(8.0, 0.92, 11.0), Vector3(29.0, 0.46, -82.0), dark_concrete)
+			_add_ramp("Dock exit", Vector3(5.4, 0.62, 7.2), Vector3(28.0, 0.31, -94.0), 0.18, rust)
+			_add_rail_x(23.0, 35.0, -88.0, 0.78)
+
+			_register_spot_zone("FREIGHT WEST TRANSFER", -27.0, -119.0, 20.0, 28.0)
+			_add_ramp("Container kicker", Vector3(5.2, 0.50, 6.0), Vector3(-27.0, 0.25, -113.0), -0.16, rust)
+			_add_rail_x(-34.0, -20.0, -126.0, 0.68)
+			_add_ledge(-27.0, -132.0, 8.0, 0.46)
+		3:
+			_register_spot_zone("HILLSIDE WEST BANK", -23.0, -40.0, 18.0, 24.0)
+			_add_ramp("Downhill launch bank", Vector3(5.0, 0.48, 6.0), Vector3(-23.0, 0.24, -39.0), -0.16, dark_concrete)
+			_add_ledge(-23.0, -49.0, 8.0, 0.50)
+
+			_register_spot_zone("HILLSIDE EAST SWITCHBACK", 23.0, -83.0, 18.0, 28.0)
+			_add_ramp("Switchback bank", Vector3(5.6, 0.62, 7.5), Vector3(23.0, 0.31, -79.0), 0.18, concrete)
+			_add_rail_x(16.0, 30.0, -92.0, 0.72)
+
+			_register_spot_zone("HILLSIDE WEST OVERLOOK", -23.0, -126.0, 18.0, 24.0)
+			_add_ledge(-23.0, -123.0, 10.0, 0.56)
+			_add_rail(-15.0, -117.0, -135.0, 0.70)
+
+func _register_spot_zone(zone_name: String, center_x: float, center_z: float, width: float, depth: float) -> void:
+	var bounds := Rect2(Vector2(center_x - width * 0.5, center_z - depth * 0.5), Vector2(width, depth))
+	spot_zones.append({"name": zone_name, "bounds": bounds})
+
 func _build_coastline() -> void:
-	# Ocean edge and promenade make this level read as a broad seaside skate plaza.
+	# Open oceanfront promenade; the feature zones are kept away from this
+	# waterside scenery and from the central north-south approach.
 	var water_mat := ShaderMaterial.new()
 	water_mat.shader = load("res://shaders/water_surface.gdshader") as Shader
 	var water := MeshInstance3D.new()
 	water.name = "Animated ocean surface"
 	var water_mesh := PlaneMesh.new()
-	water_mesh.size = Vector2(68.0, 34.0)
+	water_mesh.size = Vector2(74.0, 40.0)
 	water.mesh = water_mesh
 	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	water.material_override = water_mat
-	water.position = Vector3(0.0, -0.035, -150.0)
+	water.position = Vector3(0.0, -0.035, -153.0)
 	add_child(water)
-	_add_visual_box("Seawall", Vector3(31, 0.8, 0.6), Vector3(0, 0.4, -138), concrete)
-	for i in range(6):
-		_add_palm(Vector3(-12.0 + i * 4.8, 0.0, -28.0 - (i % 2) * 9.0))
-	for i in range(5):
-		_add_bench(Vector3(-10.0 + i * 5.0, 0.0, -56.0 - (i % 2) * 2.0))
-	_add_ledge(-3.4, -22, 7.5, 0.40)
-	_add_ledge(3.4, -43, 9.0, 0.55)
-	_add_rail(0.0, -16, -27, 0.72)
-	_add_rail(-5.8, -48, -62, 0.84)
-	_add_ramp("Coast kicker", Vector3(3.8, 0.44, 4.8), Vector3(5.3, 0.25, -31), -0.17, concrete)
-	_add_rail_x(-9.0, 8.0, -54.0, 0.66)
-	_add_ramp("Promenade quarter", Vector3(7.0, 0.72, 6.8), Vector3(22.0, 0.36, -88.0), 0.22, accent)
-	_add_ramp("Low bank", Vector3(5.0, 0.55, 5.5), Vector3(-6.0, 0.30, -74), 0.18, concrete)
-	_add_static_box("Open flow platform", Vector3(7.5, 0.25, 11.0), Vector3(0.0, 0.12, -91), dark_concrete)
-	_add_rail(-1.8, -86, -98, 0.62)
-	_add_lamp(Vector3(-11.7, 0.0, -15.0))
-	_add_lamp(Vector3(11.7, 0.0, -62.0))
-	_add_low_wall(-10.5, -102, 15.0)
+	_add_visual_box("Seawall", Vector3(74.0, 0.8, 0.6), Vector3(0.0, 0.4, -131.5), concrete)
+	for i in range(9):
+		var x := -28.0 + float(i) * 7.0
+		_add_palm(Vector3(x, 0.0, -120.0 - float(i % 2) * 3.0))
+	_add_bench(Vector3(-36.0, 0.0, -105.0))
+	_add_bench(Vector3(36.0, 0.0, -105.0))
+	_add_bench(Vector3(-22.0, 0.0, -128.0))
+	_add_bench(Vector3(22.0, 0.0, -128.0))
+	_add_lamp(Vector3(-35.0, 0.0, -91.0))
+	_add_lamp(Vector3(35.0, 0.0, -91.0))
+	_add_lamp(Vector3(-35.0, 0.0, -124.0))
+	_add_lamp(Vector3(35.0, 0.0, -124.0))
 
 func _build_city() -> void:
-	# Tight street architecture, repeated stair geometry and technical rails.
+	# Mid-rise blocks frame a wide street. Skate spots are staggered between
+	# the frontages instead of filling one congested central corridor.
+	for side in [-1.0, 1.0]:
+		for i in range(5):
+			var z := -22.0 - float(i) * 29.0
+			var height := 12.0 + float((i + int(side)) % 2) * 4.0
+			_add_building(Vector3(side * 28.0, 0.0, z), Vector3(8.0, height, 21.0), i)
 	for side in [-1.0, 1.0]:
 		for i in range(4):
-			_add_building(Vector3(side * 12.5, 0.0, -18.0 - i * 31.0), Vector3(4.5, 12.0 + (i % 2) * 5.0, 18.0), i)
-	_add_stair_set(Vector3(-4.6, 0.0, -28.0), 8, 0.22, 0.34, -1.0)
-	_add_stair_set(Vector3(4.7, 0.0, -72.0), 9, 0.20, 0.32, 1.0)
-	_add_ledge(-2.7, -18, 8.0, 0.62)
-	_add_ledge(2.8, -51, 11.0, 0.48)
-	_add_ledge(-3.1, -94, 9.0, 0.72)
-	_add_rail(0.0, -22, -33, 0.82)
-	_add_rail(6.6, -68, -82, 0.90)
-	_add_rail(-6.5, -94, -106, 0.72)
-	_add_ramp("Street gap bank", Vector3(4.2, 0.5, 4.0), Vector3(0.0, 0.25, -42), -0.22, dark_concrete)
-	_add_lamp(Vector3(-8.5, 0.0, -12.0))
-	_add_lamp(Vector3(8.5, 0.0, -57.0))
-	_add_bus_shelter(Vector3(-9.5, 0.0, -88.0))
-	_add_bench(Vector3(18.0, 0.0, -104.0))
-	_add_bollard(Vector3(-17.0, 0.0, -105.0))
-	_add_low_wall(9.6, -113, 17.0)
+			_add_lamp(Vector3(side * 16.5, 0.0, -17.0 - float(i) * 36.0))
+	_add_bus_shelter(Vector3(-17.5, 0.0, -120.0))
+	_add_bench(Vector3(17.5, 0.0, -118.0))
+	_add_bollard(Vector3(-18.0, 0.0, -145.0))
+	_add_bollard(Vector3(18.0, 0.0, -145.0))
 
 func _build_freight_yard() -> void:
-	# Container stacks, warehouse dock, steel pipes and broad loading ramps.
-	for i in range(5):
-		var z := -16.0 - i * 24.0
-		_add_container(Vector3(-10.4, 0.0, z), Color("9b5140") if i % 2 == 0 else Color("536e76"), 2.4)
+	# Perimeter container stacks frame an open central lane; dock features form
+	# one distinct work-yard cluster rather than a wall of objects down the run.
+	var container_colors := [Color("9b5140"), Color("536e76"), Color("7e805f"), Color("596d61")]
+	for i in range(6):
+		var z := -18.0 - float(i) * 26.0
+		_add_container(Vector3(-42.0, 0.0, z), container_colors[i % container_colors.size()], 2.5)
 		if i % 2 == 0:
-			_add_container(Vector3(10.4, 0.0, z - 8.0), Color("7e805f"), 2.4)
-	_add_static_box("Loading dock", Vector3(8.0, 1.0, 13.0), Vector3(0, 0.5, -54), dark_concrete)
-	_add_ramp("Dock approach", Vector3(5.0, 0.65, 7.0), Vector3(0, 0.34, -43), -0.22, concrete)
-	_add_ramp("Dock exit", Vector3(5.0, 0.65, 7.0), Vector3(0, 0.34, -67), 0.22, concrete)
-	_add_rail(-4.0, -14, -27, 0.85)
-	_add_rail(4.0, -79, -94, 0.92)
-	_add_rail(0.0, -104, -117, 0.65)
-	_add_ledge(-4.3, -33, 10.0, 0.46)
-	_add_ledge(4.3, -91, 9.0, 0.54)
-	for i in range(8):
-		_add_visual_box("Steel pipe", Vector3(0.26, 0.26, 3.4), Vector3(-6.4 + (i % 2) * 1.0, 0.28 + floori(float(i) / 2.0) * 0.34, -101.0 - floori(float(i) / 2.0) * 0.10), metal, Vector3(0, 0, PI * 0.5))
-	_add_warehouse(Vector3(0, 0, -139))
-	_add_crane(Vector3(8.5, 0, -50))
-	_add_container(Vector3(-18.0, 0.0, -112.0), Color("6b6b58"), 1.9)
-	_add_ramp("Warehouse loading kicker", Vector3(6.0, 0.66, 6.8), Vector3(22.0, 0.33, -117.0), -0.20, rust)
+			_add_container(Vector3(42.0, 0.0, z - 10.0), container_colors[(i + 1) % container_colors.size()], 2.5)
+	_add_warehouse(Vector3(0.0, 0.0, -151.0))
+	_add_crane(Vector3(43.0, 0.0, -87.0))
+	_add_container(Vector3(30.0, 0.0, -126.0), Color("6b6b58"), 1.9)
+	_add_lamp(Vector3(-33.0, 0.0, -12.0))
+	_add_lamp(Vector3(33.0, 0.0, -12.0))
+	_add_lamp(Vector3(-33.0, 0.0, -102.0))
+	_add_lamp(Vector3(33.0, 0.0, -102.0))
 
 func _build_hillside() -> void:
-	# Downhill road, tall side banks, guardrails, rocky embankments and pines.
-	_add_visual_box("Hillside asphalt ribbon", Vector3(13.5, 0.13, 188), Vector3(0, -0.02, -84), asphalt)
+	# A broad downhill ribbon with clear shoulders. Feature ramps sit off the
+	# main line so they can be chosen deliberately rather than blocking it.
+	_add_visual_box("Hillside asphalt ribbon", Vector3(19.0, 0.13, 188.0), Vector3(0.0, -0.02, -84.0), asphalt)
 	for side in [-1.0, 1.0]:
 		for i in range(8):
-			var z := -14.0 - i * 18.0
-			_add_guardrail(side * 6.7, z, 14.0)
-			_add_pine(Vector3(side * (9.0 + (i % 3) * 1.2), 0, z - 2.0))
-	_add_ramp("Downhill launch", Vector3(4.0, 0.5, 6.0), Vector3(-3.6, 0.25, -26), -0.24, dark_concrete)
-	_add_ramp("Switchback bank", Vector3(5.6, 0.7, 8.0), Vector3(3.4, 0.35, -63), 0.25, concrete)
-	_add_ledge(-2.8, -86, 8.0, 0.58)
-	_add_rail(2.8, -94, -109, 0.82)
-	_add_static_box("Road divider", Vector3(0.34, 0.55, 17.0), Vector3(0, 0.27, -120), dark_concrete)
-	_add_lamp(Vector3(-6.0, 0.0, -45.0))
-	_add_lamp(Vector3(6.0, 0.0, -100.0))
-	_add_rock_face(Vector3(-11.0, 0.0, -76.0), 22.0)
-	_add_rock_face(Vector3(11.0, 0.0, -130.0), 28.0)
-	_add_rail_x(-5.5, 5.5, -43.0, 0.72)
-	_add_ramp("Ridgeline kicker", Vector3(5.5, 0.55, 6.0), Vector3(20.0, 0.27, -82.0), -0.18, accent)
-	_add_ledge(-22.0, -108.0, 11.0, 0.52)
+			var z := -14.0 - float(i) * 18.0
+			_add_guardrail(side * 9.7, z, 14.0)
+			_add_pine(Vector3(side * (15.0 + float(i % 3) * 1.4), 0.0, z - 2.0))
+	_add_rock_face(Vector3(-23.0, 0.0, -76.0), 40.0)
+	_add_rock_face(Vector3(23.0, 0.0, -130.0), 40.0)
+	_add_lamp(Vector3(-8.5, 0.0, -45.0))
+	_add_lamp(Vector3(8.5, 0.0, -100.0))
+	_add_visual_box("Downhill distance marker", Vector3(0.16, 2.0, 0.16), Vector3(-8.0, 1.0, -24.0), accent)
+	_add_visual_box("Ridgeline distance marker", Vector3(0.16, 2.0, 0.16), Vector3(8.0, 1.0, -116.0), accent)
 
 func _add_palm(position_value: Vector3) -> void:
 	_add_cylinder("Palm trunk", 0.22, 4.0, position_value + Vector3(0, 2.0, 0), wood, 12, Vector3(0, 0, -0.07))
