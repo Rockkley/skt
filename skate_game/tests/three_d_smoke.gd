@@ -499,7 +499,7 @@ func _run_test() -> void:
 		var physical := physical_node as PhysicalBone3D
 		if physical.get_bone_id() >= 0:
 			mapped_count += 1
-			var normalized_name := str(found_skater.call("_canonical_bone_name", physical.get_bone_name()))
+			var normalized_name := str(found_skater.call("_canonical_bone_name", str(physical.get("bone_name"))))
 			mapped_ragdoll_names[normalized_name] = physical
 	var active_physical_bones: Array = found_skater.get("ragdoll_physical_bones")
 	var required_ragdoll_names: Array = [
