@@ -58,7 +58,24 @@ func _run_test() -> void:
 	# Simulate local-coordinate touch positions in all cardinal and diagonal
 	# sectors. This specifically catches the old double canvas transform bug.
 	var stick_center := joystick.size * 0.5
-	var stick_radius := minf(joystick.size.x, joystick.size.y) * 0.38
+	var stick_radius := float(joystick.call("_stick_radius"))
+	var stick_layout: Dictionary = joystick.call("_get_layout_metrics")
+	var bottom_label_y := float(stick_layout["bottom_label_y"])
+	var preview_y := float(stick_layout["preview_y"])
+	var preview_x := float(stick_layout["preview_x"])
+	var preview_width := float(stick_layout["preview_width"])
+	if preview_y - bottom_label_y < 14.0:
+		push_error("3D smoke test: joystick preview overlaps its bottom direction label")
+		quit(1)
+		return
+	if preview_y > joystick.size.y - 5.0 or preview_x < 0.0 or preview_x + preview_width > joystick.size.x:
+		push_error("3D smoke test: joystick preview is clipped by its control bounds")
+		quit(1)
+		return
+	if float(stick_layout["top_label_y"]) < 0.0 or bottom_label_y >= preview_y:
+		push_error("3D smoke test: joystick direction labels are outside their reserved layout")
+		quit(1)
+		return
 	var stick_tests := [
 		{"offset": Vector2(-stick_radius, 0.0), "expected": Vector2.LEFT},
 		{"offset": Vector2(stick_radius, 0.0), "expected": Vector2.RIGHT},
