@@ -15,6 +15,7 @@ var active_touch := -1
 var mouse_active := false
 var ground_context := true
 var moving_context := false
+var preview_text := ""
 
 func _ready() -> void:
 	name = "TrickJoystick"
@@ -26,6 +27,10 @@ func _ready() -> void:
 func set_context(is_grounded: bool, is_moving: bool) -> void:
 	ground_context = is_grounded
 	moving_context = is_moving
+	queue_redraw()
+
+func set_preview(value: String) -> void:
+	preview_text = value
 	queue_redraw()
 
 func _gui_input(event: InputEvent) -> void:
@@ -138,7 +143,7 @@ func _draw() -> void:
 	var font := ThemeDB.fallback_font
 	var label_color := Color(0.90, 0.88, 0.81, 0.74)
 	if ground_context:
-		draw_string(font, center + Vector2(-7.0, -radius - 22.0), "N", HORIZONTAL_ALIGNMENT_CENTER, 18.0, 12, label_color)
+			draw_string(font, center + Vector2(-7.0, -radius - 22.0), "NOLLIE", HORIZONTAL_ALIGNMENT_CENTER, 58.0, 10, label_color)
 		draw_string(font, center + Vector2(-7.0, radius + 31.0), "OLLIE", HORIZONTAL_ALIGNMENT_CENTER, 54.0, 11, Color("e8b16d"))
 		draw_string(font, center + Vector2(-radius - 27.0, 4.0), "TURN", HORIZONTAL_ALIGNMENT_CENTER, 50.0, 10, label_color)
 		draw_string(font, center + Vector2(radius - 15.0, 4.0), "TURN", HORIZONTAL_ALIGNMENT_CENTER, 50.0, 10, label_color)
@@ -147,6 +152,12 @@ func _draw() -> void:
 		draw_string(font, center + Vector2(-7.0, radius + 31.0), "SHOVE", HORIZONTAL_ALIGNMENT_CENTER, 58.0, 10, label_color)
 		draw_string(font, center + Vector2(-radius - 21.0, 4.0), "KICK", HORIZONTAL_ALIGNMENT_CENTER, 46.0, 10, label_color)
 		draw_string(font, center + Vector2(radius - 13.0, 4.0), "HEEL", HORIZONTAL_ALIGNMENT_CENTER, 46.0, 10, label_color)
+
+	if not preview_text.is_empty():
+		var preview_color := Color("f2d7ad") if ground_context else Color("e8b16d")
+		draw_string(font, center + Vector2(-120.0, radius + 54.0), preview_text, HORIZONTAL_ALIGNMENT_CENTER, 240.0, 12, preview_color)
+	elif ground_context and not moving_context:
+		draw_string(font, center + Vector2(-120.0, radius + 54.0), "OLLIE READY · STANDING STILL", HORIZONTAL_ALIGNMENT_CENTER, 240.0, 10, Color("82cdbb"))
 
 	var knob_color := Color("e8b16d") if axis_value.length() > DEAD_ZONE else Color("d6ddd6")
 	draw_circle(knob + Vector2(0.0, 3.0), 28.0, Color(0.0, 0.0, 0.0, 0.24))
