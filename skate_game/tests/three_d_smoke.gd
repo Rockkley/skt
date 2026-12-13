@@ -110,9 +110,9 @@ func _run_test() -> void:
 		push_error("3D smoke test: spawned camera is not the active viewport camera")
 		quit(1)
 		return
-	var camera_focus := found_skater.global_position + Vector3.UP * 1.02
-	var camera_to_focus := (camera_focus - found_camera.global_position).normalized()
-	var camera_forward := -found_camera.global_transform.basis.z.normalized()
+	var camera_focus: Vector3 = found_skater.global_position + Vector3.UP * 1.02
+	var camera_to_focus: Vector3 = (camera_focus - found_camera.global_position).normalized()
+	var camera_forward: Vector3 = -found_camera.global_transform.basis.z.normalized()
 	if camera_forward.dot(camera_to_focus) < 0.96:
 		push_error("3D smoke test: spawned camera is not aimed at the skater")
 		quit(1)
