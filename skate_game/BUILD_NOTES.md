@@ -14,5 +14,6 @@ Each course has a visible finish arch and a gameplay finish trigger. The level s
 - The push animation uses one dedicated pushing foot through a complete stroke: step-out, plant, drive, recover, and deck return.
 - Ollie pop is tuned to approximately 0.75 m at zero speed, with a capped approach-speed bonus.
 - The mobile 3D render scale is raised to 0.95.
+- The push counterbalance is neutral when coasting; only an active push stroke drives the arms and torso.
 
 Build output is produced by the Android APK workflow after the scene, gameplay, ragdoll, and export checks pass.
