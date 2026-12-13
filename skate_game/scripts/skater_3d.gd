@@ -914,7 +914,8 @@ func _physics_process(delta: float) -> void:
 		velocity.y -= GRAVITY * delta
 	var impact_velocity := velocity
 	move_and_slide()
-	position.x = clampf(position.x, -86.0, 86.0)
+	# Course slab spans x=-52..52; keep the rider on its playable surface.
+	position.x = clampf(position.x, -49.0, 49.0)
 
 	if _check_hard_collision(impact_velocity):
 		return
