@@ -50,6 +50,20 @@ func _run_test() -> void:
 		push_error("3D smoke test: Camera3D missing")
 		quit(1)
 		return
+	var joystick := main.find_child("TrickJoystick", true, false) as Control
+	if joystick == null:
+		push_error("3D smoke test: context-aware trick joystick missing")
+		quit(1)
+		return
+	if main.find_child("TouchAction_steer_left", true, false) != null or main.find_child("TouchAction_steer_right", true, false) != null:
+		push_error("3D smoke test: redundant steering buttons are still present")
+		quit(1)
+		return
+	for obsolete_action in ["ollie", "flip", "shove", "heel", "varial", "tre_flip", "spin"]:
+		if main.find_child("TouchAction_" + obsolete_action, true, false) != null:
+			push_error("3D smoke test: obsolete individual trick button remains: " + obsolete_action)
+			quit(1)
+			return
 	if found_camera.global_position.distance_to(found_skater.global_position) > 4.2:
 		push_error("3D smoke test: third-person camera is still too far from the skater")
 		quit(1)
@@ -76,6 +90,16 @@ func _run_test() -> void:
 	var unwanted_outline := character.find_child("skateboarder_outline", true, false) as VisualInstance3D
 	if unwanted_prop == null or unwanted_prop.visible or unwanted_outline == null or unwanted_outline.visible:
 		push_error("3D smoke test: hand-held board mesh or its duplicate outline is still visible")
+		quit(1)
+		return
+	var imported_board := found_skater.get_node_or_null("Skateboard/Imported textured skateboard") as Node3D
+	if imported_board == null:
+		push_error("3D smoke test: board pivot model missing")
+		quit(1)
+		return
+	var board_bounds: AABB = found_skater.call("_get_visual_bounds", imported_board)
+	if board_bounds.get_center().length() > 0.035:
+		push_error("3D smoke test: imported skateboard is not centred on its spin pivot: " + str(board_bounds.get_center()))
 		quit(1)
 		return
 	var hero_skeleton := _find_skeleton(character)
@@ -119,6 +143,52 @@ func _run_test() -> void:
 		push_error("3D smoke test: active pushing leg does not extend behind the stance foot")
 		quit(1)
 		return
+	# The same stick sector has different effects depending on grounded/air state.
+	var trick_expectations := [
+		[Vector2(-1.0, 0.0), "KICKFLIP", 1.0, 0.0],
+		[Vector2(1.0, 0.0), "HEELFLIP", -1.0, 0.0],
+		[Vector2(0.0, -1.0), "POP SHOVE-IT", 0.0, 0.5],
+		[Vector2(-1.0, 1.0), "VARIAL KICKFLIP", 1.0, 0.5],
+		[Vector2(-1.0, -1.0), "360 FLIP", 1.0, 1.0],
+		[Vector2(1.0, 1.0), "VARIAL HEELFLIP", -1.0, 0.5],
+		[Vector2(1.0, -1.0), "INWARD 360 FLIP", -1.0, 1.0]
+	]
+	for expectation in trick_expectations:
+		var resolved: Dictionary = found_skater.call("_resolve_air_trick", expectation[0])
+		if resolved.is_empty() or str(resolved.name) != str(expectation[1]) or not is_equal_approx(float(resolved.flip), float(expectation[2])) or not is_equal_approx(float(resolved.shove), float(expectation[3])):
+			push_error("3D smoke test: incorrect air trick mapping for " + str(expectation[0]) + ": " + str(resolved))
+			quit(1)
+			return
+
+	found_skater.call("set_stick_input", Vector2(-0.82, 0.0))
+	if not is_equal_approx(Vector2(found_skater.get("stick_input")).x, -0.82):
+		push_error("3D smoke test: analogue steering stick input was not stored")
+		quit(1)
+		return
+	found_skater.set("longitudinal_speed", 8.0)
+	found_skater.set("coyote_clock", 0.12)
+	found_skater.call("handle_joystick_flick", Vector2(0.0, -1.0))
+	if str(found_skater.get("queued_jump_type")) != "OLLIE":
+		push_error("3D smoke test: downward ground flick did not queue ollie")
+		quit(1)
+		return
+	found_skater.set("queued_jump_type", "")
+	found_skater.call("handle_joystick_flick", Vector2(0.0, 1.0))
+	if str(found_skater.get("queued_jump_type")) != "NOLLIE":
+		push_error("3D smoke test: upward ground flick did not queue nollie")
+		quit(1)
+		return
+	found_skater.set("queued_jump_type", "")
+	found_skater.set("coyote_clock", 0.0)
+	found_skater.set("air_time", 0.20)
+	found_skater.call("handle_joystick_flick", Vector2(-1.0, -1.0))
+	var queued_trick: Dictionary = found_skater.get("queued_air_trick")
+	if str(queued_trick.get("name", "")) != "360 FLIP":
+		push_error("3D smoke test: diagonal air flick did not queue 360 flip")
+		quit(1)
+		return
+	found_skater.get("queued_air_trick").clear()
+
 	var visual_root := found_skater.get_node_or_null("Skater model") as Node3D
 	if visual_root == null or not visual_root.visible or absf(visual_root.position.y - 0.205) > 0.01:
 		push_error("3D smoke test: skater feet are not aligned to the skateboard deck")
@@ -155,14 +225,16 @@ func _run_test() -> void:
 		quit(1)
 		return
 
-	# Exercise each newly added trick profile and verify its timing window.
+	# All seven gestures should complete within one fast, readable board flick.
 	var combo_names: Array = found_skater.get("combo_names")
 	var trick_specs := [
-		{"name": "HEELFLIP", "points": 460, "flip": -1.0, "shove": 0.0, "spin": 0.0, "max": 0.50},
-		{"name": "VARIAL FLIP", "points": 620, "flip": 1.0, "shove": 1.0, "spin": 0.0, "max": 0.55},
-		{"name": "HARDFLIP", "points": 680, "flip": -1.0, "shove": 1.0, "spin": 0.0, "max": 0.55},
-		{"name": "360 FLIP", "points": 820, "flip": 1.0, "shove": 2.0, "spin": 0.0, "max": 0.60},
-		{"name": "FS 180", "points": 500, "flip": 0.0, "shove": 0.0, "spin": -1.0, "max": 0.58}
+		{"name": "KICKFLIP", "points": 420, "flip": 1.0, "shove": 0.0, "spin": 0.0, "max": 0.36},
+		{"name": "HEELFLIP", "points": 460, "flip": -1.0, "shove": 0.0, "spin": 0.0, "max": 0.36},
+		{"name": "POP SHOVE-IT", "points": 360, "flip": 0.0, "shove": 0.5, "spin": 0.0, "max": 0.33},
+		{"name": "VARIAL KICKFLIP", "points": 620, "flip": 1.0, "shove": 0.5, "spin": 0.0, "max": 0.40},
+		{"name": "360 FLIP", "points": 820, "flip": 1.0, "shove": 1.0, "spin": 0.0, "max": 0.44},
+		{"name": "VARIAL HEELFLIP", "points": 650, "flip": -1.0, "shove": 0.5, "spin": 0.0, "max": 0.40},
+		{"name": "INWARD 360 FLIP", "points": 880, "flip": -1.0, "shove": 1.0, "spin": 0.0, "max": 0.44}
 	]
 	for spec in trick_specs:
 		combo_names.clear()
