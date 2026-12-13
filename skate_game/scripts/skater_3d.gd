@@ -1385,7 +1385,7 @@ func _spawn_skeletal_ragdoll(inherited_velocity: Vector3) -> void:
 	for bone_index in range(hero_skeleton.get_bone_count()):
 		var exact_bone_name := String(hero_skeleton.get_bone_name(bone_index))
 		var normalized_name := _canonical_bone_name(exact_bone_name)
-		if normalized_name in ["root", "armature", "scene"]:
+		if not _is_ragdoll_bone(normalized_name):
 			continue
 		var physical := PhysicalBone3D.new()
 		physical.name = "Physical Bone " + exact_bone_name
@@ -1398,6 +1398,7 @@ func _spawn_skeletal_ragdoll(inherited_velocity: Vector3) -> void:
 		physical.collision_layer = 4
 		physical.collision_mask = 1
 		physical.joint_type = PhysicalBone3D.JOINT_TYPE_CONE
+		_configure_ragdoll_joint(physical, normalized_name)
 		# Assign the target bone before entering the scene tree; otherwise Godot
 		# briefly registers bone_id = -1 and emits invalid parent-index errors.
 		physical.set("bone_name", exact_bone_name)
@@ -1407,21 +1408,32 @@ func _spawn_skeletal_ragdoll(inherited_velocity: Vector3) -> void:
 		ragdoll_physical_bones.append(physical)
 
 	var mapped_bones: Array[PhysicalBone3D] = []
+	var mapped_names: Dictionary = {}
 	# Godot resolves PhysicalBone3D -> Skeleton3D bone IDs asynchronously.
-	# Imported GLBs with a procedurally posed skeleton can need several frames.
-	for attempt in range(8):
+	# The ragdoll is deliberately limited to the major anatomical chain:
+	# pelvis, three spine segments, head, and the main limb segments.
+	for attempt in range(12):
 		await get_tree().process_frame
 		hero_skeleton.force_update_all_bone_transforms()
 		mapped_bones.clear()
+		mapped_names.clear()
 		for physical in ragdoll_physical_bones:
 			if physical.get_bone_id() >= 0:
 				mapped_bones.append(physical)
-		if mapped_bones.size() >= 10:
+				mapped_names[_canonical_bone_name(physical.get_bone_name())] = true
+		if mapped_bones.size() == _required_ragdoll_bones().size():
 			break
 	ragdoll_physical_bones = mapped_bones
-	print("RAGDOLL_DIAGNOSTIC mapped_bones=", ragdoll_physical_bones.size(), " attempts=", 8)
-	if ragdoll_physical_bones.size() < 10:
-		push_error("Skater ragdoll setup failed: only " + str(ragdoll_physical_bones.size()) + " of " + str(hero_skeleton.get_bone_count()) + " skeleton bones mapped after 8 frames.")
+	var missing_bones: Array[String] = []
+	for required_name in _required_ragdoll_bones():
+		if not mapped_names.has(required_name):
+			missing_bones.append(required_name)
+	print("RAGDOLL_DIAGNOSTIC mapped_bones=", ragdoll_physical_bones.size(),
+		" required=", _required_ragdoll_bones().size(),
+		" missing=", missing_bones,
+		" attempts=", 12)
+	if not missing_bones.is_empty() or ragdoll_physical_bones.size() != _required_ragdoll_bones().size():
+		push_error("Skater ragdoll setup failed: anatomical chain is incomplete. Missing: " + ", ".join(missing_bones))
 		return
 	ragdoll_simulator.active = true
 	ragdoll_simulator.physical_bones_start_simulation()
@@ -1439,19 +1451,69 @@ func _canonical_bone_name(raw_name: String) -> String:
 	result = result.replace("_", "").replace("-", "")
 	return result
 
+func _required_ragdoll_bones() -> Array[String]:
+	return [
+		"hips", "spine", "spine1", "spine2", "head",
+		"leftupleg", "rightupleg", "leftleg", "rightleg", "leftfoot", "rightfoot",
+		"leftarm", "rightarm", "leftforearm", "rightforearm"
+	]
+
+func _is_ragdoll_bone(bone_name: String) -> bool:
+	return bone_name in _required_ragdoll_bones()
+
+func _configure_ragdoll_joint(physical: PhysicalBone3D, bone_name: String) -> void:
+	# Runtime joint limits are in degrees. A narrow spine chain prevents the
+	# torso from folding like fabric; limbs retain enough range for a believable bail.
+	var swing_span := 42.0
+	var twist_span := 24.0
+	if bone_name in ["spine", "spine1", "spine2"]:
+		swing_span = 19.0 if bone_name == "spine" else 24.0
+		twist_span = 14.0 if bone_name == "spine" else 18.0
+	elif bone_name == "head":
+		swing_span = 27.0
+		twist_span = 20.0
+	elif "upleg" in bone_name:
+		swing_span = 58.0
+		twist_span = 28.0
+	elif bone_name in ["leftleg", "rightleg"]:
+		swing_span = 36.0
+		twist_span = 16.0
+	elif "arm" in bone_name and not "forearm" in bone_name:
+		swing_span = 68.0
+		twist_span = 34.0
+	elif "forearm" in bone_name:
+		swing_span = 48.0
+		twist_span = 20.0
+	elif "foot" in bone_name:
+		swing_span = 32.0
+		twist_span = 16.0
+	physical.set("joint_constraints/swing_span", swing_span)
+	physical.set("joint_constraints/twist_span", twist_span)
+	physical.set("joint_constraints/bias", 0.32)
+	physical.set("joint_constraints/softness", 0.72)
+	physical.set("joint_constraints/relaxation", 1.0)
+
 func _ragdoll_bone_mass(bone_name: String) -> float:
-	if "hip" in bone_name or bone_name == "pelvis":
-		return 5.2
-	if "spine" in bone_name or "chest" in bone_name:
-		return 2.2
-	if "head" in bone_name:
+	if bone_name == "hips":
+		return 4.6
+	if bone_name == "spine":
+		return 1.55
+	if bone_name == "spine1":
+		return 1.45
+	if bone_name == "spine2":
+		return 1.35
+	if bone_name == "head":
+		return 1.10
+	if "upleg" in bone_name:
+		return 1.85
+	if bone_name in ["leftleg", "rightleg"]:
 		return 1.15
-	if "upleg" in bone_name or "thigh" in bone_name:
-		return 1.75
-	if "leg" in bone_name or "calf" in bone_name:
-		return 1.15
-	if "arm" in bone_name or "forearm" in bone_name:
-		return 0.85
+	if "forearm" in bone_name:
+		return 0.62
+	if "arm" in bone_name:
+		return 0.92
+	if "foot" in bone_name:
+		return 0.38
 	return 0.40
 
 func _add_physical_bone_shape(physical: PhysicalBone3D, bone_index: int, normalized_name: String) -> void:
@@ -1505,11 +1567,27 @@ func _add_physical_bone_shape(physical: PhysicalBone3D, bone_index: int, normali
 
 func _apply_ragdoll_impulse(inherited_velocity: Vector3) -> void:
 	await get_tree().physics_frame
+	var pelvis: PhysicalBone3D
+	# Preserve momentum as a shared initial velocity. Never inject independent
+	# random impulses into every limb: that tears the articulated body apart.
+	var inherited_motion := inherited_velocity * 0.72
 	for physical in ragdoll_physical_bones:
 		if not is_instance_valid(physical):
 			continue
-		var scatter := Vector3(randf_range(-1.1, 1.1), randf_range(0.7, 2.2), randf_range(-1.0, 1.0))
-		physical.apply_central_impulse((inherited_velocity * 0.52 + scatter) * physical.mass)
+		physical.set_linear_velocity(inherited_motion)
+		physical.set_angular_velocity(Vector3.ZERO)
+		if _canonical_bone_name(physical.get_bone_name()) == "hips":
+			pelvis = physical
+	if pelvis == null:
+		push_error("Skater ragdoll could not find its pelvis body for impact transfer.")
+		return
+	var travel := inherited_velocity.normalized()
+	var tumble_axis := Vector3(-travel.z, 0.12, travel.x).normalized()
+	var tumble_speed := clampf(inherited_velocity.length() * 0.13, 0.85, 2.6)
+	# A small angular kick at the pelvis is transmitted through the spine and
+	# joints, so the whole body rolls as one articulated mass.
+	pelvis.set_angular_velocity(tumble_axis * tumble_speed)
+	pelvis.apply_central_impulse(Vector3(0.0, 0.28, 0.0) * pelvis.mass)
 
 func _spawn_fallback_ragdoll(inherited_velocity: Vector3) -> void:
 	skater_visual.visible = false
