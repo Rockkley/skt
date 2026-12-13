@@ -2,6 +2,7 @@ extends Node3D
 
 const Level3D = preload("res://scripts/level_3d.gd")
 const Skater3D = preload("res://scripts/skater_3d.gd")
+const TrickJoystick = preload("res://scripts/trick_joystick.gd")
 
 const LEVELS := [
 	{"name": "COASTLINE PLAZA", "subtitle": "Concrete park · oceanfront · bowls", "difficulty": "BEGINNER", "description": "An open seaside plaza with flowing transitions, mellow rails and long lines."},
@@ -31,6 +32,7 @@ var camera_shake := 0.0
 var speed_meter: ColorRect
 var combo_label: Label
 var state_label: Label
+var trick_joystick: Control
 var session_time := 0.0
 
 func _ready() -> void:
@@ -93,6 +95,8 @@ func _process(delta: float) -> void:
 		if is_instance_valid(state_label):
 			state_label.text = "WIPEOUT" if skater.bailed_state else ("GRIND" if skater.grinding else ("AIR" if airborne else "RIDE"))
 			state_label.add_theme_color_override("font_color", Color("e56b55") if skater.bailed_state else (Color("e8b16d") if airborne or skater.grinding else Color("82cdbb")))
+		if is_instance_valid(trick_joystick) and trick_joystick.has_method("set_context"):
+			trick_joystick.call("set_context", not airborne and not skater.grinding, speed > 0.35)
 
 func _build_lighting(level_id: int) -> void:
 	if is_instance_valid(world_environment):
@@ -153,6 +157,7 @@ func _clear_game_nodes() -> void:
 	level = null
 	skater = null
 	camera = null
+	trick_joystick = null
 	hud_layer = null
 	menu_layer = null
 	pause_layer = null
@@ -303,7 +308,7 @@ func _start_level(level_id: int) -> void:
 	camera.look_at(skater.position + Vector3(0, 1.02, -0.48), Vector3.UP)
 
 	_build_hud()
-	_on_message_changed("PUSH TO BUILD SPEED  ·  SPACE TO OLLIE")
+	_on_message_changed("PUSH TO BUILD SPEED  ·  STICK DOWN TO OLLIE / UP TO NOLLIE")
 
 func _toggle_pause() -> void:
 	if not is_instance_valid(skater):
@@ -494,21 +499,47 @@ func _build_hud() -> void:
 	menu_button.pressed.connect(_show_menu)
 	root.add_child(menu_button)
 
-	# LEFT: propulsion, braking/reverse and steering. RIGHT: ollie and tricks.
-	_add_touch_button(root, "PUSH", "push", Vector2(22, -122), Vector2(126, 94), true)
-	_add_touch_button(root, "BRAKE / REVERSE", "brake", Vector2(162, -122), Vector2(138, 94), true)
-	_add_touch_button(root, "STEER ◀", "steer_left", Vector2(22, -224), Vector2(126, 86), true)
-	_add_touch_button(root, "STEER ▶", "steer_right", Vector2(162, -224), Vector2(138, 86), true)
+	# LEFT: propulsion, brake/reverse and stance actions. RIGHT: one context-aware stick.
+	_add_touch_button(root, "PUSH", "push", Vector2(22, -122), Vector2(126, 88), true)
+	_add_touch_button(root, "BRAKE / REVERSE", "brake", Vector2(162, -122), Vector2(138, 88), true)
+	_add_touch_button(root, "MANUAL", "manual", Vector2(22, -218), Vector2(126, 72), true)
+	_add_touch_button(root, "GRIND", "grind", Vector2(162, -218), Vector2(138, 72), false)
 
-	_add_touch_button(root, "OLLIE", "ollie", Vector2(-154, -122), Vector2(132, 96), false)
-	_add_touch_button(root, "FLIP", "flip", Vector2(-300, -122), Vector2(132, 96), false)
-	_add_touch_button(root, "SHOVE", "shove", Vector2(-446, -122), Vector2(132, 96), false)
-	_add_touch_button(root, "MANUAL", "manual", Vector2(-154, -226), Vector2(132, 88), true)
-	_add_touch_button(root, "GRIND", "grind", Vector2(-300, -226), Vector2(132, 88), false)
-	_add_touch_button(root, "SPIN", "spin", Vector2(-446, -226), Vector2(132, 88), false)
-	_add_touch_button(root, "HEEL", "heel", Vector2(-154, -324), Vector2(132, 82), false)
-	_add_touch_button(root, "VARIAL", "varial", Vector2(-300, -324), Vector2(132, 82), false)
-	_add_touch_button(root, "360 FLIP", "tre_flip", Vector2(-446, -324), Vector2(132, 82), false)
+	var stick_hint := Label.new()
+	stick_hint.anchor_left = 1.0
+	stick_hint.anchor_right = 1.0
+	stick_hint.anchor_top = 1.0
+	stick_hint.anchor_bottom = 1.0
+	stick_hint.offset_left = -390
+	stick_hint.offset_top = -278
+	stick_hint.offset_right = -20
+	stick_hint.offset_bottom = -250
+	stick_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	stick_hint.text = "GROUND  ·  ← / → TURN  ·  ↓ OLLIE  ·  ↑ NOLLIE"
+	stick_hint.add_theme_font_size_override("font_size", 11)
+	stick_hint.add_theme_color_override("font_color", Color("d4d8d1"))
+	root.add_child(stick_hint)
+
+	trick_joystick = TrickJoystick.new()
+	trick_joystick.anchor_left = 1.0
+	trick_joystick.anchor_right = 1.0
+	trick_joystick.anchor_top = 1.0
+	trick_joystick.anchor_bottom = 1.0
+	trick_joystick.offset_left = -246
+	trick_joystick.offset_top = -248
+	trick_joystick.offset_right = -24
+	trick_joystick.offset_bottom = -26
+	trick_joystick.axis_changed.connect(_on_joystick_axis_changed)
+	trick_joystick.flicked.connect(_on_joystick_flicked)
+	root.add_child(trick_joystick)
+
+func _on_joystick_axis_changed(value: Vector2) -> void:
+	if is_instance_valid(skater) and skater.has_method("set_stick_input"):
+		skater.call("set_stick_input", value)
+
+func _on_joystick_flicked(direction: Vector2) -> void:
+	if is_instance_valid(skater) and skater.has_method("handle_joystick_flick"):
+		skater.call("handle_joystick_flick", direction)
 
 func _add_touch_button(root: Control, text_value: String, action: String, offset: Vector2, size: Vector2, hold: bool) -> void:
 	var button := Button.new()
