@@ -6,10 +6,11 @@ signal flicked(direction: Vector2)
 const DEAD_ZONE := 0.16
 const FLICK_THRESHOLD := 0.58
 const SECTOR_THRESHOLD := 0.34
-const MAX_STICK_RADIUS := 70.0
+const GESTURE_REARM_THRESHOLD := 0.22
 
 var axis_value := Vector2.ZERO
 var active_sector := Vector2.ZERO
+var gesture_armed := true
 var active_touch := -1
 var mouse_active := false
 var ground_context := true
@@ -28,11 +29,14 @@ func set_context(is_grounded: bool, is_moving: bool) -> void:
 	queue_redraw()
 
 func _gui_input(event: InputEvent) -> void:
+	# Control._gui_input delivers pointer positions in this Control's local
+	# coordinate space. Converting them through the global canvas transform a
+	# second time subtracts the HUD offset and pins the virtual stick to a corner.
 	if event is InputEventScreenTouch:
 		var touch := event as InputEventScreenTouch
 		if touch.pressed and active_touch == -1:
 			active_touch = touch.index
-			_update_from_pointer(_screen_to_local(touch.position))
+			_update_from_pointer(touch.position)
 			accept_event()
 		elif not touch.pressed and touch.index == active_touch:
 			_release_stick()
@@ -41,7 +45,7 @@ func _gui_input(event: InputEvent) -> void:
 	elif event is InputEventScreenDrag:
 		var drag := event as InputEventScreenDrag
 		if drag.index == active_touch:
-			_update_from_pointer(_screen_to_local(drag.position))
+			_update_from_pointer(drag.position)
 			accept_event()
 	elif event is InputEventMouseButton:
 		var mouse_button := event as InputEventMouseButton
@@ -56,37 +60,56 @@ func _gui_input(event: InputEvent) -> void:
 		_update_from_pointer((event as InputEventMouseMotion).position)
 		accept_event()
 
-func _screen_to_local(screen_position: Vector2) -> Vector2:
-	return get_global_transform_with_canvas().affine_inverse() * screen_position
-
 func _update_from_pointer(pointer: Vector2) -> void:
 	var center := size * 0.5
-	var delta := pointer - center
 	var radius := minf(size.x, size.y) * 0.38
-	if delta.length() > radius:
-		delta = delta.normalized() * radius
-	var next_value := Vector2(delta.x, -delta.y) / maxf(radius, 1.0)
-	if next_value.length() < DEAD_ZONE:
-		next_value = Vector2.ZERO
-	_set_axis(next_value)
+	if radius <= 1.0:
+		_set_axis(Vector2.ZERO)
+		return
+	var offset := pointer - center
+	var distance := offset.length()
+	if distance > radius:
+		offset = offset / distance * radius
+		distance = radius
+	var raw_magnitude := distance / radius
+	var magnitude := 0.0
+	if raw_magnitude > DEAD_ZONE:
+		# Radial dead-zone with a gentle response curve: quiet touches stay
+		# neutral, but the final half of the throw still reaches full steering.
+		var remapped := (raw_magnitude - DEAD_ZONE) / (1.0 - DEAD_ZONE)
+		magnitude = pow(clampf(remapped, 0.0, 1.0), 1.12)
+	var direction := Vector2(offset.x, -offset.y).normalized() if distance > 0.001 else Vector2.ZERO
+	_set_axis(direction * magnitude)
 
 func _set_axis(next_value: Vector2) -> void:
 	axis_value = next_value.limit_length(1.0)
 	axis_changed.emit(axis_value)
-	if axis_value.length() >= FLICK_THRESHOLD:
+	if axis_value.length() >= FLICK_THRESHOLD and gesture_armed:
 		var sector := quantize_direction(axis_value)
-		if sector != Vector2.ZERO and sector != active_sector:
+		if sector != Vector2.ZERO:
 			active_sector = sector
+			gesture_armed = false
 			flicked.emit(sector)
-	elif axis_value.length() <= DEAD_ZONE * 1.35:
+	elif axis_value.length() <= GESTURE_REARM_THRESHOLD:
 		active_sector = Vector2.ZERO
+		gesture_armed = true
 	queue_redraw()
 
 func _release_stick() -> void:
 	axis_value = Vector2.ZERO
 	active_sector = Vector2.ZERO
+	gesture_armed = true
 	axis_changed.emit(Vector2.ZERO)
 	queue_redraw()
+
+func _exit_tree() -> void:
+	# Never leave steering held if the HUD is removed while a finger is down.
+	if not axis_value.is_zero_approx():
+		axis_changed.emit(Vector2.ZERO)
+	axis_value = Vector2.ZERO
+	active_sector = Vector2.ZERO
+	active_touch = -1
+	mouse_active = false
 
 static func quantize_direction(value: Vector2) -> Vector2:
 	if value.length() < FLICK_THRESHOLD:
