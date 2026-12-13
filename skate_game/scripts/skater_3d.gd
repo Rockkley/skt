@@ -18,6 +18,14 @@ var skater_visual: Node3D
 var hero_skeleton: Skeleton3D
 var hero_bones: Dictionary = {}
 var using_imported_hero := false
+# Kenney's licensed skate rig provides authored skate/drive/air/grab/stand clips.
+# It remains hidden and drives the higher-detail production mesh through a
+# rest-space retarget bridge; the low-poly source mesh is never rendered.
+var authored_animation_root: Node3D
+var authored_animation_skeleton: Skeleton3D
+var authored_animation_player: AnimationPlayer
+var authored_animation_ready := false
+var authored_animation_name := ""
 var torso: Node3D
 var head: Node3D
 var left_arm: Node3D
@@ -240,6 +248,7 @@ func _build_skater() -> void:
 					print("SKATER_RENDER_CHECK meshes=", _force_character_rendering(imported_hero), " model_bounds=", _get_visual_bounds(imported_hero).size)
 					using_imported_hero = true
 					_cache_hero_bones()
+					_setup_authored_skate_animation_source()
 					skater_visual_home_transform = skater_visual.transform
 					return
 			if is_instance_valid(skater_visual):
@@ -247,6 +256,118 @@ func _build_skater() -> void:
 				skater_visual = null
 			hero_skeleton = null
 	_build_procedural_skater()
+
+func _setup_authored_skate_animation_source() -> void:
+	if not is_instance_valid(skater_visual) or not is_instance_valid(hero_skeleton):
+		return
+	var source_path := "res://assets/kenney_mini_skate/Models/GLB format/character-skate-boy.glb"
+	var packed := load(source_path) as PackedScene
+	if packed == null:
+		push_warning("Authored skate animation source is not available: " + source_path)
+		return
+	var source := packed.instantiate() as Node3D
+	if source == null:
+		push_warning("Kenney skate animation scene did not instantiate as Node3D.")
+		return
+	source.name = "Kenney Skate Animation Source"
+	skater_visual.add_child(source)
+	authored_animation_root = source
+	authored_animation_skeleton = _find_skeleton(source)
+	var players := source.find_children("*", "AnimationPlayer", true, false)
+	if authored_animation_skeleton == null or players.is_empty():
+		push_warning("Kenney skate animation source has no Skeleton3D or AnimationPlayer.")
+		source.queue_free()
+		authored_animation_root = null
+		return
+	authored_animation_player = players[0] as AnimationPlayer
+	authored_animation_player.process_priority = -10
+	# Render only the current high-detail hero. The source rig stays alive so
+	# its authored AnimationPlayer can drive the target skeleton every frame.
+	for node in source.find_children("*", "VisualInstance3D", true, false):
+		if node is VisualInstance3D:
+			var visual := node as VisualInstance3D
+			visual.visible = false
+			visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			visual.layers = 0
+	for clip_name in ["drive", "skate", "skate-air", "skate-grab", "skate-stand", "idle"]:
+		if authored_animation_player.has_animation(clip_name):
+			var clip := authored_animation_player.get_animation(clip_name)
+			clip.loop_mode = Animation.LOOP_LINEAR
+	var required_clips := ["drive", "skate", "skate-air", "skate-grab", "skate-stand", "fall", "jump"]
+	for clip_name in required_clips:
+		if not authored_animation_player.has_animation(clip_name):
+			push_warning("Kenney skate animation clip missing: " + clip_name)
+			return
+	authored_animation_ready = true
+	_play_authored_skate_animation("skate-stand", 0.0, 1.0)
+	print("SKATE_ANIMATION_BRIDGE_READY source_bones=", authored_animation_skeleton.get_bone_count(),
+		" clips=", authored_animation_player.get_animation_list(),
+		" target_bones=", hero_skeleton.get_bone_count())
+
+func _play_authored_skate_animation(clip_name: String, blend: float = 0.12, speed: float = 1.0) -> void:
+	if not authored_animation_ready or not is_instance_valid(authored_animation_player):
+		return
+	if not authored_animation_player.has_animation(clip_name):
+		return
+	if authored_animation_player.current_animation == clip_name and authored_animation_player.is_playing():
+		return
+	authored_animation_name = clip_name
+	authored_animation_player.play(clip_name, blend, speed)
+
+func _retarget_authored_bone(source_name: String, target_name: String, weight: float = 1.0) -> void:
+	if not is_instance_valid(authored_animation_skeleton) or not is_instance_valid(hero_skeleton):
+		return
+	var source_index := authored_animation_skeleton.find_bone(source_name)
+	if source_index < 0 or not hero_bones.has(target_name):
+		return
+	var target_index := int(hero_bones[target_name])
+	var source_parent := authored_animation_skeleton.get_bone_parent(source_index)
+	var target_parent := hero_skeleton.get_bone_parent(target_index)
+	var source_parent_rest := Transform3D.IDENTITY
+	var target_parent_rest := Transform3D.IDENTITY
+	if source_parent >= 0:
+		source_parent_rest = authored_animation_skeleton.get_bone_global_rest(source_parent)
+	if target_parent >= 0:
+		target_parent_rest = hero_skeleton.get_bone_global_rest(target_parent)
+	var source_rest := authored_animation_skeleton.get_bone_rest(source_index)
+	var target_rest := hero_skeleton.get_bone_rest(target_index)
+	# This is the same model-space rest compensation used by Godot's
+	# RetargetModifier3D, generalized to the seven-bone Kenney skate rig.
+	var pre_basis := target_parent_rest.basis.inverse() * source_parent_rest.basis
+	var post_basis := source_rest.basis.inverse() * source_parent_rest.basis.inverse() * target_parent_rest.basis * target_rest.basis
+	var extracted_basis := pre_basis * authored_animation_skeleton.get_bone_pose(source_index).basis * post_basis
+	var pose_rotation := Quaternion.IDENTITY.slerp(extracted_basis.get_rotation_quaternion(), clampf(weight, 0.0, 1.0))
+	hero_skeleton.set_bone_pose_rotation(target_index, pose_rotation)
+
+func _apply_authored_skate_animation_pose() -> void:
+	if not authored_animation_ready or not is_instance_valid(authored_animation_player) or not is_instance_valid(hero_skeleton):
+		return
+	if not authored_animation_player.is_playing():
+		return
+	# Kenney's source rig has seven authored bones. Transfer the animated
+	# parent/limb motions to the corresponding Mixamo chains on the hero mesh.
+	_retarget_authored_bone("root", "hips", 1.0)
+	_retarget_authored_bone("torso", "spine1", 0.62)
+	_retarget_authored_bone("torso", "spine2", 0.38)
+	_retarget_authored_bone("head", "head", 1.0)
+	_retarget_authored_bone("arm-left", "leftarm", 1.0)
+	_retarget_authored_bone("arm-right", "rightarm", 1.0)
+	_retarget_authored_bone("leg-left", "leftupleg", 1.0)
+	_retarget_authored_bone("leg-right", "rightupleg", 1.0)
+	# Keep the target's additional Mixamo joints articulated. These are small
+	# secondary bends; the main silhouette and phase now come from real clips.
+	var knee_bend := 0.36 if is_on_floor() else 0.08
+	_set_hero_bone_pose("leftleg", Vector3(knee_bend, 0.0, 0.0), 0.86)
+	_set_hero_bone_pose("rightleg", Vector3(knee_bend, 0.0, 0.0), 0.86)
+	_set_hero_bone_pose("leftfoot", Vector3(-knee_bend * 0.48, 0.0, 0.0), 0.86)
+	_set_hero_bone_pose("rightfoot", Vector3(-knee_bend * 0.48, 0.0, 0.0), 0.86)
+	_set_hero_bone_pose("leftforearm", Vector3(-0.08, 0.0, -0.42), 0.82)
+	_set_hero_bone_pose("rightforearm", Vector3(-0.08, 0.0, 0.42), 0.82)
+
+func _process(_delta: float) -> void:
+	# AnimationPlayer is given an earlier process priority, so source poses are
+	# sampled after the clip update and before this parent copies them to the hero.
+	_apply_authored_skate_animation_pose()
 
 func _get_visual_bounds(root_node: Node3D) -> AABB:
 	var combined := AABB()
@@ -1303,7 +1424,21 @@ func _update_pose(delta: float, grounded: bool) -> void:
 	if grounded and absf(longitudinal_speed) > 0.6:
 		board.rotation.x = lerpf(board.rotation.x, -0.025, 1.0 - exp(-8.0 * delta))
 	if using_imported_hero:
-		_update_hero_bones(delta, grounded, crouch, stride, push_pose)
+		if authored_animation_ready:
+			var authored_clip := "skate-stand"
+			var authored_speed := 1.0
+			if grinding:
+				authored_clip = "skate-grab"
+			elif not grounded:
+				authored_clip = "jump" if air_time < 0.16 else "skate-air"
+			elif push_pose:
+				authored_clip = "drive"
+				authored_speed = 0.58
+			elif speed_ratio > 0.08:
+				authored_clip = "skate"
+			_play_authored_skate_animation(authored_clip, 0.12, authored_speed)
+		else:
+			_update_hero_bones(delta, grounded, crouch, stride, push_pose)
 	for wheel in wheel_nodes:
 		wheel.rotation.x += longitudinal_speed * delta / 0.066
 
@@ -1326,12 +1461,27 @@ func _trigger_bail(reason: String, impact_velocity: Vector3 = Vector3.ZERO) -> v
 	bail_clock = 2.45
 	_spawn_flying_board(inherited_velocity)
 	if using_imported_hero and is_instance_valid(hero_skeleton):
-		_spawn_skeletal_ragdoll(inherited_velocity)
+		if authored_animation_ready:
+			_play_authored_skate_animation("fall", 0.035, 1.0)
+			_start_authored_fall_then_ragdoll.call_deferred(inherited_velocity)
+		else:
+			_spawn_skeletal_ragdoll(inherited_velocity)
 	else:
 		_spawn_fallback_ragdoll(inherited_velocity)
 	combo_points = 0
 	combo_names.clear()
 
+
+func _start_authored_fall_then_ragdoll(inherited_velocity: Vector3) -> void:
+	# Let the authored fall motion establish the impact silhouette before the
+	# physical skeleton takes over. The ragdoll then inherits the same momentum.
+	await get_tree().create_timer(0.20).timeout
+	if not bailed_state or not is_instance_valid(hero_skeleton):
+		return
+	if is_instance_valid(authored_animation_player):
+		authored_animation_player.stop()
+	authored_animation_ready = false
+	_spawn_skeletal_ragdoll(inherited_velocity)
 
 func _spawn_flying_board(inherited_velocity: Vector3 = Vector3.ZERO) -> void:
 	if not is_instance_valid(board):
@@ -1661,6 +1811,9 @@ func _respawn() -> void:
 	if is_instance_valid(hero_skeleton):
 		hero_skeleton.reset_bone_poses()
 		hero_skeleton.force_update_all_bone_transforms()
+	if is_instance_valid(authored_animation_player):
+		authored_animation_ready = true
+		_play_authored_skate_animation("skate-stand", 0.08, 1.0)
 	if is_instance_valid(skater_visual):
 		skater_visual.reparent(self, true)
 		skater_visual.transform = skater_visual_home_transform
