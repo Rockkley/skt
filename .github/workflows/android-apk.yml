@@ -9,6 +9,7 @@ on:
   workflow_dispatch:
 
 # Source and level changes always run the full parse, gameplay smoke tests and APK export.
+# The artifact is built from the exact main-branch commit being validated.
 permissions:
   contents: read
 
