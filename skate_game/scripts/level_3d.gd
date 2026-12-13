@@ -413,7 +413,7 @@ func _add_pallet(position_value: Vector3) -> void:
 func _add_barrel(position_value: Vector3, color: Color) -> void:
 	var material := _mat(color, 0.58, 0.28)
 	_add_cylinder("Industrial barrel", 0.34, 0.82, position_value + Vector3(0.0, 0.41, 0.0), material, 18, Vector3.ZERO, true)
-	_add_visual_box("Barrel band", Vector3(0.70, 0.075, 0.70), position_value + Vector3(0.0, 0.38, 0.0), metal)
+	_add_cylinder("Barrel band", 0.36, 0.075, position_value + Vector3(0.0, 0.38, 0.0), metal, 18)
 
 func _add_banner(position_value: Vector3, banner_color: Color, label_text: String) -> void:
 	_add_cylinder("Banner pole", 0.045, 4.2, position_value + Vector3(0.0, 2.1, 0.0), metal, 10)
@@ -603,82 +603,6 @@ func _build_hillside() -> void:
 	_add_course_sign(Vector3(-17.0, 0.0, -7.0), "HILLSIDE RUN")
 	_add_visual_box("Downhill distance marker", Vector3(0.20, 2.2, 0.20), Vector3(-10.4, 1.1, -24.0), accent)
 	_add_visual_box("Ridgeline distance marker", Vector3(0.20, 2.2, 0.20), Vector3(10.4, 1.1, -116.0), accent)
-
-func _add_palm(position_value: Vector3) -> void:
-	# Open oceanfront promenade; the feature zones are kept away from this
-	# waterside scenery and from the central north-south approach.
-	var water_mat := ShaderMaterial.new()
-	water_mat.shader = load("res://shaders/water_surface.gdshader") as Shader
-	var water := MeshInstance3D.new()
-	water.name = "Animated ocean surface"
-	var water_mesh := PlaneMesh.new()
-	water_mesh.size = Vector2(74.0, 40.0)
-	water.mesh = water_mesh
-	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	water.material_override = water_mat
-	water.position = Vector3(0.0, -0.035, -153.0)
-	add_child(water)
-	_add_visual_box("Seawall", Vector3(74.0, 0.8, 0.6), Vector3(0.0, 0.4, -131.5), concrete)
-	for i in range(9):
-		var x := -28.0 + float(i) * 7.0
-		_add_palm(Vector3(x, 0.0, -120.0 - float(i % 2) * 3.0))
-	_add_bench(Vector3(-47.0, 0.0, -105.0))
-	_add_bench(Vector3(47.0, 0.0, -105.0))
-	_add_bench(Vector3(-44.0, 0.0, -132.0))
-	_add_bench(Vector3(44.0, 0.0, -132.0))
-	_add_lamp(Vector3(-48.0, 0.0, -91.0))
-	_add_lamp(Vector3(48.0, 0.0, -91.0))
-	_add_lamp(Vector3(-48.0, 0.0, -124.0))
-	_add_lamp(Vector3(48.0, 0.0, -124.0))
-
-func _build_city() -> void:
-	# Mid-rise blocks frame a wide street. Skate spots are staggered between
-	# the frontages instead of filling one congested central corridor.
-	for side in [-1.0, 1.0]:
-		for i in range(5):
-			var z := -22.0 - float(i) * 29.0
-			var height := 12.0 + float((i + int(side)) % 2) * 4.0
-			_add_building(Vector3(side * 28.0, 0.0, z), Vector3(8.0, height, 21.0), i)
-	for side in [-1.0, 1.0]:
-		for i in range(4):
-			_add_lamp(Vector3(side * 16.5, 0.0, -17.0 - float(i) * 36.0))
-	_add_bus_shelter(Vector3(-17.5, 0.0, -120.0))
-	_add_bench(Vector3(17.5, 0.0, -118.0))
-	_add_bollard(Vector3(-18.0, 0.0, -145.0))
-	_add_bollard(Vector3(18.0, 0.0, -145.0))
-
-func _build_freight_yard() -> void:
-	# Perimeter container stacks frame an open central lane; dock features form
-	# one distinct work-yard cluster rather than a wall of objects down the run.
-	var container_colors := [Color("9b5140"), Color("536e76"), Color("7e805f"), Color("596d61")]
-	for i in range(6):
-		var z := -18.0 - float(i) * 26.0
-		_add_container(Vector3(-42.0, 0.0, z), container_colors[i % container_colors.size()], 2.5)
-		if i % 2 == 0:
-			_add_container(Vector3(42.0, 0.0, z - 10.0), container_colors[(i + 1) % container_colors.size()], 2.5)
-	_add_warehouse(Vector3(0.0, 0.0, -151.0))
-	_add_crane(Vector3(56.0, 0.0, -87.0))
-	_add_container(Vector3(30.0, 0.0, -126.0), Color("6b6b58"), 1.9)
-	_add_lamp(Vector3(-33.0, 0.0, -12.0))
-	_add_lamp(Vector3(33.0, 0.0, -12.0))
-	_add_lamp(Vector3(-33.0, 0.0, -102.0))
-	_add_lamp(Vector3(33.0, 0.0, -102.0))
-
-func _build_hillside() -> void:
-	# A broad downhill ribbon with clear shoulders. Feature ramps sit off the
-	# main line so they can be chosen deliberately rather than blocking it.
-	_add_visual_box("Hillside asphalt ribbon", Vector3(19.0, 0.13, 188.0), Vector3(0.0, -0.02, -84.0), asphalt)
-	for side in [-1.0, 1.0]:
-		for i in range(8):
-			var z := -14.0 - float(i) * 18.0
-			_add_guardrail(side * 9.7, z, 14.0)
-			_add_pine(Vector3(side * (15.0 + float(i % 3) * 1.4), 0.0, z - 2.0))
-	_add_rock_face(Vector3(-23.0, 0.0, -76.0), 40.0)
-	_add_rock_face(Vector3(23.0, 0.0, -130.0), 40.0)
-	_add_lamp(Vector3(-8.5, 0.0, -45.0))
-	_add_lamp(Vector3(8.5, 0.0, -100.0))
-	_add_visual_box("Downhill distance marker", Vector3(0.16, 2.0, 0.16), Vector3(-8.0, 1.0, -24.0), accent)
-	_add_visual_box("Ridgeline distance marker", Vector3(0.16, 2.0, 0.16), Vector3(8.0, 1.0, -116.0), accent)
 
 func _add_palm(position_value: Vector3) -> void:
 	_add_cylinder("Palm trunk", 0.22, 4.0, position_value + Vector3(0, 2.0, 0), wood, 12, Vector3(0, 0, -0.07))
