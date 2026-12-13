@@ -1,0 +1,132 @@
+extends Control
+
+signal axis_changed(value: Vector2)
+signal flicked(direction: Vector2)
+
+const DEAD_ZONE := 0.16
+const FLICK_THRESHOLD := 0.58
+const SECTOR_THRESHOLD := 0.34
+const MAX_STICK_RADIUS := 70.0
+
+var axis_value := Vector2.ZERO
+var active_sector := Vector2.ZERO
+var active_touch := -1
+var mouse_active := false
+var ground_context := true
+var moving_context := false
+
+func _ready() -> void:
+	name = "TrickJoystick"
+	custom_minimum_size = Vector2(204.0, 204.0)
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	focus_mode = Control.FOCUS_NONE
+	queue_redraw()
+
+func set_context(is_grounded: bool, is_moving: bool) -> void:
+	ground_context = is_grounded
+	moving_context = is_moving
+	queue_redraw()
+
+func _gui_input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch:
+		var touch := event as InputEventScreenTouch
+		if touch.pressed and active_touch == -1:
+			active_touch = touch.index
+			_update_from_pointer(_screen_to_local(touch.position))
+			accept_event()
+		elif not touch.pressed and touch.index == active_touch:
+			_release_stick()
+			active_touch = -1
+			accept_event()
+	elif event is InputEventScreenDrag:
+		var drag := event as InputEventScreenDrag
+		if drag.index == active_touch:
+			_update_from_pointer(_screen_to_local(drag.position))
+			accept_event()
+	elif event is InputEventMouseButton:
+		var mouse_button := event as InputEventMouseButton
+		if mouse_button.button_index == MOUSE_BUTTON_LEFT:
+			mouse_active = mouse_button.pressed
+			if mouse_active:
+				_update_from_pointer(mouse_button.position)
+			else:
+				_release_stick()
+			accept_event()
+	elif event is InputEventMouseMotion and mouse_active:
+		_update_from_pointer((event as InputEventMouseMotion).position)
+		accept_event()
+
+func _screen_to_local(screen_position: Vector2) -> Vector2:
+	return get_global_transform_with_canvas().affine_inverse() * screen_position
+
+func _update_from_pointer(pointer: Vector2) -> void:
+	var center := size * 0.5
+	var delta := pointer - center
+	var radius := minf(size.x, size.y) * 0.38
+	if delta.length() > radius:
+		delta = delta.normalized() * radius
+	var next_value := Vector2(delta.x, -delta.y) / maxf(radius, 1.0)
+	if next_value.length() < DEAD_ZONE:
+		next_value = Vector2.ZERO
+	_set_axis(next_value)
+
+func _set_axis(next_value: Vector2) -> void:
+	axis_value = next_value.limit_length(1.0)
+	axis_changed.emit(axis_value)
+	if axis_value.length() >= FLICK_THRESHOLD:
+		var sector := quantize_direction(axis_value)
+		if sector != Vector2.ZERO and sector != active_sector:
+			active_sector = sector
+			flicked.emit(sector)
+	elif axis_value.length() <= DEAD_ZONE * 1.35:
+		active_sector = Vector2.ZERO
+	queue_redraw()
+
+func _release_stick() -> void:
+	axis_value = Vector2.ZERO
+	active_sector = Vector2.ZERO
+	axis_changed.emit(Vector2.ZERO)
+	queue_redraw()
+
+static func quantize_direction(value: Vector2) -> Vector2:
+	if value.length() < FLICK_THRESHOLD:
+		return Vector2.ZERO
+	var direction := value.normalized()
+	var horizontal := absf(direction.x)
+	var vertical := absf(direction.y)
+	if horizontal >= SECTOR_THRESHOLD and vertical >= SECTOR_THRESHOLD:
+		return Vector2(signf(direction.x), signf(direction.y))
+	if horizontal >= vertical:
+		return Vector2(signf(direction.x), 0.0)
+	return Vector2(0.0, signf(direction.y))
+
+func _draw() -> void:
+	var center := size * 0.5
+	var radius := minf(size.x, size.y) * 0.38
+	var knob := center + Vector2(axis_value.x, -axis_value.y) * radius
+
+	draw_circle(center + Vector2(0.0, 5.0), radius + 19.0, Color(0.0, 0.0, 0.0, 0.24))
+	draw_circle(center, radius + 15.0, Color(0.025, 0.045, 0.055, 0.78))
+	draw_arc(center, radius + 14.0, 0.0, TAU, 72, Color(0.72, 0.79, 0.77, 0.58), 2.0, true)
+	draw_arc(center, radius, 0.0, TAU, 72, Color(0.82, 0.86, 0.82, 0.17), 1.0, true)
+	draw_line(center + Vector2(-radius * 0.72, 0.0), center + Vector2(radius * 0.72, 0.0), Color(0.78, 0.82, 0.78, 0.14), 1.0)
+	draw_line(center + Vector2(0.0, -radius * 0.72), center + Vector2(0.0, radius * 0.72), Color(0.78, 0.82, 0.78, 0.14), 1.0)
+
+	var font := ThemeDB.fallback_font
+	var label_color := Color(0.90, 0.88, 0.81, 0.74)
+	if ground_context:
+		draw_string(font, center + Vector2(-7.0, -radius - 22.0), "N", HORIZONTAL_ALIGNMENT_CENTER, 18.0, 12, label_color)
+		draw_string(font, center + Vector2(-7.0, radius + 31.0), "OLLIE", HORIZONTAL_ALIGNMENT_CENTER, 54.0, 11, Color("e8b16d"))
+		draw_string(font, center + Vector2(-radius - 27.0, 4.0), "TURN", HORIZONTAL_ALIGNMENT_CENTER, 50.0, 10, label_color)
+		draw_string(font, center + Vector2(radius - 15.0, 4.0), "TURN", HORIZONTAL_ALIGNMENT_CENTER, 50.0, 10, label_color)
+	else:
+		draw_string(font, center + Vector2(-7.0, -radius - 22.0), "VARIAL", HORIZONTAL_ALIGNMENT_CENTER, 62.0, 10, label_color)
+		draw_string(font, center + Vector2(-7.0, radius + 31.0), "SHOVE", HORIZONTAL_ALIGNMENT_CENTER, 58.0, 10, label_color)
+		draw_string(font, center + Vector2(-radius - 21.0, 4.0), "KICK", HORIZONTAL_ALIGNMENT_CENTER, 46.0, 10, label_color)
+		draw_string(font, center + Vector2(radius - 13.0, 4.0), "HEEL", HORIZONTAL_ALIGNMENT_CENTER, 46.0, 10, label_color)
+
+	var knob_color := Color("e8b16d") if axis_value.length() > DEAD_ZONE else Color("d6ddd6")
+	draw_circle(knob + Vector2(0.0, 3.0), 28.0, Color(0.0, 0.0, 0.0, 0.24))
+	draw_circle(knob, 27.0, Color(0.045, 0.075, 0.085, 0.97))
+	draw_arc(knob, 27.0, 0.0, TAU, 48, knob_color, 2.0, true)
+	draw_circle(knob, 5.0, knob_color)
