@@ -149,6 +149,13 @@ func _run_test() -> void:
 		push_error("3D smoke test: generated skate spot is incomplete")
 		quit(1)
 		return
+	var finish_arch := found_level.get_node_or_null("Finish arch top") as MeshInstance3D
+	var level_finish_z := float(found_level.get("finish_z"))
+	var skater_finish_z := float(found_skater.get("finish_z"))
+	if finish_arch == null or not is_equal_approx(finish_arch.position.z, level_finish_z) or not is_equal_approx(skater_finish_z, level_finish_z):
+		push_error("3D smoke test: visible finish arch and skater finish trigger are not aligned")
+		quit(1)
+		return
 	if found_skater.get_node_or_null("Skateboard/Imported textured skateboard") == null:
 		push_error("3D smoke test: imported textured skateboard missing")
 		quit(1)
