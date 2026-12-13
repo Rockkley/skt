@@ -197,6 +197,44 @@ func _run_test() -> void:
 		push_error("3D smoke test: Mixamo bone-name normalization did not map the skater rig")
 		quit(1)
 		return
+	if not bool(found_skater.get("authored_animation_ready")):
+		push_error("3D smoke test: authored Kenney skate animation bridge is not ready")
+		quit(1)
+		return
+	var authored_player := found_skater.get("authored_animation_player") as AnimationPlayer
+	var source_skeleton := found_skater.get("authored_animation_skeleton") as Skeleton3D
+	if authored_player == null or source_skeleton == null or source_skeleton.get_bone_count() != 7:
+		push_error("3D smoke test: hidden Kenney 7-bone source rig or AnimationPlayer is missing")
+		quit(1)
+		return
+	for clip_name in ["drive", "skate", "skate-air", "skate-grab", "skate-stand", "jump", "fall"]:
+		if not authored_player.has_animation(clip_name):
+			push_error("3D smoke test: required authored skate clip is missing: " + clip_name)
+			quit(1)
+			return
+	# Play a real one-foot drive cycle and verify that its skeleton motion reaches
+	# the higher-detail hero mesh through the rest-compensated rig bridge.
+	for target_bone_name in ["hips", "spine1", "spine2", "leftupleg", "rightupleg", "leftarm", "rightarm"]:
+		hero_skeleton.reset_bone_pose(int(bone_map[target_bone_name]))
+	found_skater.call("_play_authored_skate_animation", "drive", 0.0, 0.58)
+	for frame_index in range(5):
+		await physics_frame
+	found_skater.call("_apply_authored_skate_animation_pose")
+	var driven_bones := 0
+	for target_bone_name in ["hips", "spine1", "spine2", "leftupleg", "rightupleg", "leftarm", "rightarm"]:
+		var target_index := int(bone_map[target_bone_name])
+		if hero_skeleton.get_bone_pose_rotation(target_index).get_angle() > 0.015:
+			driven_bones += 1
+	if driven_bones < 2:
+		push_error("3D smoke test: authored drive clip did not retarget enough hero bones; animated targets=" + str(driven_bones))
+		quit(1)
+		return
+	found_skater.call("_play_authored_skate_animation", "skate", 0.0, 1.0)
+	await physics_frame
+	if authored_player.current_animation != "skate":
+		push_error("3D smoke test: authored coast animation did not switch from drive to skate")
+		quit(1)
+		return
 	found_skater.call("_update_hero_bones", 0.15, true, 0.18, 0.0, false)
 	var left_arm_pose := hero_skeleton.get_bone_pose_rotation(int(bone_map["leftarm"]))
 	var right_arm_pose := hero_skeleton.get_bone_pose_rotation(int(bone_map["rightarm"]))
@@ -399,6 +437,10 @@ func _run_test() -> void:
 			return
 		if int(diagnostics.get("rails", 0)) < 4 or int(diagnostics.get("mesh_details", 0)) < 60 or not bool(diagnostics.get("has_finish_gate", false)):
 			push_error("3D smoke test: level " + str(level_index) + " lacks obstacles, environmental detail or a finish gate: " + str(diagnostics))
+			quit(1)
+			return
+		if int(diagnostics.get("kenney_visuals", 0)) < 8:
+			push_error("3D smoke test: level " + str(level_index) + " is still using too many primitive-only obstacles; imported Kenney models=" + str(diagnostics.get("kenney_visuals", 0)))
 			quit(1)
 			return
 		var course_line_names: Array = diagnostics.get("course_line_names", [])
