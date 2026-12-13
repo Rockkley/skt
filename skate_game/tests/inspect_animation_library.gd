@@ -15,6 +15,15 @@ func _collect_glb_files(directory_path: String) -> void:
 	for subdirectory in directory.get_directories():
 		_collect_glb_files(directory_path.path_join(subdirectory))
 
+func _find_skeleton(node: Node) -> Skeleton3D:
+	if node is Skeleton3D:
+		return node as Skeleton3D
+	for child in node.get_children():
+		var found := _find_skeleton(child)
+		if found != null:
+			return found
+	return null
+
 func _dump_recovery_tree(node: Node, depth: int = 0) -> void:
 	if depth > 16:
 		return
