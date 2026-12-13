@@ -543,6 +543,7 @@ func _on_joystick_flicked(direction: Vector2) -> void:
 
 func _add_touch_button(root: Control, text_value: String, action: String, offset: Vector2, size: Vector2, hold: bool) -> void:
 	var button := Button.new()
+	button.name = "TouchAction_" + action
 	button.text = text_value
 	button.anchor_left = 1.0 if offset.x < 0 else 0.0
 	button.anchor_right = 1.0 if offset.x < 0 else 0.0
