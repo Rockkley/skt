@@ -582,6 +582,8 @@ func _run_test() -> void:
 		quit(1)
 		return
 
+	# Let deferred momentum transfer reach the ragdoll before removing it.
+	await physics_frame
 	found_skater.call("_respawn")
 	await physics_frame
 	if visual_root.get_parent() != found_skater:
@@ -607,7 +609,7 @@ func _run_test() -> void:
 		await physics_frame
 	found_skater.call("_apply_ground_getup_animation_pose")
 	var recovery_hip_pose := hero_skeleton.get_bone_pose_rotation(hip_recovery_index)
-	if recovery_hip_pose.get_angle_to(recovery_rest_pose) < 0.05:
+	if (recovery_hip_pose * recovery_rest_pose.inverse()).get_angle() < 0.05:
 		push_error("3D smoke test: get-up clip did not retarget visible hip motion to the hero skeleton")
 		quit(1)
 		return
