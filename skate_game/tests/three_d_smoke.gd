@@ -55,6 +55,27 @@ func _run_test() -> void:
 		push_error("3D smoke test: context-aware trick joystick missing")
 		quit(1)
 		return
+	# Simulate local-coordinate touch positions in all cardinal and diagonal
+	# sectors. This specifically catches the old double canvas transform bug.
+	var stick_center := joystick.size * 0.5
+	var stick_radius := minf(joystick.size.x, joystick.size.y) * 0.38
+	var stick_tests := [
+		{"offset": Vector2(-stick_radius, 0.0), "expected": Vector2.LEFT},
+		{"offset": Vector2(stick_radius, 0.0), "expected": Vector2.RIGHT},
+		{"offset": Vector2(0.0, -stick_radius), "expected": Vector2.UP},
+		{"offset": Vector2(0.0, stick_radius), "expected": Vector2.DOWN},
+		{"offset": Vector2(-stick_radius * 0.72, -stick_radius * 0.72), "expected": Vector2(-1.0, 1.0).normalized()},
+		{"offset": Vector2(stick_radius * 0.72, stick_radius * 0.72), "expected": Vector2(1.0, -1.0).normalized()}
+	]
+	for stick_test in stick_tests:
+		joystick.call("_release_stick")
+		joystick.call("_update_from_pointer", stick_center + stick_test.offset)
+		var actual_axis: Vector2 = joystick.get("axis_value")
+		if actual_axis.dot(stick_test.expected) < 0.84:
+			push_error("3D smoke test: local joystick pointer was misread. Expected " + str(stick_test.expected) + " got " + str(actual_axis))
+			quit(1)
+			return
+	joystick.call("_release_stick")
 	if main.find_child("TouchAction_steer_left", true, false) != null or main.find_child("TouchAction_steer_right", true, false) != null:
 		push_error("3D smoke test: redundant steering buttons are still present")
 		quit(1)
@@ -167,6 +188,25 @@ func _run_test() -> void:
 		push_error("3D smoke test: analogue steering stick input was not stored")
 		quit(1)
 		return
+	# Ollie and nollie must be available with zero horizontal speed.
+	found_skater.set("longitudinal_speed", 0.0)
+	found_skater.set("velocity", Vector3.ZERO)
+	found_skater.set("queued_jump_type", "OLLIE")
+	found_skater.set("coyote_clock", 0.12)
+	found_skater.call("_consume_ground_jump_request")
+	if float(found_skater.velocity.y) < 6.0:
+		push_error("3D smoke test: stationary ollie was rejected or produced no pop")
+		quit(1)
+		return
+	found_skater.set("velocity", Vector3.ZERO)
+	found_skater.set("queued_jump_type", "NOLLIE")
+	found_skater.set("coyote_clock", 0.12)
+	found_skater.call("_consume_ground_jump_request")
+	if float(found_skater.velocity.y) < 6.0:
+		push_error("3D smoke test: stationary nollie was rejected or produced no pop")
+		quit(1)
+		return
+	found_skater.set("velocity", Vector3.ZERO)
 	found_skater.set("longitudinal_speed", 8.0)
 	found_skater.set("coyote_clock", 0.12)
 	found_skater.call("handle_joystick_flick", Vector2(0.0, -1.0))
