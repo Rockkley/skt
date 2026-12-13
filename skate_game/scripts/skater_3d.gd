@@ -9,7 +9,7 @@ signal lap_completed(total_score: int, run_number: int)
 
 const GRAVITY := 22.0
 const MAX_SPEED := 11.5
-const OLLIE_IMPULSE := 5.2
+const OLLIE_IMPULSE := 5.75
 const SKATE_STANCE_YAW := 0.488692
 
 var level: Node3D
@@ -513,14 +513,18 @@ func _update_hero_bones(delta: float, grounded: bool, crouch: float, stride: flo
 	var trick_phase := clampf(trick_clock / maxf(trick_duration, 0.01), 0.0, 1.0) if trick_active else 0.0
 	var trick_peak := sin(trick_phase * PI) if trick_active else 0.0
 	var trick_counter := sin(trick_phase * TAU) if trick_active else 0.0
-	# Four readable push phases: load, extension/contact, recovery and plant.
+	# A true one-foot skate push: swing away from the deck, plant, drive
+	# backwards against the ground, fold the knee and return to the tail.
+	# The same leg performs every stroke; alternating sides reads as walking.
 	var push_phase := fposmod(push_cycle, 1.0)
-	var push_extend := smoothstep(0.08, 0.34, push_phase) * (1.0 - smoothstep(0.46, 0.70, push_phase))
-	var push_recover := smoothstep(0.58, 0.88, push_phase) * (1.0 - smoothstep(0.92, 1.0, push_phase))
-	var push_wave := clampf(push_extend * 0.92 + push_recover * 0.24, 0.0, 1.0) if push_pose else 0.0
+	var push_swing := smoothstep(0.01, 0.15, push_phase) * (1.0 - smoothstep(0.20, 0.29, push_phase))
+	var push_drive := smoothstep(0.20, 0.34, push_phase) * (1.0 - smoothstep(0.53, 0.64, push_phase))
+	var push_recover := smoothstep(0.57, 0.72, push_phase) * (1.0 - smoothstep(0.84, 0.96, push_phase))
+	var push_wave := clampf(maxf(push_swing * 0.72, maxf(push_drive, push_recover * 0.78)), 0.0, 1.0) if push_pose else 0.0
 	var right_push := push_wave if push_side > 0.0 else 0.0
 	var left_push := push_wave if push_side < 0.0 else 0.0
-	var push_load := (1.0 - smoothstep(0.0, 0.18, push_phase)) if push_pose else 0.0
+	var push_load := (1.0 - smoothstep(0.0, 0.17, push_phase)) if push_pose else 0.0
+	var push_weight_shift := (right_push - left_push) * (push_swing * 0.10 - push_drive * 0.06 + push_recover * 0.02)
 	var manual_weight := 1.0 if grounded and Input.is_action_pressed("manual") else 0.0
 	var grind_weight := 1.0 if grinding else 0.0
 
@@ -528,9 +532,9 @@ func _update_hero_bones(delta: float, grounded: bool, crouch: float, stride: flo
 	var stance := (0.18 + speed_ratio * 0.11) if grounded else (0.13 + air_arc * 0.16)
 	stance += pop * 0.20 + landing * 0.32 + manual_weight * 0.08
 	stance = maxf(stance, crouch * 0.68)
-	var target_chest_pitch := 0.20 + stance * 0.34 - manual_weight * 0.16
-	var target_pelvis_pitch := 0.18 + stance * 0.40
-	var target_pelvis_roll := -turn_load * 0.20 + idle_sway
+	var target_chest_pitch := 0.20 + stance * 0.34 - manual_weight * 0.16 + (push_drive * 0.16 if push_pose else 0.0)
+	var target_pelvis_pitch := 0.18 + stance * 0.40 + (push_drive * 0.09 if push_pose else 0.0)
+	var target_pelvis_roll := -turn_load * 0.20 + idle_sway + push_weight_shift
 	pelvis_pitch_spring = _spring_scalar(pelvis_pitch_spring, target_pelvis_pitch, 4.8, delta)
 	pelvis_roll_spring = _spring_scalar(pelvis_roll_spring, target_pelvis_roll, 4.2, delta)
 	chest_pitch_spring = _spring_scalar(chest_pitch_spring, target_chest_pitch, 4.5, delta)
@@ -554,9 +558,9 @@ func _update_hero_bones(delta: float, grounded: bool, crouch: float, stride: flo
 	var arm_tuck := trick_peak * 0.20
 	var arm_air_spread := air_arc * 0.10
 	var board_flick_counter := trick_peak * signf(trick_flip) * 0.12
-	var push_counter := push_wave * 0.30 + push_load * 0.12
-	var left_arm_swing := right_push * 0.38 - left_push * 0.16
-	var right_arm_swing := left_push * 0.38 - right_push * 0.16
+	var push_counter := push_drive * 0.34 + push_recover * 0.18 + push_load * 0.08
+	var left_arm_swing := (right_push - left_push) * (push_drive * 0.44 + push_recover * 0.20)
+	var right_arm_swing := (left_push - right_push) * (push_drive * 0.44 + push_recover * 0.20)
 	var left_arm_z := -arm_drop - arm_air_spread + arm_tuck + grind_weight * 0.08 + board_flick_counter
 	var right_arm_z := arm_drop + arm_air_spread - arm_tuck - grind_weight * 0.08 - board_flick_counter
 	var left_arm_y := -turn_load * 0.12 + trick_counter * 0.08
@@ -575,16 +579,18 @@ func _update_hero_bones(delta: float, grounded: bool, crouch: float, stride: flo
 	var stance_thigh := -0.18 - stance * 0.12
 	var stance_knee := 0.44 + stance * 0.62
 	var stance_ankle := -stance_knee * 0.34
-	var left_thigh := stance_thigh - left_push * 0.78
-	var right_thigh := stance_thigh - right_push * 0.78
-	var left_knee := stance_knee + left_push * 0.66
-	var right_knee := stance_knee + right_push * 0.66
-	var left_ankle := stance_ankle + left_push * 0.46
-	var right_ankle := stance_ankle + right_push * 0.46
-	var left_thigh_y := -0.20 - turn_load * 0.035
-	var right_thigh_y := 0.16 - turn_load * 0.035
-	var left_foot_y := 0.16
-	var right_foot_y := -0.12
+	var left_thigh := stance_thigh - left_push * (push_drive * 0.88) + left_push * push_recover * 0.18
+	var right_thigh := stance_thigh - right_push * (push_drive * 0.88) + right_push * push_recover * 0.18
+	var left_knee := stance_knee + left_push * (push_drive * 0.16 + push_recover * 1.02 + push_swing * 0.34)
+	var right_knee := stance_knee + right_push * (push_drive * 0.16 + push_recover * 1.02 + push_swing * 0.34)
+	var left_ankle := stance_ankle + left_push * (push_drive * 0.40 - push_recover * 0.12)
+	var right_ankle := stance_ankle + right_push * (push_drive * 0.40 - push_recover * 0.12)
+	var left_thigh_y := -0.20 - turn_load * 0.035 - left_push * push_swing * 0.32 + left_push * push_drive * 0.12
+	var right_thigh_y := 0.16 - turn_load * 0.035 + right_push * push_swing * 0.32 - right_push * push_drive * 0.12
+	var left_thigh_z := 0.025 + turn_load * 0.045 - left_push * (push_swing * 0.30 + push_drive * 0.18)
+	var right_thigh_z := -0.025 + turn_load * 0.045 + right_push * (push_swing * 0.30 + push_drive * 0.18)
+	var left_foot_y := 0.16 - left_push * (push_swing * 0.18 + push_drive * 0.12)
+	var right_foot_y := -0.12 + right_push * (push_swing * 0.18 + push_drive * 0.12)
 
 	if not grounded:
 		var tuck := air_arc * 0.40
@@ -637,11 +643,11 @@ func _update_hero_bones(delta: float, grounded: bool, crouch: float, stride: flo
 		left_knee += landing * 0.28
 		right_knee += landing * 0.28
 	# Keep shoes aligned to the deck: local joint rotations add along the leg chain.
-	left_ankle = -left_thigh - left_knee + left_push * 0.08
-	right_ankle = -right_thigh - right_knee + right_push * 0.08
+	left_ankle = -left_thigh - left_knee + left_push * (push_drive * 0.30 + push_recover * 0.10)
+	right_ankle = -right_thigh - right_knee + right_push * (push_drive * 0.30 + push_recover * 0.10)
 
-	_set_hero_bone_pose("leftupleg", Vector3(left_thigh, left_thigh_y, 0.025 + turn_load * 0.045), blend)
-	_set_hero_bone_pose("rightupleg", Vector3(right_thigh, right_thigh_y, -0.025 + turn_load * 0.045), blend)
+	_set_hero_bone_pose("leftupleg", Vector3(left_thigh, left_thigh_y, left_thigh_z), blend)
+	_set_hero_bone_pose("rightupleg", Vector3(right_thigh, right_thigh_y, right_thigh_z), blend)
 	_set_hero_bone_pose("leftleg", Vector3(left_knee, 0.0, 0.0), blend)
 	_set_hero_bone_pose("rightleg", Vector3(right_knee, 0.0, 0.0), blend)
 	_set_hero_bone_pose("leftfoot", Vector3(left_ankle, left_foot_y, 0.025), blend)
@@ -662,6 +668,7 @@ func _make_leg(side: float, pants: Material, shoes: Material) -> Node3D:
 	skater_visual.add_child(hip)
 	_add_capsule(hip, "Upper pant leg", 0.105, 0.57, pants, Vector3(0, -0.245, 0))
 	var knee := Node3D.new()
+	knee.name = "Knee joint"
 	knee.position = Vector3(0, -0.42, 0)
 	hip.add_child(knee)
 	_add_capsule(knee, "Lower pant leg", 0.085, 0.51, pants, Vector3(0, -0.16, 0))
@@ -726,6 +733,8 @@ func get_movement_tuning() -> Dictionary:
 		"max_speed": MAX_SPEED,
 		"ollie_impulse": OLLIE_IMPULSE,
 		"gravity": GRAVITY,
+		"ollie_height": pow(OLLIE_IMPULSE, 2.0) / (2.0 * GRAVITY),
+		"max_ollie_height": pow(OLLIE_IMPULSE + 0.22, 2.0) / (2.0 * GRAVITY),
 		"skate_stance_yaw": SKATE_STANCE_YAW
 	}
 
@@ -833,7 +842,7 @@ func _physics_process(delta: float) -> void:
 			var old_push_cycle := push_cycle
 			push_cycle = fmod(push_cycle + delta * lerpf(0.92, 1.45, speed_ratio), 1.0)
 			if push_cycle < old_push_cycle:
-				push_side *= -1.0
+				# Keep the same pushing foot through repeated strokes.
 				_play_skate_sfx("push", 0.30)
 		else:
 			push_cycle = move_toward(push_cycle, 0.0, delta * 0.55)
@@ -955,8 +964,8 @@ func _consume_ground_jump_request() -> bool:
 
 func _ollie(nollie: bool = false) -> void:
 	var horizontal_speed := Vector2(velocity.x, velocity.z).length()
-	# Keep the pop believable: about 0.6 m of rise at normal speed, with only
-	# a small speed contribution instead of a second launch at top speed.
+	# A slightly stronger pop gives roughly 0.75 m of stationary rise. The
+	# speed bonus stays capped so a fast approach remains trickable, not floaty.
 	velocity.y = OLLIE_IMPULSE * (0.96 if nollie else 1.0) + minf(horizontal_speed * 0.018, 0.22)
 	air_time = 0.0
 	air_duration_estimate = maxf(0.48, 2.0 * velocity.y / GRAVITY)
@@ -1202,7 +1211,7 @@ func _update_pose(delta: float, grounded: bool) -> void:
 	# driven only by the explicit push phase while the rider kicks the ground.
 	var push_pose := Input.is_action_pressed("push") and grounded and not grinding
 	var push_phase := fposmod(push_cycle, 1.0)
-	var stride := sin(push_phase * TAU) * 0.08 if push_pose else 0.0
+	var stride := 0.0
 	var speed_sway := sin(anim_clock * 2.4) * minf(speed_ratio, 0.10)
 	if is_instance_valid(torso):
 		torso.rotation.x = lerpf(torso.rotation.x, -crouch - speed_sway, 1.0 - exp(-9.0 * delta))
@@ -1213,19 +1222,44 @@ func _update_pose(delta: float, grounded: bool) -> void:
 		left_arm.rotation.z = lerpf(left_arm.rotation.z, -0.20 - steer_amount * 0.18, 1.0 - exp(-8.0 * delta))
 	if is_instance_valid(right_arm):
 		right_arm.rotation.z = lerpf(right_arm.rotation.z, 0.20 - steer_amount * 0.18, 1.0 - exp(-8.0 * delta))
-	var push_extend := smoothstep(0.08, 0.34, push_phase) * (1.0 - smoothstep(0.46, 0.70, push_phase))
-	var push_recover := smoothstep(0.58, 0.88, push_phase) * (1.0 - smoothstep(0.92, 1.0, push_phase))
+	var push_swing := smoothstep(0.01, 0.15, push_phase) * (1.0 - smoothstep(0.20, 0.29, push_phase))
+	var push_drive := smoothstep(0.20, 0.34, push_phase) * (1.0 - smoothstep(0.53, 0.64, push_phase))
+	var push_recover := smoothstep(0.57, 0.72, push_phase) * (1.0 - smoothstep(0.84, 0.96, push_phase))
+	var push_blend := 1.0 - exp(-13.0 * delta)
 	if is_instance_valid(left_leg):
-		var left_target := 0.04 if grounded else 0.30
-		if push_pose and push_side < 0.0:
-			left_target += push_extend * 0.68 - push_recover * 0.16
-		left_leg.rotation.x = lerpf(left_leg.rotation.x, left_target, 1.0 - exp(-11.0 * delta))
+		var left_active := push_pose and push_side < 0.0
+		var left_target := Vector3(0.04 if grounded else 0.30, 0.0, 0.0)
+		if left_active:
+			left_target.x -= push_drive * 0.92
+			left_target.x += push_recover * 0.24
+			left_target.y -= push_swing * 0.30 + push_drive * 0.14
+			left_target.z -= push_swing * 0.30 + push_drive * 0.18
+			left_leg.position.x = lerpf(left_leg.position.x, -0.145 - push_swing * 0.075, push_blend)
+		else:
+			left_leg.position.x = lerpf(left_leg.position.x, -0.145, push_blend)
+		left_leg.rotation.x = lerpf(left_leg.rotation.x, left_target.x, push_blend)
+		left_leg.rotation.y = lerpf(left_leg.rotation.y, left_target.y, push_blend)
+		left_leg.rotation.z = lerpf(left_leg.rotation.z, left_target.z, push_blend)
+		var left_knee := left_leg.get_node_or_null("Knee joint") as Node3D
+		if left_knee != null:
+			left_knee.rotation.x = lerpf(left_knee.rotation.x, push_recover * 0.80 if left_active else 0.0, push_blend)
 	if is_instance_valid(right_leg):
-		var right_target := -0.04 if grounded else -0.30
-		if push_pose and push_side > 0.0:
-			right_target -= push_extend * 0.68
-			right_target += push_recover * 0.16
-		right_leg.rotation.x = lerpf(right_leg.rotation.x, right_target, 1.0 - exp(-11.0 * delta))
+		var right_active := push_pose and push_side > 0.0
+		var right_target := Vector3(-0.04 if grounded else -0.30, 0.0, 0.0)
+		if right_active:
+			right_target.x -= push_drive * 0.92
+			right_target.x += push_recover * 0.24
+			right_target.y += push_swing * 0.30 + push_drive * 0.14
+			right_target.z += push_swing * 0.30 + push_drive * 0.18
+			right_leg.position.x = lerpf(right_leg.position.x, 0.145 + push_swing * 0.075, push_blend)
+		else:
+			right_leg.position.x = lerpf(right_leg.position.x, 0.145, push_blend)
+		right_leg.rotation.x = lerpf(right_leg.rotation.x, right_target.x, push_blend)
+		right_leg.rotation.y = lerpf(right_leg.rotation.y, right_target.y, push_blend)
+		right_leg.rotation.z = lerpf(right_leg.rotation.z, right_target.z, push_blend)
+		var right_knee := right_leg.get_node_or_null("Knee joint") as Node3D
+		if right_knee != null:
+			right_knee.rotation.x = lerpf(right_knee.rotation.x, push_recover * 0.80 if right_active else 0.0, push_blend)
 	var steer_speed := clampf(absf(longitudinal_speed) / MAX_SPEED, 0.0, 1.0)
 	steering_yaw = -steer_amount * lerpf(0.12, 0.24, steer_speed)
 	if trick_active:
