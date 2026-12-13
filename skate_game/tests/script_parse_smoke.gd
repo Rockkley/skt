@@ -1,0 +1,18 @@
+extends SceneTree
+
+const SCRIPTS := [
+	"res://scripts/main.gd",
+	"res://scripts/level_3d.gd",
+	"res://scripts/skater_3d.gd",
+	"res://scripts/trick_joystick.gd"
+]
+
+func _initialize() -> void:
+	for path in SCRIPTS:
+		var resource := load(path)
+		if resource == null:
+			push_error("SCRIPT_PARSE_SMOKE_FAILED: " + path)
+			quit(1)
+			return
+	print("SCRIPT_PARSE_SMOKE_OK: all gameplay scripts loaded")
+	quit(0)
