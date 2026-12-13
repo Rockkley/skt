@@ -55,16 +55,26 @@ func _load_kenney_model(asset_name: String) -> PackedScene:
 		kenney_model_cache[asset_name] = packed
 	return packed
 
+func _get_transform_relative_to_root(root_node: Node3D, target_node: Node3D) -> Transform3D:
+	var accumulated := Transform3D.IDENTITY
+	var cursor: Node = target_node
+	while cursor != null and cursor != root_node:
+		if cursor is Node3D:
+			accumulated = (cursor as Node3D).transform * accumulated
+		cursor = cursor.get_parent()
+	return accumulated
+
 func _get_imported_model_bounds(root_node: Node3D) -> AABB:
 	var combined := AABB()
 	var has_bounds := false
-	var root_inverse := root_node.global_transform.affine_inverse()
+	# Imported GLBs are normalised before the scene is guaranteed to be inside
+	# the SceneTree. Compose local transforms instead of querying global_transform.
 	for node in root_node.find_children("*", "VisualInstance3D", true, false):
 		if not node is VisualInstance3D:
 			continue
 		var visual := node as VisualInstance3D
-		var local_transform := root_inverse * visual.global_transform
-		var bounds := local_transform * visual.get_aabb()
+		var visual_to_root := _get_transform_relative_to_root(root_node, visual)
+		var bounds := visual_to_root * visual.get_aabb()
 		if bounds.size.length() <= 0.0001:
 			continue
 		if has_bounds:
