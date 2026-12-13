@@ -937,7 +937,7 @@ func _physics_process(delta: float) -> void:
 
 	# The finish is a real course trigger, not a decorative arch. Complete the
 	# run only when the board rolls through the gate on the ground.
-	if is_on_floor() and not grinding and position.z <= finish_z and velocity.z < -0.5:
+	if not bailed_state and is_on_floor() and not grinding and position.z <= finish_z and velocity.z < -0.5:
 		_complete_lap()
 		_update_pose(delta, true)
 		_update_contact_shadow(delta)
@@ -1630,12 +1630,23 @@ func _complete_lap() -> void:
 	heading_yaw = 0.0
 	longitudinal_speed = 0.0
 	velocity = Vector3.ZERO
+	steer_amount = 0.0
+	steering_yaw = 0.0
+	grinding = false
+	current_rail.clear()
+	trick_active = false
+	trick_clock = 0.0
+	queued_jump_type = ""
+	queued_air_trick.clear()
+	push_cycle = 0.0
+	push_side = 1.0
 	board.visible = true
 	board.rotation = Vector3.ZERO
 	board.position.y = 0.16
 	combo_points = 0
 	combo_names.clear()
 	air_time = 0.0
+	landing_pose_clock = 0.0
 	finish_z = -124.0
 
 func _reset_run() -> void:
