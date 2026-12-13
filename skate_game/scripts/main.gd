@@ -309,6 +309,7 @@ func _start_level(level_id: int) -> void:
 	skater.message_changed.connect(_on_message_changed)
 	skater.bailed.connect(_on_bail)
 	skater.landed.connect(_on_landing)
+	skater.popped.connect(_on_pop)
 	skater.lap_completed.connect(_on_lap_completed)
 	skater.set_level(level)
 
@@ -628,6 +629,10 @@ func _on_message_changed(message: String) -> void:
 func _on_bail() -> void:
 	camera_shake = 1.0
 	Input.vibrate_handheld(95, 0.72)
+
+func _on_pop(nollie: bool) -> void:
+	camera_shake = maxf(camera_shake, 0.18)
+	Input.vibrate_handheld(22 if nollie else 18, 0.22)
 
 func _on_landing(impact: float) -> void:
 	camera_shake = maxf(camera_shake, clampf(impact / 25.0, 0.12, 0.52))
