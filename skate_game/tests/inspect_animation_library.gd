@@ -34,10 +34,13 @@ func _run_test() -> void:
 		var instance := packed.instantiate()
 		root.add_child(instance)
 		await process_frame
+		var source_skeleton: Skeleton3D
 		for node in instance.find_children("*", "Skeleton3D", true, false):
 			var skeleton := node as Skeleton3D
 			skeleton_count += 1
 			largest_skeleton = maxi(largest_skeleton, skeleton.get_bone_count())
+			if asset_path.ends_with("Move_get_up_from_the_ground.glb"):
+				source_skeleton = skeleton
 		for node in instance.find_children("*", "AnimationPlayer", true, false):
 			var player := node as AnimationPlayer
 			for animation_name in player.get_animation_list():
@@ -46,6 +49,15 @@ func _run_test() -> void:
 				var animation := player.get_animation(animation_name)
 				if animation != null and animation.get_track_count() > 0:
 					clip_count += 1
+					if asset_path.ends_with("Move_get_up_from_the_ground.glb"):
+						print("RECOVERY_SOURCE_PLAYER root=", player.root_node, " clips=", player.get_animation_list())
+						print("RECOVERY_CLIP name=", animation_name, " length=", animation.length, " tracks=", animation.get_track_count())
+						for track_index in range(animation.get_track_count()):
+							print("RECOVERY_TRACK ", track_index, " path=", animation.track_get_path(track_index), " type=", animation.track_get_type(track_index))
+		if asset_path.ends_with("Move_get_up_from_the_ground.glb") and source_skeleton != null:
+			print("RECOVERY_SOURCE_SKELETON bones=", source_skeleton.get_bone_count())
+			for bone_index in range(source_skeleton.get_bone_count()):
+				print("RECOVERY_BONE ", bone_index, " ", source_skeleton.get_bone_name(bone_index), " parent=", source_skeleton.get_bone_parent(bone_index))
 		instance.queue_free()
 		await process_frame
 
