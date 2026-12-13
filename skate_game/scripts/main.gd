@@ -105,8 +105,32 @@ func _process(delta: float) -> void:
 				meter_color = meter_color.lerp(Color("e56b55"), (speed_ratio - 0.82) / 0.18)
 			speed_meter.color = meter_color
 		if is_instance_valid(state_label):
-			state_label.text = "WIPEOUT" if skater.bailed_state else ("GRIND" if skater.grinding else ("AIR" if airborne else "RIDE"))
-			state_label.add_theme_color_override("font_color", Color("e56b55") if skater.bailed_state else (Color("e8b16d") if airborne or skater.grinding else Color("82cdbb")))
+			var ride_state := "WIPEOUT"
+			var ride_state_color := Color("e56b55")
+			if not skater.bailed_state:
+				if skater.grinding:
+					ride_state = "GRIND"
+					ride_state_color = Color("e8b16d")
+				elif airborne and skater.trick_active:
+					ride_state = "TRICK"
+					ride_state_color = Color("f3d39f")
+				elif airborne:
+					ride_state = "AIR"
+					ride_state_color = Color("e8b16d")
+				elif Input.is_action_pressed("manual"):
+					ride_state = "MANUAL"
+					ride_state_color = Color("e8b16d")
+				elif Input.is_action_pressed("push"):
+					ride_state = "PUSH"
+					ride_state_color = Color("82cdbb")
+				elif speed < 0.35:
+					ride_state = "READY"
+					ride_state_color = Color("82cdbb")
+				else:
+					ride_state = "RIDE"
+					ride_state_color = Color("82cdbb")
+			state_label.text = ride_state
+			state_label.add_theme_color_override("font_color", ride_state_color)
 		if is_instance_valid(trick_joystick) and trick_joystick.has_method("set_context"):
 			trick_joystick.call("set_context", not airborne and not skater.grinding, speed > 0.35)
 
