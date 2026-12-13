@@ -2,7 +2,7 @@ name: Build Android APK
 
 on:
   push:
-    branches: [main]
+    branches: [main, "feature/**"]
     paths:
       - "skate_game/**"
       - ".github/workflows/android-apk.yml"
@@ -81,6 +81,18 @@ jobs:
           test "$(stat -c%s skate_game/assets/skateboarder.glb)" -gt 500000
           test "$(stat -c%s skate_game/assets/skateboard.glb)" -gt 500000
 
+      - name: Download CC0 humanoid animation library
+        run: |
+          set -euo pipefail
+          mkdir -p skate_game/assets/animations/kinemiq
+          curl -fL --retry 3 "https://huggingface.co/datasets/Kinemiq/free-game-animations/resolve/main/KinemIQ_Free_Animations_CC0_GLB.zip" -o kinemiq-animations.zip
+          echo "64ca5ab4a92c9da079c5e88ca509391b0a58a24ccf2a1307b16e2f0fc6b23ffc  kinemiq-animations.zip" | sha256sum -c -
+          unzip -q kinemiq-animations.zip -d skate_game/assets/animations/kinemiq
+          GLB_COUNT="$(find skate_game/assets/animations/kinemiq -type f -iname '*.glb' | wc -l)"
+          test "$GLB_COUNT" -ge 1
+          echo "Imported animation source files: $GLB_COUNT"
+          find skate_game/assets/animations/kinemiq -type f -iname '*.glb' -printf '%P\n' | sort
+
       - name: Import and validate project
         run: |
           "$GODOT_BIN" --headless --editor --path skate_game --quit --import
@@ -90,6 +102,9 @@ jobs:
 
       - name: Inspect imported skater rig and animation clips
         run: timeout 30s "$GODOT_BIN" --headless --path skate_game --script res://tests/inspect_skater_asset.gd
+
+      - name: Inspect imported CC0 humanoid animation library
+        run: timeout 60s "$GODOT_BIN" --headless --path skate_game --script res://tests/inspect_animation_library.gd
 
       - name: Smoke-test articulated ragdoll physics
         run: timeout 30s "$GODOT_BIN" --headless --path skate_game --script res://tests/ragdoll_smoke.gd
