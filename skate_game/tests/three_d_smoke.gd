@@ -106,6 +106,30 @@ func _run_test() -> void:
 		push_error("3D smoke test: third-person camera is still too far from the skater")
 		quit(1)
 		return
+	if not found_camera.current:
+		push_error("3D smoke test: spawned camera is not the active viewport camera")
+		quit(1)
+		return
+	var camera_focus := found_skater.global_position + Vector3.UP * 1.02
+	var camera_to_focus := (camera_focus - found_camera.global_position).normalized()
+	var camera_forward := -found_camera.global_transform.basis.z.normalized()
+	if camera_forward.dot(camera_to_focus) < 0.96:
+		push_error("3D smoke test: spawned camera is not aimed at the skater")
+		quit(1)
+		return
+	# Simulate a slow Android frame after level load with a large follow error.
+	# The camera must recover instead of exploding due to an unstable Euler step.
+	found_camera.global_position += Vector3(12.0, 8.0, -10.0)
+	main.set("camera_follow_velocity", Vector3(70.0, -50.0, 60.0))
+	main.call("_process", 0.25)
+	var recovered_distance := found_camera.global_position.distance_to(found_skater.global_position)
+	camera_focus = found_skater.global_position + Vector3.UP * 1.02
+	camera_to_focus = (camera_focus - found_camera.global_position).normalized()
+	camera_forward = -found_camera.global_transform.basis.z.normalized()
+	if recovered_distance > 5.0 or camera_forward.dot(camera_to_focus) < 0.96:
+		push_error("3D smoke test: camera became unstable after a long frame; distance=" + str(recovered_distance))
+		quit(1)
+		return
 	if found_level == null or found_level.get_child_count() < 10:
 		push_error("3D smoke test: generated skate spot is incomplete")
 		quit(1)

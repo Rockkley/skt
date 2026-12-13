@@ -7,7 +7,6 @@ const DEAD_ZONE := 0.16
 const FLICK_THRESHOLD := 0.58
 const SECTOR_THRESHOLD := 0.34
 const GESTURE_REARM_THRESHOLD := 0.22
-const STICK_RADIUS_RATIO := 0.29
 
 var axis_value := Vector2.ZERO
 var active_sector := Vector2.ZERO
@@ -26,42 +25,15 @@ func _ready() -> void:
 	queue_redraw()
 
 func set_context(is_grounded: bool, is_moving: bool) -> void:
-	var context_changed := ground_context != is_grounded
-	if context_changed:
+	if ground_context != is_grounded:
 		preview_text = ""
 	ground_context = is_grounded
 	moving_context = is_moving
 	queue_redraw()
-	# Re-evaluate the current gesture when landing or taking off. Otherwise
-	# the preview disappears until the player moves their finger again.
-	if context_changed:
-		axis_changed.emit(axis_value)
 
 func set_preview(value: String) -> void:
 	preview_text = value
 	queue_redraw()
-
-func _stick_radius() -> float:
-	return minf(size.x, size.y) * STICK_RADIUS_RATIO
-
-func _get_layout_metrics() -> Dictionary:
-	var center := size * 0.5
-	var radius := _stick_radius()
-	var preview_width := maxf(1.0, size.x - 12.0)
-	var bottom_label_y := minf(size.y - 21.0, center.y + radius + 26.0)
-	return {
-		"radius": radius,
-		"top_label_y": maxf(12.0, center.y - radius - 22.0),
-		"bottom_label_y": bottom_label_y,
-		"preview_x": (size.x - preview_width) * 0.5,
-		"preview_width": preview_width,
-		"preview_y": minf(size.y - 6.0, bottom_label_y + 15.0)
-	}
-
-func _draw_centered_label(font: Font, value: String, baseline_y: float, max_width: float, font_size: int, color: Color) -> void:
-	var label_width := minf(max_width, maxf(1.0, size.x - 12.0))
-	var label_x := (size.x - label_width) * 0.5
-	draw_string(font, Vector2(label_x, baseline_y), value, HORIZONTAL_ALIGNMENT_CENTER, label_width, font_size, color)
 
 func _gui_input(event: InputEvent) -> void:
 	# Control._gui_input delivers pointer positions in this Control's local
@@ -97,7 +69,7 @@ func _gui_input(event: InputEvent) -> void:
 
 func _update_from_pointer(pointer: Vector2) -> void:
 	var center := size * 0.5
-	var radius := _stick_radius()
+	var radius := minf(size.x, size.y) * 0.32
 	if radius <= 1.0:
 		_set_axis(Vector2.ZERO)
 		return
@@ -160,8 +132,7 @@ static func quantize_direction(value: Vector2) -> Vector2:
 
 func _draw() -> void:
 	var center := size * 0.5
-	var layout := _get_layout_metrics()
-	var radius := float(layout["radius"])
+	var radius := minf(size.x, size.y) * 0.32
 	var knob := center + Vector2(axis_value.x, -axis_value.y) * radius
 
 	draw_circle(center + Vector2(0.0, 5.0), radius + 19.0, Color(0.0, 0.0, 0.0, 0.24))
@@ -174,21 +145,21 @@ func _draw() -> void:
 	var font := ThemeDB.fallback_font
 	var label_color := Color(0.90, 0.88, 0.81, 0.74)
 	if ground_context:
-		_draw_centered_label(font, "NOLLIE", float(layout["top_label_y"]), 84.0, 10, label_color)
-		_draw_centered_label(font, "OLLIE", float(layout["bottom_label_y"]), 84.0, 11, Color("e8b16d"))
+		draw_string(font, center + Vector2(-7.0, -radius - 22.0), "NOLLIE", HORIZONTAL_ALIGNMENT_CENTER, 58.0, 10, label_color)
+		draw_string(font, center + Vector2(-7.0, radius + 31.0), "OLLIE", HORIZONTAL_ALIGNMENT_CENTER, 54.0, 11, Color("e8b16d"))
 		draw_string(font, center + Vector2(-radius - 27.0, 4.0), "TURN", HORIZONTAL_ALIGNMENT_CENTER, 50.0, 10, label_color)
 		draw_string(font, center + Vector2(radius - 15.0, 4.0), "TURN", HORIZONTAL_ALIGNMENT_CENTER, 50.0, 10, label_color)
 	else:
-		_draw_centered_label(font, "VARIAL", float(layout["top_label_y"]), 84.0, 10, label_color)
-		_draw_centered_label(font, "SHOVE", float(layout["bottom_label_y"]), 84.0, 10, label_color)
+		draw_string(font, center + Vector2(-7.0, -radius - 22.0), "VARIAL", HORIZONTAL_ALIGNMENT_CENTER, 62.0, 10, label_color)
+		draw_string(font, center + Vector2(-7.0, radius + 31.0), "SHOVE", HORIZONTAL_ALIGNMENT_CENTER, 58.0, 10, label_color)
 		draw_string(font, center + Vector2(-radius - 21.0, 4.0), "KICK", HORIZONTAL_ALIGNMENT_CENTER, 46.0, 10, label_color)
 		draw_string(font, center + Vector2(radius - 13.0, 4.0), "HEEL", HORIZONTAL_ALIGNMENT_CENTER, 46.0, 10, label_color)
 
 	if not preview_text.is_empty():
 		var preview_color := Color("f2d7ad") if ground_context else Color("e8b16d")
-		draw_string(font, Vector2(float(layout["preview_x"]), float(layout["preview_y"])), preview_text, HORIZONTAL_ALIGNMENT_CENTER, float(layout["preview_width"]), 12, preview_color)
+		draw_string(font, center + Vector2(-110.0, radius + 28.0), preview_text, HORIZONTAL_ALIGNMENT_CENTER, 240.0, 12, preview_color)
 	elif ground_context and not moving_context:
-		draw_string(font, Vector2(float(layout["preview_x"]), float(layout["preview_y"])), "OLLIE READY · STANDING STILL", HORIZONTAL_ALIGNMENT_CENTER, float(layout["preview_width"]), 9, Color("82cdbb"))
+		draw_string(font, center + Vector2(-110.0, radius + 28.0), "OLLIE READY · STANDING STILL", HORIZONTAL_ALIGNMENT_CENTER, 240.0, 10, Color("82cdbb"))
 
 	var knob_color := Color("e8b16d") if axis_value.length() > DEAD_ZONE else Color("d6ddd6")
 	draw_circle(knob + Vector2(0.0, 3.0), 28.0, Color(0.0, 0.0, 0.0, 0.24))

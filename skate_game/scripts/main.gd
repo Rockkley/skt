@@ -67,19 +67,28 @@ func _process(delta: float) -> void:
 		var camera_side: float = -steer * (0.28 + speed_ratio * 0.22)
 		var focus_point := skater.global_position + Vector3.UP * (1.05 + (0.12 if airborne else 0.0))
 		var target_position := skater.global_position + camera_behind * camera_distance + camera_right * camera_side + Vector3.UP * camera_height
-		# Prevent the third-person camera from passing through ledges, walls and ramps.
-		var camera_query := PhysicsRayQueryParameters3D.create(focus_point, target_position, 1)
-		camera_query.exclude = [skater.get_rid()]
-		var camera_hit := skater.get_world_3d().direct_space_state.intersect_ray(camera_query)
-		if not camera_hit.is_empty():
-			target_position = camera_hit.position + camera_hit.normal * 0.24
-		# Critically damped follow keeps the rider framed without the rubber-band
-		# lag caused by a simple position lerp.
+		# Keep the camera on the focus-to-camera ray when an obstacle blocks it.
+		# Offsetting along the hit normal can cause large sideways jumps at edges.
+		var camera_ray := target_position - focus_point
+		var camera_ray_length := camera_ray.length()
+		if camera_ray_length > 0.001:
+			var camera_query := PhysicsRayQueryParameters3D.create(focus_point, target_position, 1)
+			camera_query.exclude = [skater.get_rid()]
+			var camera_hit := skater.get_world_3d().direct_space_state.intersect_ray(camera_query)
+			if not camera_hit.is_empty():
+				var hit_distance := focus_point.distance_to(camera_hit.position)
+				var safe_distance := clampf(hit_distance - 0.20, 0.45, camera_ray_length)
+				target_position = focus_point + camera_ray / camera_ray_length * safe_distance
+		# Exact critically damped integration is stable across Android frame-time
+		# spikes. Explicit Euler acceleration here can become unstable at low FPS,
+		# launching the camera far away and leaving only the sky visible.
 		var follow_frequency := lerpf(5.5, 7.5, speed_ratio)
 		var follow_omega := TAU * follow_frequency
-		var follow_acceleration := (target_position - camera.global_position) * follow_omega * follow_omega - camera_follow_velocity * (2.0 * follow_omega)
-		camera_follow_velocity += follow_acceleration * delta
-		camera.global_position += camera_follow_velocity * delta
+		var camera_displacement := camera.global_position - target_position
+		var follow_decay := exp(-follow_omega * delta)
+		var follow_temp := (camera_follow_velocity + camera_displacement * follow_omega) * delta
+		camera.global_position = target_position + (camera_displacement + follow_temp) * follow_decay
+		camera_follow_velocity = (camera_follow_velocity - follow_temp * follow_omega) * follow_decay
 		var velocity_lookahead := horizontal_velocity * 0.035 + Vector3(0.0, clampf(skater.velocity.y * 0.025, -0.20, 0.28), 0.0)
 		var look_target := skater.global_position + travel_direction * (0.48 + speed_ratio * 0.42) + velocity_lookahead + Vector3.UP * 1.02
 		if camera_shake > 0.0:
@@ -93,9 +102,14 @@ func _process(delta: float) -> void:
 		var trick_intensity: float = 1.0 if skater.trick_active else 0.0
 		var big_air_bonus := clampf(skater.air_time * 1.6, 0.0, 1.0) if airborne else 0.0
 		var desired_fov := 67.0 + speed_ratio * 4.5 + big_air_bonus * 2.2 + trick_intensity * 1.8
-		var fov_acceleration := (desired_fov - camera.fov) * 64.0 - camera_fov_velocity * 16.0
-		camera_fov_velocity += fov_acceleration * delta
-		camera.fov = clampf(camera.fov + camera_fov_velocity * delta, 62.0, 76.0)
+		# Use the same stable critically damped step for FOV; avoid overshoot on
+		# the first rendered frame after a shader/import stall.
+		var fov_omega := 8.0
+		var fov_displacement := camera.fov - desired_fov
+		var fov_decay := exp(-fov_omega * delta)
+		var fov_temp := (camera_fov_velocity + fov_displacement * fov_omega) * delta
+		camera.fov = clampf(desired_fov + (fov_displacement + fov_temp) * fov_decay, 62.0, 76.0)
+		camera_fov_velocity = (camera_fov_velocity - fov_temp * fov_omega) * fov_decay
 		if is_instance_valid(speed_label):
 			speed_label.text = "%02d KM/H" % int(speed * 3.6)
 		if is_instance_valid(speed_meter):
@@ -338,13 +352,18 @@ func _start_level(level_id: int) -> void:
 	skater.set_level(level)
 
 	camera = Camera3D.new()
-	camera.current = true
 	camera.fov = 67.0
 	camera.near = 0.04
 	camera.far = 260.0
-	camera.position = skater.position + Vector3(0, 1.92, 3.25)
 	add_child(camera)
-	camera.look_at(skater.position + Vector3(0, 1.02, -0.48), Vector3.UP)
+	# Initialize the camera in world space only after it has entered the tree.
+	# This avoids a one-frame transform mismatch on devices with delayed frames.
+	camera.global_position = skater.global_position + Vector3(0.0, 1.92, 3.25)
+	camera.look_at(skater.global_position + Vector3(0.0, 1.02, -0.48), Vector3.UP)
+	camera.current = true
+	camera_follow_velocity = Vector3.ZERO
+	camera_fov_velocity = 0.0
+	print("CAMERA_START position=", camera.global_position, " focus=", skater.global_position + Vector3(0.0, 1.02, -0.48))
 
 	_build_hud()
 	_on_message_changed("PUSH TO BUILD SPEED  ·  STICK DOWN TO OLLIE / UP TO NOLLIE")
