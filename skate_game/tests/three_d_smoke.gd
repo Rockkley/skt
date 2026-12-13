@@ -62,8 +62,8 @@ func _run_test() -> void:
 	var stick_tests := [
 		{"offset": Vector2(-stick_radius, 0.0), "expected": Vector2.LEFT},
 		{"offset": Vector2(stick_radius, 0.0), "expected": Vector2.RIGHT},
-		{"offset": Vector2(0.0, -stick_radius), "expected": Vector2.UP},
-		{"offset": Vector2(0.0, stick_radius), "expected": Vector2.DOWN},
+		{"offset": Vector2(0.0, -stick_radius), "expected": Vector2(0.0, 1.0)},
+		{"offset": Vector2(0.0, stick_radius), "expected": Vector2(0.0, -1.0)},
 		{"offset": Vector2(-stick_radius * 0.72, -stick_radius * 0.72), "expected": Vector2(-1.0, 1.0).normalized()},
 		{"offset": Vector2(stick_radius * 0.72, stick_radius * 0.72), "expected": Vector2(1.0, -1.0).normalized()}
 	]
