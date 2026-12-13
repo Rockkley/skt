@@ -569,6 +569,7 @@ func _on_joystick_axis_changed(value: Vector2) -> void:
 func _on_joystick_flicked(direction: Vector2) -> void:
 	if is_instance_valid(skater) and skater.has_method("handle_joystick_flick"):
 		skater.call("handle_joystick_flick", direction)
+		Input.vibrate_handheld(18, 0.18)
 	if is_instance_valid(trick_joystick) and is_instance_valid(skater) and not skater.is_on_floor():
 		var trick: Dictionary = skater.call("_resolve_air_trick", direction)
 		if trick_joystick.has_method("set_preview"):
@@ -626,9 +627,11 @@ func _on_message_changed(message: String) -> void:
 
 func _on_bail() -> void:
 	camera_shake = 1.0
+	Input.vibrate_handheld(95, 0.72)
 
 func _on_landing(impact: float) -> void:
 	camera_shake = maxf(camera_shake, clampf(impact / 25.0, 0.12, 0.52))
+	Input.vibrate_handheld(int(clampf(impact * 4.0, 22.0, 72.0)), clampf(impact / 22.0, 0.16, 0.58))
 
 func _on_lap_completed(total_score: int, run_number: int) -> void:
 	lap = run_number
