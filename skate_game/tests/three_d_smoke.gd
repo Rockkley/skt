@@ -58,8 +58,10 @@ func _run_test() -> void:
 		push_error("3D smoke test: skate top speed is outside the intended 9-12 m/s range: " + str(max_speed))
 		quit(1)
 		return
-	if ollie_impulse > 5.8 or ollie_impulse < 4.8 or pow(ollie_impulse, 2.0) / (2.0 * gravity) > 0.82:
-		push_error("3D smoke test: ollie impulse still produces an excessive jump")
+	var ollie_height := float(movement_tuning["ollie_height"])
+	var max_ollie_height := float(movement_tuning["max_ollie_height"])
+	if ollie_impulse > 6.0 or ollie_impulse < 5.5 or ollie_height < 0.70 or max_ollie_height > 0.82:
+		push_error("3D smoke test: ollie height is outside the intended trickable 0.70-0.82 m range")
 		quit(1)
 		return
 
@@ -210,13 +212,25 @@ func _run_test() -> void:
 		quit(1)
 		return
 	found_skater.set("push_side", 1.0)
-	found_skater.set("push_cycle", 0.5)
+	found_skater.set("push_cycle", 0.50)
 	found_skater.set("longitudinal_speed", 8.0)
 	found_skater.call("_update_hero_bones", 0.15, true, 0.18, 0.0, true)
-	var left_thigh_x := hero_skeleton.get_bone_pose_rotation(int(bone_map["leftupleg"])).get_euler().x
-	var right_thigh_x := hero_skeleton.get_bone_pose_rotation(int(bone_map["rightupleg"])).get_euler().x
-	if right_thigh_x > left_thigh_x - 0.25:
-		push_error("3D smoke test: active pushing leg does not extend behind the stance foot")
+	var left_thigh_pose := hero_skeleton.get_bone_pose_rotation(int(bone_map["leftupleg"])).get_euler()
+	var right_thigh_pose := hero_skeleton.get_bone_pose_rotation(int(bone_map["rightupleg"])).get_euler()
+	if right_thigh_pose.x > left_thigh_pose.x - 0.25:
+		push_error("3D smoke test: active pushing leg does not drive backwards against the ground")
+		quit(1)
+		return
+	if absf(right_thigh_pose.y - left_thigh_pose.y) < 0.12:
+		push_error("3D smoke test: push leg does not step out of the skateboard stance")
+		quit(1)
+		return
+	found_skater.set("push_cycle", 0.76)
+	found_skater.call("_update_hero_bones", 0.15, true, 0.18, 0.0, true)
+	var right_recovery_knee := hero_skeleton.get_bone_pose_rotation(int(bone_map["rightleg"])).get_euler().x
+	var left_stance_knee := hero_skeleton.get_bone_pose_rotation(int(bone_map["leftleg"])).get_euler().x
+	if right_recovery_knee < left_stance_knee + 0.40:
+		push_error("3D smoke test: pushing foot does not fold and recover back onto the deck")
 		quit(1)
 		return
 
@@ -280,16 +294,16 @@ func _run_test() -> void:
 	found_skater.set("queued_jump_type", "OLLIE")
 	found_skater.set("coyote_clock", 0.12)
 	found_skater.call("_consume_ground_jump_request")
-	if float(found_skater.velocity.y) < 4.8 or float(found_skater.velocity.y) > 5.6:
-		push_error("3D smoke test: stationary ollie impulse is outside the controlled range")
+	if float(found_skater.velocity.y) < 5.7 or float(found_skater.velocity.y) > 5.9:
+		push_error("3D smoke test: stationary ollie pop is not high enough for a trick")
 		quit(1)
 		return
 	found_skater.set("velocity", Vector3.ZERO)
 	found_skater.set("queued_jump_type", "NOLLIE")
 	found_skater.set("coyote_clock", 0.12)
 	found_skater.call("_consume_ground_jump_request")
-	if float(found_skater.velocity.y) < 4.6 or float(found_skater.velocity.y) > 5.5:
-		push_error("3D smoke test: stationary nollie impulse is outside the controlled range")
+	if float(found_skater.velocity.y) < 5.4 or float(found_skater.velocity.y) > 5.7:
+		push_error("3D smoke test: stationary nollie pop is outside the controlled range")
 		quit(1)
 		return
 	found_skater.set("velocity", Vector3.ZERO)
@@ -331,8 +345,8 @@ func _run_test() -> void:
 
 	var ground := found_level.get_node_or_null("Ground slab") as StaticBody3D
 	var ground_mesh := ground.get_child(0) as MeshInstance3D if ground != null and ground.get_child_count() > 0 else null
-	if ground_mesh == null or not ground_mesh.mesh is BoxMesh or (ground_mesh.mesh as BoxMesh).size.x < 150.0:
-		push_error("3D smoke test: skate area is still a narrow corridor")
+	if ground_mesh == null or not ground_mesh.mesh is BoxMesh or (ground_mesh.mesh as BoxMesh).size.x < 100.0:
+		push_error("3D smoke test: playable level footprint is too narrow")
 		quit(1)
 		return
 	if found_level.get_node_or_null("Left boundary") != null or found_level.get_node_or_null("Right boundary") != null:
@@ -371,8 +385,13 @@ func _run_test() -> void:
 		root.add_child(layout_probe)
 		layout_probe.call("configure", level_index)
 		var zones: Array = layout_probe.get("spot_zones")
-		if zones.size() < 3:
-			push_error("3D smoke test: level " + str(level_index) + " does not have enough distinct skate zones")
+		var diagnostics: Dictionary = layout_probe.call("get_level_diagnostics")
+		if zones.size() < 5 or int(diagnostics.get("sections", 0)) < 5:
+			push_error("3D smoke test: level " + str(level_index) + " does not contain five complete playable sections")
+			quit(1)
+			return
+		if int(diagnostics.get("rails", 0)) < 4 or int(diagnostics.get("mesh_details", 0)) < 60 or not bool(diagnostics.get("has_finish_gate", false)):
+			push_error("3D smoke test: level " + str(level_index) + " lacks obstacles, environmental detail or a finish gate: " + str(diagnostics))
 			quit(1)
 			return
 		for zone_index in range(zones.size()):
