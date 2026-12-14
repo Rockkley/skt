@@ -81,8 +81,8 @@ func _run_test() -> void:
 		return
 	var ollie_height := float(movement_tuning["ollie_height"])
 	var max_ollie_height := float(movement_tuning["max_ollie_height"])
-	if ollie_impulse > 6.0 or ollie_impulse < 5.5 or ollie_height < 0.70 or max_ollie_height > 0.82:
-		push_error("3D smoke test: ollie height is outside the intended trickable 0.70-0.82 m range")
+	if ollie_impulse > 6.0 or ollie_impulse < 5.5 or ollie_height < 0.76 or max_ollie_height > 0.82:
+		push_error("3D smoke test: ollie height is outside the intended trickable 0.76-0.82 m range")
 		quit(1)
 		return
 
@@ -312,6 +312,33 @@ func _run_test() -> void:
 		quit(1)
 		return
 	found_skater.set("bailed_state", false)
+	# Validate the production path, not only the procedural fallback: the
+	# retargeted clip must receive the one-foot leg correction afterwards.
+	found_skater.set("pushing_requested", true)
+	found_skater.set("push_side", 1.0)
+	found_skater.set("push_cycle", 0.50)
+	found_skater.call("_play_authored_skate_animation", "skate", 0.0, 0.88)
+	await process_frame
+	await process_frame
+	found_skater.call("_apply_authored_skate_animation_pose")
+	var authored_left_thigh := hero_skeleton.get_bone_pose_rotation(int(bone_map["leftupleg"])).get_euler()
+	var authored_right_thigh := hero_skeleton.get_bone_pose_rotation(int(bone_map["rightupleg"])).get_euler()
+	if authored_right_thigh.x > authored_left_thigh.x - 0.25 or absf(authored_right_thigh.y - authored_left_thigh.y) < 0.12:
+		push_error("3D smoke test: retargeted push clip still reads as a two-leg walk instead of a one-foot drive")
+		quit(1)
+		return
+	found_skater.set("push_cycle", 0.76)
+	found_skater.call("_apply_authored_skate_animation_pose")
+	var authored_recovery_knee := hero_skeleton.get_bone_pose_rotation(int(bone_map["rightleg"])).get_euler().x
+	var authored_support_knee := hero_skeleton.get_bone_pose_rotation(int(bone_map["leftleg"])).get_euler().x
+	if authored_recovery_knee < authored_support_knee + 0.40:
+		push_error("3D smoke test: retargeted push foot does not fold and recover onto the deck")
+		quit(1)
+		return
+	found_skater.set("pushing_requested", false)
+	found_skater.call("_play_authored_skate_animation", "skate-stand", 0.0, 1.0)
+	await process_frame
+	await process_frame
 	found_skater.call("_update_hero_bones", 0.15, true, 0.18, 0.0, false)
 	var left_arm_pose := hero_skeleton.get_bone_pose_rotation(int(bone_map["leftarm"]))
 	var right_arm_pose := hero_skeleton.get_bone_pose_rotation(int(bone_map["rightarm"]))
@@ -559,6 +586,18 @@ func _run_test() -> void:
 			return
 		if int(diagnostics.get("kenney_visuals", 0)) < 12:
 			push_error("3D smoke test: level " + str(level_index) + " is still using too many primitive-only obstacles; imported Kenney models=" + str(diagnostics.get("kenney_visuals", 0)))
+			quit(1)
+			return
+		if int(diagnostics.get("themed_details", 0)) < 5:
+			push_error("3D smoke test: level " + str(level_index) + " lacks venue-specific visual setpieces: " + str(diagnostics))
+			quit(1)
+			return
+		if level_index == 0 and int(diagnostics.get("animated_setpieces", 0)) < 4:
+			push_error("3D smoke test: coast buoys are not registered for ambient motion: " + str(diagnostics))
+			quit(1)
+			return
+		if level_index == 3 and int(diagnostics.get("animated_setpieces", 0)) < 2:
+			push_error("3D smoke test: hillside turbines are not registered for rotation: " + str(diagnostics))
 			quit(1)
 			return
 		var course_line_names: Array = diagnostics.get("course_line_names", [])
