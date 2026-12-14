@@ -797,7 +797,7 @@ func _add_surfboard_rack(position_value: Vector3) -> void:
 	_add_visual_box("Surfboard rack lower rail", Vector3(2.1, 0.12, 0.18), position_value + Vector3(0.0, 0.42, 0.0), wood)
 	_add_visual_box("Surfboard rack upper rail", Vector3(2.1, 0.12, 0.18), position_value + Vector3(0.0, 1.22, 0.0), metal)
 	for i in range(4):
-		var board_color := [Color("e6a56e"), Color("79b7b1"), Color("d8d1bd"), Color("c86f57")][i]
+		var board_color: Color = [Color("e6a56e"), Color("79b7b1"), Color("d8d1bd"), Color("c86f57")][i]
 		var board := _add_visual_box("Surfboard display", Vector3(0.38, 1.78, 0.075), position_value + Vector3(-0.72 + float(i) * 0.48, 1.30, -0.10), _mat(board_color, 0.38))
 		board.rotation.z = (float(i) - 1.5) * 0.055
 	_add_detail_label("Surf shop sign", "BOARD RENTAL", position_value + Vector3(0.0, 2.45, -0.18), 20)
@@ -822,7 +822,7 @@ func _add_traffic_signal(position_value: Vector3, facing: float = 0.0) -> void:
 	_add_cylinder("Traffic signal pole", 0.075, 4.6, position_value + Vector3(0.0, 2.3, 0.0), metal, 12)
 	_add_visual_box("Traffic signal housing", Vector3(0.34, 0.92, 0.28), position_value + Vector3(0.0, 4.45, -0.12), dark_concrete, Vector3(0.0, facing, 0.0))
 	for i in range(3):
-		var lens_color := [Color("e76d59"), Color("edbd62"), Color("75c49a")][i]
+		var lens_color: Color = [Color("e76d59"), Color("edbd62"), Color("75c49a")][i]
 		var lens := _add_sphere_visual("Traffic signal lens", 0.105, _mat(lens_color, 0.25, 0.05), position_value + Vector3(0.0, 4.72 - float(i) * 0.27, -0.285))
 		lens.scale = Vector3(1.0, 0.92, 0.45)
 	_add_visual_box("Traffic signal arm", Vector3(1.15, 0.08, 0.08), position_value + Vector3(-0.48, 4.18, 0.0), metal)
