@@ -3,6 +3,7 @@ extends Node3D
 const Level3D = preload("res://scripts/level_3d.gd")
 const Skater3D = preload("res://scripts/skater_3d.gd")
 const TrickJoystick = preload("res://scripts/trick_joystick.gd")
+const MovementJoystick = preload("res://scripts/movement_joystick.gd")
 
 const LEVELS := [
 	{"name": "COASTLINE PLAZA", "subtitle": "Concrete park · oceanfront · bowls", "difficulty": "BEGINNER", "description": "An open seaside plaza with flowing transitions, mellow rails and long lines."},
@@ -33,6 +34,7 @@ var speed_meter: ColorRect
 var combo_label: Label
 var state_label: Label
 var trick_joystick: Control
+var movement_joystick: Control
 var camera_follow_velocity := Vector3.ZERO
 var camera_fov_velocity := 0.0
 var session_time := 0.0
@@ -131,10 +133,10 @@ func _process(delta: float) -> void:
 				elif airborne:
 					ride_state = "AIR"
 					ride_state_color = Color("e8b16d")
-				elif Input.is_action_pressed("manual"):
+				elif Input.is_action_pressed("manual") or skater.manual_stick_active:
 					ride_state = "MANUAL"
 					ride_state_color = Color("e8b16d")
-				elif Input.is_action_pressed("push"):
+				elif skater.pushing_requested:
 					ride_state = "PUSH"
 					ride_state_color = Color("82cdbb")
 				elif speed < 0.35:
@@ -210,6 +212,7 @@ func _clear_game_nodes() -> void:
 	camera_follow_velocity = Vector3.ZERO
 	camera_fov_velocity = 0.0
 	trick_joystick = null
+	movement_joystick = null
 	hud_layer = null
 	menu_layer = null
 	pause_layer = null
@@ -367,7 +370,7 @@ func _start_level(level_id: int) -> void:
 	print("CAMERA_START position=", camera.global_position, " focus=", skater.global_position + Vector3(0.0, 1.02, -0.48))
 
 	_build_hud()
-	_on_message_changed("PUSH TO BUILD SPEED  ·  STICK DOWN TO OLLIE / UP TO NOLLIE")
+	_on_message_changed("LEFT STICK: TURN / ACCELERATE / BRAKE   ·   RIGHT: POP / TRICKS / MANUAL / GRIND")
 
 func _toggle_pause() -> void:
 	if not is_instance_valid(skater):
@@ -558,43 +561,56 @@ func _build_hud() -> void:
 	menu_button.pressed.connect(_show_menu)
 	root.add_child(menu_button)
 
-	# LEFT: propulsion, brake/reverse and stance actions. RIGHT: one context-aware stick.
-	_add_touch_button(root, "PUSH", "push", Vector2(22, -122), Vector2(126, 88), true)
-	_add_touch_button(root, "BRAKE / REVERSE", "brake", Vector2(162, -122), Vector2(138, 88), true)
-	_add_touch_button(root, "MANUAL", "manual", Vector2(22, -218), Vector2(126, 72), true)
-	_add_touch_button(root, "GRIND", "grind", Vector2(162, -218), Vector2(138, 72), false)
-
-	var stick_hint := Label.new()
-	stick_hint.anchor_left = 1.0
-	stick_hint.anchor_right = 1.0
-	stick_hint.anchor_top = 1.0
-	stick_hint.anchor_bottom = 1.0
-	stick_hint.offset_left = -390
-	stick_hint.offset_top = -278
-	stick_hint.offset_right = -20
-	stick_hint.offset_bottom = -250
-	stick_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	stick_hint.text = "GROUND  ·  ← / → TURN  ·  ↓ OLLIE  ·  ↑ NOLLIE"
-	stick_hint.add_theme_font_size_override("font_size", 11)
-	stick_hint.add_theme_color_override("font_color", Color("d4d8d1"))
-	root.add_child(stick_hint)
+	# Two large multitouch sticks: left owns motion; right owns skate actions.
+	movement_joystick = MovementJoystick.new()
+	movement_joystick.name = "MovementJoystick"
+	movement_joystick.anchor_left = 0.0
+	movement_joystick.anchor_right = 0.0
+	movement_joystick.anchor_top = 1.0
+	movement_joystick.anchor_bottom = 1.0
+	movement_joystick.offset_left = 24.0
+	movement_joystick.offset_top = -304.0
+	movement_joystick.offset_right = 304.0
+	movement_joystick.offset_bottom = -24.0
+	movement_joystick.connect("axis_changed", Callable(self, "_on_movement_joystick_axis_changed"))
+	root.add_child(movement_joystick)
 
 	trick_joystick = TrickJoystick.new()
+	trick_joystick.name = "TrickJoystick"
 	trick_joystick.anchor_left = 1.0
 	trick_joystick.anchor_right = 1.0
 	trick_joystick.anchor_top = 1.0
 	trick_joystick.anchor_bottom = 1.0
-	trick_joystick.offset_left = -246
-	trick_joystick.offset_top = -248
-	trick_joystick.offset_right = -24
-	trick_joystick.offset_bottom = -26
+	trick_joystick.offset_left = -304.0
+	trick_joystick.offset_top = -304.0
+	trick_joystick.offset_right = -24.0
+	trick_joystick.offset_bottom = -24.0
 	trick_joystick.connect("axis_changed", Callable(self, "_on_joystick_axis_changed"))
 	trick_joystick.connect("flicked", Callable(self, "_on_joystick_flicked"))
 	root.add_child(trick_joystick)
 
+	var stick_hint := Label.new()
+	stick_hint.anchor_left = 0.35
+	stick_hint.anchor_right = 0.65
+	stick_hint.anchor_top = 1.0
+	stick_hint.anchor_bottom = 1.0
+	stick_hint.offset_left = -150.0
+	stick_hint.offset_top = -42.0
+	stick_hint.offset_right = 150.0
+	stick_hint.offset_bottom = -18.0
+	stick_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	stick_hint.text = "LEFT: RIDE   ·   RIGHT: POP / TRICKS"
+	stick_hint.add_theme_font_size_override("font_size", 11)
+	stick_hint.add_theme_color_override("font_color", Color("d4d8d1"))
+	root.add_child(stick_hint)
+
+func _on_movement_joystick_axis_changed(value: Vector2) -> void:
+	if is_instance_valid(skater) and skater.has_method("set_movement_input"):
+		skater.call("set_movement_input", value)
+
 func _on_joystick_axis_changed(value: Vector2) -> void:
-	if is_instance_valid(skater) and skater.has_method("set_stick_input"):
-		skater.call("set_stick_input", value)
+	if is_instance_valid(skater) and skater.has_method("set_trick_stick_input"):
+		skater.call("set_trick_stick_input", value)
 	if not is_instance_valid(trick_joystick) or not is_instance_valid(skater):
 		return
 	var preview := ""
@@ -604,7 +620,7 @@ func _on_joystick_axis_changed(value: Vector2) -> void:
 		elif absf(value.x) < 0.24 and value.y > 0.35:
 			preview = "NOLLIE"
 		elif absf(value.x) >= 0.24:
-			preview = "CARVE LEFT" if value.x < 0.0 else "CARVE RIGHT"
+			preview = "MANUAL" if value.x < 0.0 else "GRIND"
 	else:
 		var trick: Dictionary = skater.call("_resolve_air_trick", value)
 		preview = str(trick.get("name", "")) if not trick.is_empty() else ""
@@ -619,39 +635,6 @@ func _on_joystick_flicked(direction: Vector2) -> void:
 		var trick: Dictionary = skater.call("_resolve_air_trick", direction)
 		if trick_joystick.has_method("set_preview"):
 			trick_joystick.call("set_preview", str(trick.get("name", "")))
-
-func _add_touch_button(root: Control, text_value: String, action: String, offset: Vector2, size: Vector2, hold: bool) -> void:
-	var button := Button.new()
-	button.name = "TouchAction_" + action
-	button.text = text_value
-	button.anchor_left = 1.0 if offset.x < 0 else 0.0
-	button.anchor_right = 1.0 if offset.x < 0 else 0.0
-	button.anchor_top = 1.0
-	button.anchor_bottom = 1.0
-	button.offset_left = offset.x
-	button.offset_top = offset.y
-	button.offset_right = offset.x + size.x
-	button.offset_bottom = offset.y + size.y
-	button.focus_mode = Control.FOCUS_NONE
-	button.add_theme_font_size_override("font_size", 16)
-	button.add_theme_color_override("font_color", Color("f3f1eb"))
-	button.add_theme_color_override("font_hover_color", Color("ffffff"))
-	button.add_theme_color_override("font_pressed_color", Color("ffffff"))
-	button.add_theme_color_override("font_outline_color", Color(0.01, 0.02, 0.025, 0.9))
-	button.add_theme_constant_override("outline_size", 1)
-	var normal := StyleBoxFlat.new()
-	normal.bg_color = Color(0.035, 0.06, 0.075, 0.88)
-	normal.border_color = Color(0.72, 0.79, 0.77, 0.56)
-	normal.set_border_width_all(1)
-	normal.set_corner_radius_all(8)
-	button.add_theme_stylebox_override("normal", normal)
-	var pressed := normal.duplicate()
-	pressed.bg_color = Color(0.36, 0.24, 0.14, 0.95)
-	pressed.border_color = Color("e7b56f")
-	button.add_theme_stylebox_override("pressed", pressed)
-	root.add_child(button)
-	button.button_down.connect(func(): Input.action_press(action))
-	button.button_up.connect(func(): Input.action_release(action))
 
 func _on_score_changed(total: int, trick: String, points: int) -> void:
 	score = total

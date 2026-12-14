@@ -85,7 +85,13 @@ var trick_name := ""
 var trick_flip := 0.0
 var trick_shove := 0.0
 var trick_spin := 0.0
-var stick_input := Vector2.ZERO
+var movement_input := Vector2.ZERO
+var trick_stick_input := Vector2.ZERO
+var manual_stick_active := false
+var pushing_requested := false
+var throttle_input := 0.0
+var brake_input := 0.0
+var acceleration_state := 0.0
 var queued_jump_type := ""
 var queued_air_trick: Dictionary = {}
 var pop_is_nollie := false
@@ -994,8 +1000,42 @@ func set_level(value: Node3D) -> void:
 	level = value
 	finish_z = -124.0
 
-func set_stick_input(value: Vector2) -> void:
-	stick_input = value.limit_length(1.0)
+func set_movement_input(value: Vector2) -> void:
+	movement_input = value.limit_length(1.0)
+
+func set_trick_stick_input(value: Vector2) -> void:
+	trick_stick_input = value.limit_length(1.0)
+	manual_stick_active = is_on_floor() and not grinding and trick_stick_input.x < -0.58 and absf(trick_stick_input.y) < 0.52
+
+func _get_authored_skate_clip(grounded: bool, accelerating: bool, grinding_now: bool) -> String:
+	if grinding_now:
+		return "skate-grab"
+	if not grounded:
+		return "jump" if air_time < 0.16 else "skate-air"
+	# The skate clip is the one-foot push cycle; drive is the compressed seated pose.
+	# Coasting stays in a planted stance, irrespective of residual board speed.
+	return "skate" if accelerating else "skate-stand"
+
+func _update_longitudinal_speed(delta: float, throttle: float, brake: float, grounded: bool) -> void:
+	var target_acceleration := 0.0
+	if throttle > 0.02:
+		target_acceleration = (7.2 if grounded else 1.8) * throttle
+	elif brake > 0.02:
+		if longitudinal_speed > 0.10:
+			target_acceleration = -(14.0 if grounded else 5.0) * brake
+		elif longitudinal_speed < -0.10:
+			target_acceleration = (14.0 if grounded else 5.0) * brake
+		else:
+			target_acceleration = -6.0 * brake
+	else:
+		target_acceleration = -signf(longitudinal_speed) * 0.72
+	# Limit jerk instead of stepping board velocity abruptly at each input edge.
+	var response := 38.0 if throttle > 0.02 or brake <= 0.02 else 76.0
+	acceleration_state = move_toward(acceleration_state, target_acceleration, response * delta)
+	longitudinal_speed = clampf(longitudinal_speed + acceleration_state * delta, -7.5, MAX_SPEED)
+	if throttle <= 0.02 and brake <= 0.02 and absf(longitudinal_speed) < 0.045 and absf(acceleration_state) < 0.18:
+		longitudinal_speed = 0.0
+		acceleration_state = 0.0
 
 func _quantize_stick_direction(value: Vector2) -> Vector2:
 	if value.length() < 0.35:
@@ -1040,6 +1080,8 @@ func handle_joystick_flick(direction: Vector2) -> void:
 			queued_jump_type = "OLLIE"
 		elif absf(sector.x) < 0.1 and sector.y > 0.5:
 			queued_jump_type = "NOLLIE"
+		elif sector.x > 0.5 and absf(sector.y) < 0.1:
+			_try_grind()
 	elif air_time > 0.025:
 		var trick := _resolve_air_trick(sector)
 		if not trick.is_empty():
@@ -1099,30 +1141,27 @@ func _physics_process(delta: float) -> void:
 		return
 
 	var keyboard_steer := Input.get_axis("steer_left", "steer_right")
-	var steer := clampf(keyboard_steer + stick_input.x, -1.0, 1.0)
-	steer_amount = lerpf(steer_amount, steer, 1.0 - exp(-10.0 * delta))
+	var steer := clampf(keyboard_steer + movement_input.x, -1.0, 1.0)
+	steer_amount = move_toward(steer_amount, steer, 7.5 * delta)
 	var speed_ratio := clampf(absf(longitudinal_speed) / MAX_SPEED, 0.0, 1.0)
+	throttle_input = maxf(movement_input.y, 0.0)
+	brake_input = maxf(-movement_input.y, 0.0)
+	if Input.is_action_pressed("push"):
+		throttle_input = 1.0
+	if Input.is_action_pressed("brake"):
+		brake_input = 1.0
 	if was_grounded and queued_jump_type != "" and coyote_clock > 0.0:
 		_consume_ground_jump_request()
 	if was_grounded:
-
-		if Input.is_action_pressed("push"):
+		pushing_requested = throttle_input > 0.16 and longitudinal_speed < MAX_SPEED - 0.18
+		if pushing_requested:
 			var old_push_cycle := push_cycle
-			push_cycle = fmod(push_cycle + delta * lerpf(0.92, 1.45, speed_ratio), 1.0)
+			push_cycle = fmod(push_cycle + delta * lerpf(0.72, 1.18, speed_ratio), 1.0)
 			if push_cycle < old_push_cycle:
-				# Keep the same pushing foot through repeated strokes.
 				_play_skate_sfx("push", 0.30)
 		else:
-			push_cycle = move_toward(push_cycle, 0.0, delta * 0.55)
-		if Input.is_action_pressed("push"):
-			longitudinal_speed = move_toward(longitudinal_speed, MAX_SPEED, 7.2 * delta)
-		elif Input.is_action_pressed("brake"):
-			if longitudinal_speed > 0.45:
-				longitudinal_speed = move_toward(longitudinal_speed, 0.0, 14.0 * delta)
-			else:
-				longitudinal_speed = move_toward(longitudinal_speed, -7.5, 6.0 * delta)
-		else:
-			longitudinal_speed = move_toward(longitudinal_speed, 0.0, 0.72 * delta)
+			push_cycle = move_toward(push_cycle, 0.0, delta * 0.80)
+		_update_longitudinal_speed(delta, throttle_input, brake_input, true)
 
 		var travel_sign := -1.0 if longitudinal_speed < -0.45 else 1.0
 		var turn_rate := lerpf(0.28, 0.78, speed_ratio)
@@ -1132,7 +1171,7 @@ func _physics_process(delta: float) -> void:
 		velocity.x = forward_direction.x * longitudinal_speed
 		velocity.z = forward_direction.z * longitudinal_speed
 
-		if Input.is_action_pressed("manual") and absf(longitudinal_speed) > 4.0:
+		if (Input.is_action_pressed("manual") or manual_stick_active) and absf(longitudinal_speed) > 4.0:
 			manual_clock += delta
 			if manual_clock >= 0.62:
 				manual_clock = 0.0
@@ -1140,6 +1179,9 @@ func _physics_process(delta: float) -> void:
 		else:
 			manual_clock = 0.0
 	else:
+		pushing_requested = false
+		push_cycle = move_toward(push_cycle, 0.0, delta * 0.80)
+		_update_longitudinal_speed(delta, throttle_input, brake_input, false)
 		air_time += delta
 		heading_yaw = wrapf(heading_yaw - steer_amount * 0.40 * delta, -TAU, TAU)
 		rotation.y = heading_yaw
@@ -1306,7 +1348,7 @@ func _process_grind(delta: float) -> void:
 	if grind_spark_clock >= 0.16:
 		grind_spark_clock = 0.0
 		_spawn_grind_sparks()
-	if queued_jump_type != "" or Input.is_action_just_pressed("ollie") or Input.is_action_just_pressed("nollie") or Input.is_action_just_pressed("brake"):
+	if queued_jump_type != "" or Input.is_action_just_pressed("ollie") or Input.is_action_just_pressed("nollie") or Input.is_action_just_pressed("brake") or movement_input.y < -0.72:
 		grinding = false
 		velocity.y = OLLIE_IMPULSE * 0.7 * (0.96 if queued_jump_type == "NOLLIE" or Input.is_action_just_pressed("nollie") else 1.0)
 		position.y += 0.08
@@ -1487,7 +1529,7 @@ func _update_pose(delta: float, grounded: bool) -> void:
 	var speed_ratio := clampf(absf(longitudinal_speed) / MAX_SPEED, 0.0, 1.0)
 	# Rolling is a planted skate stance, not a walk cycle. Leg extension is
 	# driven only by the explicit push phase while the rider kicks the ground.
-	var push_pose := Input.is_action_pressed("push") and grounded and not grinding
+	var push_pose := pushing_requested and grounded and not grinding
 	var push_phase := fposmod(push_cycle, 1.0)
 	var stride := 0.0
 	var speed_sway := sin(anim_clock * 2.4) * minf(speed_ratio, 0.10)
@@ -1553,7 +1595,7 @@ func _update_pose(delta: float, grounded: bool) -> void:
 			skater_visual.rotation.y = SKATE_STANCE_YAW + phase * PI * trick_spin + steering_yaw * 0.45
 	else:
 		var target_roll := -steer_amount * (0.08 + steer_speed * 0.10)
-		var target_pitch := -0.16 if grounded and Input.is_action_pressed("manual") else 0.0
+		var target_pitch := -0.16 if grounded and (Input.is_action_pressed("manual") or manual_stick_active) else 0.0
 		if not grounded:
 			target_pitch = clampf(-velocity.y * 0.008, -0.10, 0.12)
 		var blend := 1.0 - exp(-9.0 * delta)
@@ -1574,16 +1616,10 @@ func _update_pose(delta: float, grounded: bool) -> void:
 		if authored_animation_ready:
 			var authored_clip := "skate-stand"
 			var authored_speed := 1.0
-			if grinding:
-				authored_clip = "skate-grab"
-			elif not grounded:
-				authored_clip = "jump" if air_time < 0.16 else "skate-air"
-			elif push_pose:
-				authored_clip = "drive"
-				authored_speed = 0.58
-			elif speed_ratio > 0.08:
-				authored_clip = "skate"
-			_play_authored_skate_animation(authored_clip, 0.12, authored_speed)
+			authored_clip = _get_authored_skate_clip(grounded, push_pose, grinding)
+			if push_pose:
+				authored_speed = 0.88
+			_play_authored_skate_animation(authored_clip, 0.16, authored_speed)
 		else:
 			_update_hero_bones(delta, grounded, crouch, stride, push_pose)
 	for wheel in wheel_nodes:
@@ -2002,7 +2038,13 @@ func _respawn() -> void:
 	landing_pose_clock = 0.0
 	push_cycle = 0.0
 	push_side = 1.0
-	stick_input = Vector2.ZERO
+	movement_input = Vector2.ZERO
+	trick_stick_input = Vector2.ZERO
+	manual_stick_active = false
+	pushing_requested = false
+	throttle_input = 0.0
+	brake_input = 0.0
+	acceleration_state = 0.0
 	queued_jump_type = ""
 	queued_air_trick.clear()
 	pop_clock = 0.0
@@ -2046,7 +2088,13 @@ func _reset_run() -> void:
 	landing_pose_clock = 0.0
 	push_cycle = 0.0
 	push_side = 1.0
-	stick_input = Vector2.ZERO
+	movement_input = Vector2.ZERO
+	trick_stick_input = Vector2.ZERO
+	manual_stick_active = false
+	pushing_requested = false
+	throttle_input = 0.0
+	brake_input = 0.0
+	acceleration_state = 0.0
 	queued_jump_type = ""
 	queued_air_trick.clear()
 	pop_clock = 0.0
@@ -2063,11 +2111,37 @@ func _reset_run() -> void:
 	combo_names.clear()
 	air_time = 0.0
 	trick_active = false
+	trick_clock = 0.0
 	grinding = false
-	board.rotation = Vector3.ZERO
-	board.position.y = 0.16
+	current_rail.clear()
+	bailed_state = false
+	recovery_active = false
+	recovery_clock = 0.0
+	if is_instance_valid(recovery_animation_player):
+		recovery_animation_player.stop()
+	if is_instance_valid(hero_skeleton):
+		hero_skeleton.reset_bone_poses()
+		hero_skeleton.force_update_all_bone_transforms()
+	if is_instance_valid(authored_animation_player):
+		authored_animation_ready = true
+		_play_authored_skate_animation("skate-stand", 0.08, 1.0)
+	if is_instance_valid(player_collision):
+		player_collision.disabled = false
+	collision_layer = 2
+	collision_mask = 1
+	if is_instance_valid(skater_visual):
+		skater_visual.visible = true
+		if skater_visual.get_parent() != self:
+			skater_visual.reparent(self, true)
+		skater_visual.transform = skater_visual_home_transform
+	if is_instance_valid(ragdoll_instance):
+		ragdoll_instance.queue_free()
+	ragdoll_instance = null
+	if is_instance_valid(board):
+		board.visible = true
+		board.rotation = Vector3.ZERO
+		board.position.y = 0.16
 	score_changed.emit(score, "SESSION RESET", 0)
 	message_changed.emit("SESSION RESET  ·  BUILD A NEW LINE")
-
 func _on_floor() -> bool:
 	return is_on_floor()
