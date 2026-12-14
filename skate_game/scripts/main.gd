@@ -2,6 +2,7 @@ extends Node3D
 
 const Level3D = preload("res://scripts/level_3d.gd")
 const Skater3D = preload("res://scripts/skater_3d.gd")
+const PlayerScene = preload("res://scenes/player/player.tscn")
 const TrickJoystick = preload("res://scripts/trick_joystick.gd")
 const MovementJoystick = preload("res://scripts/movement_joystick.gd")
 
@@ -47,6 +48,8 @@ func _ready() -> void:
 	_show_menu()
 
 func _process(delta: float) -> void:
+	if is_instance_valid(skater) and Input.is_action_just_pressed("pause"):
+		_toggle_pause()
 	session_time += delta
 	if is_instance_valid(menu_hero):
 		menu_hero_clock += delta
@@ -180,6 +183,15 @@ func _build_lighting(level_id: int) -> void:
 	sky.sky_material = sky_material
 
 	var environment := Environment.new()
+	var use_forward_plus := str(RenderingServer.get_current_rendering_method()) == "forward_plus"
+	# Desktop uses SDFGI, screen-space reflections and TAA; Android keeps the Mobile renderer.
+	environment.sdfgi_enabled = use_forward_plus
+	environment.ssr_enabled = use_forward_plus
+	environment.ssao_enabled = use_forward_plus
+	if use_forward_plus:
+		environment.sdfgi_energy = 1.08
+		environment.ssr_max_steps = 96
+	get_viewport().use_taa = use_forward_plus
 	environment.background_mode = Environment.BG_SKY
 	environment.sky = sky
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
@@ -477,7 +489,7 @@ func _start_level(level_id: int) -> void:
 	level.configure(active_level)
 	add_child(level)
 
-	skater = Skater3D.new()
+	skater = PlayerScene.instantiate() as CharacterBody3D
 	skater.name = "Skater"
 	skater.position = Vector3(0.0, 0.0, 7.0)
 	add_child(skater)

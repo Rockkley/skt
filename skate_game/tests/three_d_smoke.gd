@@ -74,6 +74,10 @@ func _run_test() -> void:
 		push_error("3D smoke test: CharacterBody3D skater missing")
 		quit(1)
 		return
+	if found_skater.get_node_or_null("BoardTrail3D") == null:
+		push_error("3D smoke test: skateboard trail controller scene missing")
+		quit(1)
+		return
 	if found_camera == null:
 		push_error("3D smoke test: Camera3D missing")
 		quit(1)
@@ -88,8 +92,8 @@ func _run_test() -> void:
 		return
 	var ollie_height := float(movement_tuning["ollie_height"])
 	var max_ollie_height := float(movement_tuning["max_ollie_height"])
-	if ollie_impulse > 6.0 or ollie_impulse < 5.5 or ollie_height < 0.76 or max_ollie_height > 0.82:
-		push_error("3D smoke test: ollie height is outside the intended trickable 0.76-0.82 m range")
+	if ollie_impulse > 6.35 or ollie_impulse < 6.0 or ollie_height < 0.82 or max_ollie_height > 0.91:
+		push_error("3D smoke test: enhanced ollie height is outside the intended trickable 0.82-0.91 m range")
 		quit(1)
 		return
 

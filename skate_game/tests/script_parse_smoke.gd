@@ -4,7 +4,12 @@ const SCRIPTS := [
 	"res://scripts/main.gd",
 	"res://scripts/level_3d.gd",
 	"res://scripts/skater_3d.gd",
-	"res://scripts/trick_joystick.gd"
+	"res://scripts/trick_joystick.gd",
+	"res://scripts/player_controller.gd",
+	"res://scripts/trick_system.gd",
+	"res://scripts/ragdoll_manager.gd",
+	"res://scripts/audio_manager.gd",
+	"res://scripts/trail_3d.gd"
 ]
 
 func _initialize() -> void:
@@ -14,5 +19,5 @@ func _initialize() -> void:
 			push_error("SCRIPT_PARSE_SMOKE_FAILED: " + path)
 			quit(1)
 			return
-	print("SCRIPT_PARSE_SMOKE_OK: all gameplay scripts loaded")
+	print("SCRIPT_PARSE_SMOKE_OK: all gameplay systems loaded")
 	quit(0)

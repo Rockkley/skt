@@ -1,0 +1,16 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/player_controller.gd" id="1_controller"]
+[ext_resource type="Script" path="res://scripts/trail_3d.gd" id="2_trail"]
+
+[node name="Skater" type="CharacterBody3D"]
+collision_layer = 2
+collision_mask = 1
+script = ExtResource("1_controller")
+
+[node name="BoardTrail3D" type="GPUParticles3D" parent="."]
+position = Vector3(0, 0.16, 0.36)
+amount = 18
+lifetime = 0.34
+emitting = false
+script = ExtResource("2_trail")

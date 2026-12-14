@@ -1,0 +1,266 @@
+name: NEON PUSH Android Build
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "skate_game/**"
+      - ".github/workflows/android-apk.yml"
+  workflow_dispatch:
+
+# Source and level changes always run the full parse, gameplay smoke tests and APK export.
+# The artifact is built from the exact main-branch commit being validated.
+# Keep APK export and all smoke tests on every main-branch workflow revision.
+permissions:
+  contents: write
+
+jobs:
+  android:
+    name: Export NEON PUSH 3D for Android
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Android SDK packages
+        run: |
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
+          if [ -z "$SDKMANAGER" ]; then echo "sdkmanager was not found in $ANDROID_HOME"; exit 1; fi
+          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" "platform-tools" "platforms;android-36" "build-tools;36.1.0" "ndk;29.0.14206865" "cmake;3.22.1"
+
+      - name: Install Godot 4.8 and export templates
+        run: |
+          set -euo pipefail
+          curl -fL "https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip" -o godot.zip
+          unzip -q godot.zip -d godot-bin
+          GODOT_BIN="$(find "$PWD/godot-bin" -type f -name 'Godot_v4.8-stable_linux.x86_64' -print -quit)"
+          test -n "$GODOT_BIN"
+          chmod +x "$GODOT_BIN"
+          echo "GODOT_BIN=$GODOT_BIN" >> "$GITHUB_ENV"
+          curl -fL "https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_export_templates.tpz" -o templates.tpz
+          mkdir templates-unpacked
+          unzip -q templates.tpz -d templates-unpacked
+          TEMPLATE_DIR="$HOME/.local/share/godot/export_templates/4.8.stable"
+          mkdir -p "$TEMPLATE_DIR"
+          cp -a templates-unpacked/templates/. "$TEMPLATE_DIR/"
+          test -s "$TEMPLATE_DIR/android_debug.apk"
+          test -s "$TEMPLATE_DIR/version.txt"
+
+      - name: Configure Android signing
+        run: |
+          mkdir -p "$HOME/.android" "$HOME/.config/godot"
+          keytool -genkeypair -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          cat > "$HOME/.config/godot/editor_settings-4.tres" <<EOF2
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          export/android/java_sdk_path = "$JAVA_HOME"
+          export/android/debug_keystore = "$HOME/.android/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_password = "android"
+          EOF2
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_PATH=$HOME/.android/debug.keystore" >> "$GITHUB_ENV"
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey" >> "$GITHUB_ENV"
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android" >> "$GITHUB_ENV"
+
+      - name: Download CC0 skater and skateboard models
+        run: |
+          mkdir -p skate_game/assets
+          curl -fL --retry 3 "https://assets.stoicsoft.com/1designtool/3d/models/skateboarder/210760ebb5/model.glb" -o skate_game/assets/skateboarder.glb
+          curl -fL --retry 3 "https://grab3d.com/dl/skateboard/skateboard.glb" -o skate_game/assets/skateboard.glb
+          test "$(stat -c%s skate_game/assets/skateboarder.glb)" -gt 500000
+          test "$(stat -c%s skate_game/assets/skateboard.glb)" -gt 500000
+
+      - name: Download CC0 humanoid animation library
+        run: |
+          set -euo pipefail
+          mkdir -p skate_game/assets/animations/kinemiq
+          curl -fL --retry 3 "https://huggingface.co/datasets/Kinemiq/free-game-animations/resolve/main/KinemIQ_Free_Animations_CC0_GLB.zip" -o kinemiq-animations.zip
+          echo "64ca5ab4a92c9da079c5e88ca509391b0a58a24ccf2a1307b16e2f0fc6b23ffc  kinemiq-animations.zip" | sha256sum -c -
+          unzip -q kinemiq-animations.zip -d skate_game/assets/animations/kinemiq
+          GLB_COUNT="$(find skate_game/assets/animations/kinemiq -type f -iname '*.glb' | wc -l)"
+          test "$GLB_COUNT" -ge 1
+          echo "Imported animation source files: $GLB_COUNT"
+          find skate_game/assets/animations/kinemiq -type f -iname '*.glb' -printf '%P\n' | sort
+
+      - name: Download Kenney Mini Skate CC0 GLB models
+        run: |
+          set -euo pipefail
+          ASSET_ROOT="skate_game/assets/kenney_mini_skate"
+          MODEL_DIR="$ASSET_ROOT/Models/GLB format"
+          mkdir -p "$MODEL_DIR/Textures"
+          MODELS=(
+            bowl-corner-inner bowl-corner-outer bowl-side
+            character-skate-boy character-skate-girl
+            floor-concrete floor-wood half-pipe
+            obstacle-box obstacle-end obstacle-middle pallet
+            rail-curve rail-high rail-low rail-slope
+            skateboard steps structure-platform structure-wood
+          )
+          BASE_URL="https://raw.githubusercontent.com/lalomorales22/threejskate/main/mini-skate/Models/GLB%20format"
+          for MODEL in "${MODELS[@]}"; do
+            curl -fL --retry 3 "$BASE_URL/$MODEL.glb" -o "$MODEL_DIR/$MODEL.glb"
+            test "$(stat -c%s "$MODEL_DIR/$MODEL.glb")" -gt 1000
+          done
+          curl -fL --retry 3 "$BASE_URL/Textures/colormap.png" -o "$MODEL_DIR/Textures/colormap.png"
+          curl -fL --retry 3 "https://raw.githubusercontent.com/lalomorales22/threejskate/main/mini-skate/License.txt" -o "$ASSET_ROOT/License.txt"
+          test "$(find "$MODEL_DIR" -maxdepth 1 -type f -name '*.glb' | wc -l)" -eq "${#MODELS[@]}"
+          echo "Kenney Mini Skate GLB models downloaded: ${#MODELS[@]}"
+          echo "License: CC0, original pack by Kenney"
+
+      - name: Import and validate project
+        run: |
+          "$GODOT_BIN" --headless --editor --path skate_game --quit --import
+
+      - name: Parse gameplay scripts before scene tests
+        run: timeout 30s "$GODOT_BIN" --headless --path skate_game --script res://tests/script_parse_smoke.gd
+
+      - name: Inspect imported skater rig and animation clips
+        run: timeout 30s "$GODOT_BIN" --headless --path skate_game --script res://tests/inspect_skater_asset.gd
+
+      - name: Inspect imported CC0 humanoid animation library
+        run: timeout 60s "$GODOT_BIN" --headless --path skate_game --script res://tests/inspect_animation_library.gd
+
+      - name: Inspect Kenney Mini Skate character rigs and models
+        run: timeout 60s "$GODOT_BIN" --headless --path skate_game --script res://tests/inspect_kenney_skate_assets.gd
+
+      - name: Smoke-test articulated ragdoll physics
+        run: timeout 30s "$GODOT_BIN" --headless --path skate_game --script res://tests/ragdoll_smoke.gd
+
+      - name: Smoke-test 3D scene, player, board and level
+        run: timeout 30s "$GODOT_BIN" --headless --path skate_game --script res://tests/three_d_smoke.gd
+
+      - name: Smoke-test main game scene
+        run: |
+          set -o pipefail
+          "$GODOT_BIN" --headless --path skate_game --quit-after 30 2>&1 | tee game-smoke.log
+          if grep -E "SCRIPT ERROR:|Parse Error:|Invalid call\." game-smoke.log; then
+            echo "Godot runtime smoke test reported an error."
+            exit 1
+          fi
+
+      - name: Upload source bundle for optional signed release
+        uses: actions/upload-artifact@v4
+        with:
+          name: neon-push-source
+          path: skate_game/
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Export APK
+        run: |
+          mkdir -p skate_game/build
+          "$GODOT_BIN" --headless --path skate_game --export-debug "Android" build/neon_push.apk
+          test -s skate_game/build/neon_push.apk
+          ls -lh skate_game/build/neon_push.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: neon-push-apk
+          path: skate_game/build/neon_push.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish APK as public release asset
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="neon-push-${GITHUB_SHA::7}"
+          gh release create "$TAG" skate_game/build/neon_push.apk \
+            --title "NEON PUSH Android ${GITHUB_SHA::7}" \
+            --notes "Automatically built Android APK from commit ${GITHUB_SHA}."
+
+  release-build:
+    name: Optional signed Android release
+    if: ${{ vars.ANDROID_RELEASE_ENABLED == 'true' }}
+    needs: android
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download validated project source
+        uses: actions/download-artifact@v4
+        with:
+          name: neon-push-source
+          path: skate_game
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Android SDK packages
+        run: |
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
+          if [ -z "$SDKMANAGER" ]; then echo "sdkmanager was not found"; exit 1; fi
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" "platform-tools" "platforms;android-36" "build-tools;36.1.0" "ndk;29.0.14206865" "cmake;3.22.1"
+
+      - name: Install Godot 4.8 and export templates
+        run: |
+          set -euo pipefail
+          curl -fL "https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip" -o godot.zip
+          unzip -q godot.zip -d godot-bin
+          GODOT_BIN="$(find "$PWD/godot-bin" -type f -name 'Godot_v4.8-stable_linux.x86_64' -print -quit)"
+          chmod +x "$GODOT_BIN"
+          echo "GODOT_BIN=$GODOT_BIN" >> "$GITHUB_ENV"
+          curl -fL "https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_export_templates.tpz" -o templates.tpz
+          mkdir templates-unpacked && unzip -q templates.tpz -d templates-unpacked
+          TEMPLATE_DIR="$HOME/.local/share/godot/export_templates/4.8.stable"
+          mkdir -p "$TEMPLATE_DIR"
+          cp -a templates-unpacked/templates/. "$TEMPLATE_DIR/"
+
+      - name: Decode Android release keystore from Actions Secrets
+        run: |
+          set -euo pipefail
+          test -n "$ANDROID_KEYSTORE_BASE64"
+          test -n "$ANDROID_KEYSTORE_PASSWORD"
+          test -n "$ANDROID_KEY_ALIAS"
+          test -n "$ANDROID_KEY_PASSWORD"
+          mkdir -p "$HOME/.android" "$HOME/.config/godot"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$HOME/.android/neon-push-release.keystore"
+          cat > "$HOME/.config/godot/editor_settings-4.tres" <<EOF2
+          [gd_resource type="EditorSettings" format=3]
+          [resource]
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          export/android/java_sdk_path = "$JAVA_HOME"
+          export/android/release_keystore = "$HOME/.android/neon-push-release.keystore"
+          export/android/release_keystore_user = "$ANDROID_KEY_ALIAS"
+          export/android/release_keystore_password = "$ANDROID_KEY_PASSWORD"
+          EOF2
+
+      - name: Import and export signed Android APK
+        run: |
+          set -euo pipefail
+          "$GODOT_BIN" --headless --editor --path skate_game --quit --import
+          mkdir -p skate_game/build
+          "$GODOT_BIN" --headless --path skate_game --export-release "Android" build/neon_push_release.apk
+          test -s skate_game/build/neon_push_release.apk
+
+      - name: Upload signed release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: neon-push-release-apk
+          path: skate_game/build/neon_push_release.apk
+          if-no-files-found: error
+          retention-days: 30

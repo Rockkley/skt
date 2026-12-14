@@ -2,17 +2,18 @@
 config_version=5
 
 [application]
-config/name="NEON PUSH 3D"
+config/name="NEON PUSH"
+config/version="0.2.0"
 config/description="Third-person 3D skate game with physical movement, skate spots, tricks and ragdoll crashes."
 run/main_scene="res://scenes/main.tscn"
 config/icon="res://assets/icon.svg"
-config/features=PackedStringArray("4.8", "Mobile")
+config/features=PackedStringArray("4.8", "Forward Plus", "Mobile")
 
 [display]
-window/size/viewport_width=1600
-window/size/viewport_height=900
-window/size/window_width_override=1600
-window/size/window_height_override=900
+window/size/viewport_width=1920
+window/size/viewport_height=1080
+window/size/window_width_override=1920
+window/size/window_height_override=1080
 window/stretch/mode="canvas_items"
 window/handheld/orientation=0
 
@@ -22,7 +23,7 @@ window/handheld/orientation=0
 3d/default_angular_damp=0.08
 
 [rendering]
-renderer/rendering_method="mobile"
+renderer/rendering_method="forward_plus"
 renderer/rendering_method.mobile="mobile"
 renderer/rendering_method.web="gl_compatibility"
 textures/default_filters/use_nearest_mipmap_filter=false
@@ -30,3 +31,49 @@ textures/vram_compression/import_etc2_astc=true
 anti_aliasing/quality/msaa_3d=2
 scaling_3d/scale=0.95
 environment/defaults/default_clear_color=Color(0.035, 0.052, 0.065, 1)
+
+[audio]
+driver/enable_input=true
+
+[input]
+
+push={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":87)]
+}
+brake={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":83)]
+}
+reverse={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":88)]
+}
+ollie={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":32)]
+}
+flip={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":74)]
+}
+shove={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":75)]
+}
+manual={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":77)]
+}
+grind={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":69)]
+}
+spin={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":76)]
+}
+pause={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":4194305)]
+}

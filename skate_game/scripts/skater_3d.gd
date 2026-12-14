@@ -1,5 +1,10 @@
 extends CharacterBody3D
 
+const TrickSystemScript = preload("res://scripts/trick_system.gd")
+const TrickConfig = preload("res://resources/trick_config.tres")
+const RagdollManagerScript = preload("res://scripts/ragdoll_manager.gd")
+const AudioManagerScript = preload("res://scripts/audio_manager.gd")
+
 signal score_changed(total: int, trick: String, points: int)
 signal message_changed(message: String)
 signal bailed
@@ -9,7 +14,7 @@ signal lap_completed(total_score: int, run_number: int)
 
 const GRAVITY := 22.0
 const MAX_SPEED := 11.5
-const OLLIE_IMPULSE := 5.86
+const OLLIE_IMPULSE := 6.15
 const SKATE_STANCE_YAW := 0.488692
 const RECOVERY_SOURCE_TO_TARGET := {
 	"pelvis": "hips",
@@ -104,6 +109,9 @@ var bailed_state := false
 var bail_clock := 0.0
 var ragdoll_instance: Node3D
 var ragdoll_ready := false
+var trick_system: Resource
+var audio_manager: Node
+var current_grind_style := "50-50 GRIND"
 var run_number := 1
 var finish_z := -124.0
 var landing_shake := 0.0
@@ -124,6 +132,8 @@ var grind_spark_clock := 0.0
 var wheel_dust_clock := 0.0
 var dust_trail_clock := 0.0
 var combo_multiplier := 1.0
+var combo_window_remaining := 0.0
+var combo_chain_count := 0
 var roll_audio_player: AudioStreamPlayer3D
 var pelvis_pitch_spring := Vector2.ZERO
 var pelvis_roll_spring := Vector2.ZERO
@@ -132,6 +142,7 @@ var chest_pitch_spring := Vector2.ZERO
 var head_yaw_spring := Vector2.ZERO
 
 func _ready() -> void:
+	trick_system = (TrickConfig as Resource).duplicate()
 	_setup_input()
 	_build_collision()
 	_build_board()
@@ -148,6 +159,11 @@ func _ready() -> void:
 func _setup_input() -> void:
 	_bind_action("push", [KEY_W, KEY_UP])
 	_bind_action("brake", [KEY_S, KEY_DOWN])
+	_bind_action("reverse", [KEY_X])
+	_bind_action("flip", [KEY_J])
+	_bind_action("shove", [KEY_K])
+	_bind_action("spin", [KEY_L])
+	_bind_action("pause", [KEY_ESCAPE])
 	_bind_action("steer_left", [KEY_A, KEY_LEFT])
 	_bind_action("steer_right", [KEY_D, KEY_RIGHT])
 	_bind_action("ollie", [KEY_SPACE])
@@ -166,28 +182,12 @@ func _bind_action(action_name: String, keys: Array) -> void:
 			InputMap.action_add_event(action_name, event)
 
 func _build_rolling_audio() -> void:
-	var sample_rate := 22050
-	var sample_count := int(sample_rate * 0.40)
-	var pcm := PackedByteArray()
-	pcm.resize(sample_count * 2)
-	for index in range(sample_count):
-		var t := float(index) / float(sample_rate)
-		var fade := minf(1.0, minf(float(index) / 90.0, float(sample_count - index) / 90.0))
-		var rumble := sin(TAU * 43.0 * t) * 0.22 + sin(TAU * 71.0 * t) * 0.12 + sin(TAU * 113.0 * t) * 0.06
-		var grit := randf_range(-1.0, 1.0) * 0.035
-		var sample := clampf((rumble + grit) * fade, -1.0, 1.0)
-		pcm.encode_s16(index * 2, int(sample * 32767.0))
-	var stream := AudioStreamWAV.new()
-	stream.format = AudioStreamWAV.FORMAT_16_BITS
-	stream.mix_rate = sample_rate
-	stream.stereo = false
-	stream.data = pcm
-	stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	stream.loop_begin = 0
-	stream.loop_end = sample_count
+	audio_manager = AudioManagerScript.new()
+	audio_manager.name = "Skate Audio Manager"
+	add_child(audio_manager)
 	roll_audio_player = AudioStreamPlayer3D.new()
 	roll_audio_player.name = "Continuous wheel roll"
-	roll_audio_player.stream = stream
+	roll_audio_player.stream = audio_manager.call("build_rolling_loop")
 	roll_audio_player.volume_db = -54.0
 	roll_audio_player.unit_size = 6.0
 	roll_audio_player.max_distance = 48.0
@@ -196,14 +196,9 @@ func _build_rolling_audio() -> void:
 	roll_audio_player.play()
 
 func _update_rolling_audio(delta: float) -> void:
-	if not is_instance_valid(roll_audio_player):
+	if not is_instance_valid(roll_audio_player) or not is_instance_valid(audio_manager):
 		return
-	var speed_ratio := clampf(absf(longitudinal_speed) / MAX_SPEED, 0.0, 1.0)
-	var target_volume := lerpf(-54.0, -19.0, pow(speed_ratio, 0.72))
-	if grinding:
-		target_volume = maxf(target_volume, -21.0)
-	roll_audio_player.volume_db = lerpf(roll_audio_player.volume_db, target_volume, 1.0 - exp(-4.5 * delta))
-	roll_audio_player.pitch_scale = lerpf(roll_audio_player.pitch_scale, 0.72 + speed_ratio * 0.64, 1.0 - exp(-5.0 * delta))
+	audio_manager.call("update_rolling", roll_audio_player, longitudinal_speed, grinding, delta)
 
 func _build_collision() -> void:
 	player_collision = CollisionShape3D.new()
@@ -1095,22 +1090,7 @@ func _quantize_stick_direction(value: Vector2) -> Vector2:
 	return Vector2.ZERO
 
 func _resolve_air_trick(direction: Vector2) -> Dictionary:
-	var sector := _quantize_stick_direction(direction)
-	if sector == Vector2(-1.0, 0.0):
-		return {"name": "KICKFLIP", "points": 420, "flip": 1.0, "shove": 0.0, "spin": 0.0}
-	if sector == Vector2(1.0, 0.0):
-		return {"name": "HEELFLIP", "points": 460, "flip": -1.0, "shove": 0.0, "spin": 0.0}
-	if sector == Vector2(0.0, -1.0):
-		return {"name": "POP SHOVE-IT", "points": 360, "flip": 0.0, "shove": 0.5, "spin": 0.0}
-	if sector == Vector2(-1.0, 1.0):
-		return {"name": "VARIAL KICKFLIP", "points": 620, "flip": 1.0, "shove": 0.5, "spin": 0.0}
-	if sector == Vector2(-1.0, -1.0):
-		return {"name": "360 FLIP", "points": 820, "flip": 1.0, "shove": 1.0, "spin": 0.0}
-	if sector == Vector2(1.0, 1.0):
-		return {"name": "VARIAL HEELFLIP", "points": 650, "flip": -1.0, "shove": 0.5, "spin": 0.0}
-	if sector == Vector2(1.0, -1.0):
-		return {"name": "INWARD 360 FLIP", "points": 880, "flip": -1.0, "shove": 1.0, "spin": 0.0}
-	return {}
+	return trick_system.call("resolve_direction", _quantize_stick_direction(direction), combo_names.size())
 
 func handle_joystick_flick(direction: Vector2) -> void:
 	if bailed_state:
@@ -1123,8 +1103,9 @@ func handle_joystick_flick(direction: Vector2) -> void:
 			queued_jump_type = "OLLIE"
 		elif absf(sector.x) < 0.1 and sector.y > 0.5:
 			queued_jump_type = "NOLLIE"
-		elif sector.x > 0.5 and absf(sector.y) < 0.1:
-			_try_grind()
+		elif sector.x > 0.5:
+			var grind_style := str(trick_system.call("resolve_grind_style", sector.y > 0.5, sector.y < -0.5))
+			_try_grind(grind_style)
 	elif air_time > 0.025:
 		var trick := _resolve_air_trick(sector)
 		if not trick.is_empty():
@@ -1132,6 +1113,11 @@ func handle_joystick_flick(direction: Vector2) -> void:
 
 func _physics_process(delta: float) -> void:
 	anim_clock += delta
+	if combo_window_remaining > 0.0:
+		combo_window_remaining = maxf(0.0, combo_window_remaining - delta)
+		if combo_window_remaining <= 0.0:
+			combo_chain_count = 0
+			combo_multiplier = 1.0
 	pop_clock = maxf(0.0, pop_clock - delta)
 	landing_pose_clock = maxf(0.0, landing_pose_clock - delta)
 	if Input.is_action_just_pressed("ollie"):
@@ -1171,6 +1157,8 @@ func _physics_process(delta: float) -> void:
 	var was_grounded := is_on_floor()
 	if was_grounded:
 		coyote_clock = 0.12
+		if Input.is_action_just_pressed("grind"):
+			_try_grind(_requested_grind_style())
 	else:
 		coyote_clock = maxf(0.0, coyote_clock - delta)
 		if air_time <= delta:
@@ -1226,6 +1214,9 @@ func _physics_process(delta: float) -> void:
 		push_cycle = move_toward(push_cycle, 0.0, delta * 0.80)
 		_update_longitudinal_speed(delta, throttle_input, brake_input, false)
 		air_time += delta
+		var keyboard_trick: Dictionary = trick_system.call("resolve_keyboard", Input.is_action_just_pressed("flip"), Input.is_action_just_pressed("shove"), Input.is_action_just_pressed("spin"), combo_names.size())
+		if not keyboard_trick.is_empty():
+			queued_air_trick = keyboard_trick
 		heading_yaw = wrapf(heading_yaw - steer_amount * 0.40 * delta, -TAU, TAU)
 		rotation.y = heading_yaw
 		var air_forward := -global_transform.basis.z.normalized()
@@ -1242,7 +1233,7 @@ func _physics_process(delta: float) -> void:
 				float(trick_request["spin"])
 			)
 		if Input.is_action_just_pressed("grind"):
-			_try_grind()
+			_try_grind(_requested_grind_style())
 
 	if trick_active:
 		trick_clock += delta
@@ -1345,10 +1336,17 @@ func _ollie(nollie: bool = false) -> void:
 	message_changed.emit(("NOLLIE" if nollie else "OLLIE") + "  ·  FLICK A TRICK")
 
 func _start_trick(name_value: String, points: int, flip: float, shove_value: float, spin: float) -> void:
-	if trick_active or combo_names.size() >= 4:
+	if trick_active or combo_names.size() >= int(trick_system.get("max_tricks_per_combo")):
 		return
+	if combo_window_remaining > 0.0:
+		combo_chain_count += 1
+	else:
+		combo_chain_count = 1
+	combo_window_remaining = float(trick_system.get("combo_window"))
+	combo_multiplier = float(trick_system.call("combo_score_multiplier", combo_chain_count))
 	trick_name = name_value
 	combo_names.append(name_value)
+	trick_system.emit_signal("trick_resolved", name_value, points, combo_multiplier)
 	combo_points += points
 	trick_flip = flip
 	trick_shove = shove_value
@@ -1357,13 +1355,17 @@ func _start_trick(name_value: String, points: int, flip: float, shove_value: flo
 	match name_value:
 		"KICKFLIP", "HEELFLIP": trick_duration = 0.34
 		"POP SHOVE-IT": trick_duration = 0.31
-		"VARIAL KICKFLIP", "VARIAL HEELFLIP": trick_duration = 0.38
-		"360 FLIP", "INWARD 360 FLIP": trick_duration = 0.42
+		"VARIAL KICKFLIP", "VARIAL HEELFLIP": trick_duration = 0.40
+		"360 FLIP", "INWARD 360 FLIP", "360 SHOVE-IT", "BIGSPIN", "INWARD HARDFLIP": trick_duration = 0.44
+		"HARDFLIP": trick_duration = 0.40
 		_: trick_duration = 0.36
 	trick_active = true
 	message_changed.emit(name_value + "  ·  LAND CLEAN")
 
-func _try_grind() -> void:
+func _requested_grind_style() -> String:
+	return str(trick_system.call("resolve_grind_style", Input.is_action_pressed("flip"), Input.is_action_pressed("shove")))
+
+func _try_grind(style_name: String = "50-50 GRIND") -> void:
 	if not is_instance_valid(level) or not level.has_method("get_rail_near"):
 		return
 	var rail: Dictionary = level.call("get_rail_near", global_position, 1.25)
@@ -1374,6 +1376,7 @@ func _try_grind() -> void:
 		message_changed.emit("ALIGN WITH A RAIL")
 		return
 	current_rail = rail
+	current_grind_style = style_name
 	grinding = true
 	_play_skate_sfx("grind", 0.38)
 	velocity.y = 0.0
@@ -1384,7 +1387,7 @@ func _try_grind() -> void:
 		position.x = float(rail.x)
 	position.y = float(rail.height) - 0.12
 	grind_clock = 0.0
-	message_changed.emit("50-50 GRIND  ·  OLLIE TO EXIT")
+	message_changed.emit(current_grind_style + "  ·  OLLIE TO EXIT")
 
 func _process_grind(delta: float) -> void:
 	grind_spark_clock += delta
@@ -1418,7 +1421,7 @@ func _process_grind(delta: float) -> void:
 	grind_clock += delta
 	if grind_clock >= 0.5:
 		grind_clock = 0.0
-		_add_points(105, "50-50 GRIND")
+		_add_points(int(trick_system.call("grind_points", current_grind_style)), current_grind_style)
 	if not grinding:
 		velocity.y = -0.5
 
@@ -1440,7 +1443,6 @@ func _land(impact_speed: float) -> void:
 		var grade_bonus := 180 if landing_grade == "PERFECT" else (80 if landing_grade == "CLEAN" else 0)
 		var points := clean_bonus + combo_points + grade_bonus
 		if combo_names.size() > 1:
-			combo_multiplier = minf(1.0 + float(combo_names.size() - 1) * 0.22, 2.2)
 			points = int(float(points) * combo_multiplier)
 		else:
 			combo_multiplier = 1.0
@@ -1453,6 +1455,9 @@ func _land(impact_speed: float) -> void:
 	air_time = 0.0
 	combo_points = 0
 	combo_names.clear()
+	combo_window_remaining = 0.0
+	combo_chain_count = 0
+	combo_multiplier = 1.0
 
 func _add_points(points: int, label: String) -> void:
 	score += points
@@ -1811,8 +1816,7 @@ func _spawn_skeletal_ragdoll(inherited_velocity: Vector3) -> void:
 	if not missing_bones.is_empty() or ragdoll_physical_bones.size() != _required_ragdoll_bones().size():
 		push_error("Skater ragdoll setup failed: anatomical chain is incomplete. Missing: " + ", ".join(missing_bones))
 		return
-	ragdoll_simulator.active = true
-	ragdoll_simulator.physical_bones_start_simulation()
+	RagdollManagerScript.start_simulation(ragdoll_simulator)
 	ragdoll_ready = true
 	print("RAGDOLL_READY active=", ragdoll_simulator.active, " mapped=", ragdoll_physical_bones.size())
 	_apply_ragdoll_impulse.call_deferred(inherited_velocity)
@@ -2029,8 +2033,7 @@ func _make_pin_joint(parent: Node3D, joint_name: String, body_a: String, body_b:
 func _respawn() -> void:
 	ragdoll_ready = false
 	if is_instance_valid(ragdoll_simulator):
-		ragdoll_simulator.physical_bones_stop_simulation()
-		ragdoll_simulator.active = false
+		RagdollManagerScript.stop_simulation(ragdoll_simulator)
 		ragdoll_simulator.queue_free()
 	ragdoll_simulator = null
 	ragdoll_physical_bones.clear()

@@ -57,6 +57,8 @@ func configure(id: int) -> void:
 	_build_finish_gate()
 	_build_route_details()
 	_build_ambient_setpieces()
+	_build_neon_landmarks()
+	_build_wet_asphalt_patches()
 
 func _load_kenney_model(asset_name: String) -> PackedScene:
 	if kenney_model_cache.has(asset_name):
@@ -1308,3 +1310,49 @@ func _ready() -> void:
 		var height := 7.0 + fmod(float(i) * 3.15, 10.0)
 		var x := -18.0 + i * 4.5
 		_add_visual_box("Far skyline", Vector3(width, height, 3.0), Vector3(x, height * 0.5 - 0.1, -146), _mat(Color("46545a"), 0.92))
+
+func _build_neon_landmarks() -> void:
+	var shader := load("res://shaders/neon_sign.gdshader") as Shader
+	if shader == null:
+		return
+	var sign := MeshInstance3D.new()
+	sign.name = "NEON PUSH spot marker"
+	var panel_mesh := BoxMesh.new()
+	panel_mesh.size = Vector3(8.4, 0.24, 0.10)
+	sign.mesh = panel_mesh
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	var accent_color: Color = [Color("34e2c7"), Color("ff557f"), Color("ffb35c"), Color("8db8ff")][level_id]
+	material.set_shader_parameter("base_color", Color(0.025, 0.04, 0.055, 1.0))
+	material.set_shader_parameter("glow_color", accent_color)
+	material.set_shader_parameter("emission_energy", 3.6)
+	material.set_shader_parameter("pulse_speed", 2.15 + float(level_id) * 0.23)
+	sign.material_override = material
+	sign.position = Vector3(0.0, 5.4, finish_z + 5.5)
+	sign.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(sign)
+
+func _build_wet_asphalt_patches() -> void:
+	var shader := load("res://shaders/wet_asphalt.gdshader") as Shader
+	if shader == null:
+		return
+	var patch_positions := [
+		Vector3(-8.4, -0.012, -17.0),
+		Vector3(7.2, -0.011, -54.0),
+		Vector3(-3.6, -0.010, -96.0)
+	]
+	for index in range(patch_positions.size()):
+		var patch := MeshInstance3D.new()
+		patch.name = "Wet asphalt reflection patch %02d" % index
+		var plane := PlaneMesh.new()
+		plane.size = Vector2(5.8, 3.2)
+		patch.mesh = plane
+		var material := ShaderMaterial.new()
+		material.shader = shader
+		material.set_shader_parameter("wetness", 0.82)
+		material.set_shader_parameter("puddle_scale", 8.5)
+		material.set_shader_parameter("ripple_speed", 0.48)
+		patch.material_override = material
+		patch.position = patch_positions[index]
+		patch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(patch)

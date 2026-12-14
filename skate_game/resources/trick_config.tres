@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="TrickSystem" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/trick_system.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+max_tricks_per_combo = 6
+combo_window = 1.35
+multiplier_step = 0.22
+max_multiplier = 2.75
