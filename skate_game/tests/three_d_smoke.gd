@@ -16,6 +16,14 @@ func _count_visible_meshes(root_node: Node) -> int:
 			count += 1
 	return count
 
+func _count_menu_cards(root_node: Node) -> int:
+	var count := 0
+	for child in root_node.get_children():
+		if child is PanelContainer and child.name == "MenuLevelCard":
+			count += 1
+		count += _count_menu_cards(child)
+	return count
+
 func _initialize() -> void:
 	call_deferred("_run_test")
 
@@ -45,8 +53,7 @@ func _run_test() -> void:
 			menu_title_found = true
 		if menu_node is TextureRect and (menu_node as TextureRect).texture != null:
 			menu_hero_found = true
-		if menu_node is PanelContainer and menu_node.name == "MenuLevelCard":
-			menu_cards_found += 1
+	menu_cards_found = _count_menu_cards(main)
 	print("MENU_SMOKE title=", menu_title_found, " hero=", menu_hero_found, " cards=", menu_cards_found)
 	if not menu_title_found or not menu_hero_found or menu_cards_found != 4:
 		push_error("3D smoke test: menu branding, skater art or four level cards are missing")
