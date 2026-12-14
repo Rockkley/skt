@@ -467,10 +467,14 @@ func _run_test() -> void:
 		push_error("3D smoke test: releasing throttle causes a speed jerk: " + str(release_delta))
 		quit(1)
 		return
+	# Re-synchronize the grounded state before testing a ground-only manual.
+	# The earlier animation checks intentionally pause the physics state machine.
+	found_skater.set("velocity", Vector3.ZERO)
+	await physics_frame
 	# Right-stick horizontal hold is a manual; right flick enters a grind.
 	found_skater.call("set_trick_stick_input", Vector2(-0.82, 0.0))
 	if not bool(found_skater.get("manual_stick_active")):
-		push_error("3D smoke test: right stick did not hold manual stance")
+		push_error("3D smoke test: right stick did not hold manual stance; floor=" + str(found_skater.is_on_floor()) + " grinding=" + str(found_skater.get("grinding")))
 		quit(1)
 		return
 	found_skater.call("set_trick_stick_input", Vector2.ZERO)
