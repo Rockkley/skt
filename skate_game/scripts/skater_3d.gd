@@ -9,7 +9,7 @@ signal lap_completed(total_score: int, run_number: int)
 
 const GRAVITY := 22.0
 const MAX_SPEED := 11.5
-const OLLIE_IMPULSE := 5.75
+const OLLIE_IMPULSE := 5.86
 const SKATE_STANCE_YAW := 0.488692
 const RECOVERY_SOURCE_TO_TARGET := {
 	"pelvis": "hips",
@@ -498,6 +498,49 @@ func _apply_authored_skate_animation_pose() -> void:
 	_set_hero_bone_pose("rightfoot", Vector3(-knee_bend * 0.48, 0.0, 0.0), 0.86)
 	_set_hero_bone_pose("leftforearm", Vector3(-0.08, 0.0, -0.42), 0.82)
 	_set_hero_bone_pose("rightforearm", Vector3(-0.08, 0.0, 0.42), 0.82)
+	# The source skate clip is authored for a generic rolling push. Overlay the
+	# actual one-foot mechanics after retargeting so it cannot turn into a
+	# sideways walk: one foot remains planted on the deck, the other drives back.
+	_apply_authored_push_leg_pose()
+
+func _apply_authored_push_leg_pose() -> void:
+	if not pushing_requested or not is_on_floor() or grinding:
+		return
+	var phase := fposmod(push_cycle, 1.0)
+	var swing := smoothstep(0.01, 0.15, phase) * (1.0 - smoothstep(0.20, 0.29, phase))
+	var drive := smoothstep(0.20, 0.34, phase) * (1.0 - smoothstep(0.53, 0.64, phase))
+	var recover := smoothstep(0.57, 0.72, phase) * (1.0 - smoothstep(0.84, 0.96, phase))
+	var stance_thigh := -0.20
+	var stance_knee := 0.54
+	var active_thigh := stance_thigh - drive * 0.88 + recover * 0.18
+	var active_knee := stance_knee + drive * 0.16 + recover * 1.02 + swing * 0.34
+	var active_ankle := -active_thigh - active_knee + drive * 0.30 + recover * 0.10
+	var side_sign := 1.0 if push_side > 0.0 else -1.0
+	var active_thigh_y := side_sign * (0.14 + swing * 0.30 - drive * 0.12)
+	var active_thigh_z := side_sign * (0.025 + swing * 0.30 + drive * 0.18)
+	var active_foot_y := -side_sign * (0.14 - swing * 0.18 - drive * 0.12)
+	var left_thigh := active_thigh if side_sign < 0.0 else stance_thigh
+	var right_thigh := active_thigh if side_sign > 0.0 else stance_thigh
+	var left_knee := active_knee if side_sign < 0.0 else stance_knee
+	var right_knee := active_knee if side_sign > 0.0 else stance_knee
+	var left_ankle := active_ankle if side_sign < 0.0 else -stance_thigh - stance_knee
+	var right_ankle := active_ankle if side_sign > 0.0 else -stance_thigh - stance_knee
+	var left_y := active_thigh_y if side_sign < 0.0 else -0.20
+	var right_y := active_thigh_y if side_sign > 0.0 else 0.16
+	var left_z := active_thigh_z if side_sign < 0.0 else 0.025
+	var right_z := active_thigh_z if side_sign > 0.0 else -0.025
+	var left_foot_y := active_foot_y if side_sign < 0.0 else 0.16
+	var right_foot_y := active_foot_y if side_sign > 0.0 else -0.12
+	_set_hero_bone_pose("leftupleg", Vector3(left_thigh, left_y, left_z), 0.94)
+	_set_hero_bone_pose("rightupleg", Vector3(right_thigh, right_y, right_z), 0.94)
+	_set_hero_bone_pose("leftleg", Vector3(left_knee, 0.0, 0.0), 0.94)
+	_set_hero_bone_pose("rightleg", Vector3(right_knee, 0.0, 0.0), 0.94)
+	_set_hero_bone_pose("leftfoot", Vector3(left_ankle, left_foot_y, 0.025), 0.94)
+	_set_hero_bone_pose("rightfoot", Vector3(right_ankle, right_foot_y, -0.025), 0.94)
+	# Small pelvis/chest counterweight follows the kicking side, not the board's
+	# sideways-facing model axes.
+	_set_hero_bone_pose("hips", Vector3(0.20 + drive * 0.08, SKATE_STANCE_YAW * 0.70, -side_sign * (0.045 + drive * 0.06)), 0.38)
+	_set_hero_bone_pose("spine", Vector3(0.27 - drive * 0.08, -SKATE_STANCE_YAW * 0.22, side_sign * 0.07), 0.30)
 
 func _process(_delta: float) -> void:
 	# AnimationPlayers run first; copy their sampled pose to the production rig.
@@ -992,7 +1035,7 @@ func get_movement_tuning() -> Dictionary:
 		"ollie_impulse": OLLIE_IMPULSE,
 		"gravity": GRAVITY,
 		"ollie_height": pow(OLLIE_IMPULSE, 2.0) / (2.0 * GRAVITY),
-		"max_ollie_height": pow(OLLIE_IMPULSE + 0.22, 2.0) / (2.0 * GRAVITY),
+		"max_ollie_height": pow(OLLIE_IMPULSE + 0.12, 2.0) / (2.0 * GRAVITY),
 		"skate_stance_yaw": SKATE_STANCE_YAW
 	}
 
@@ -1286,7 +1329,7 @@ func _ollie(nollie: bool = false) -> void:
 	var horizontal_speed := Vector2(velocity.x, velocity.z).length()
 	# A slightly stronger pop gives roughly 0.75 m of stationary rise. The
 	# speed bonus stays capped so a fast approach remains trickable, not floaty.
-	velocity.y = OLLIE_IMPULSE * (0.96 if nollie else 1.0) + minf(horizontal_speed * 0.018, 0.22)
+	velocity.y = OLLIE_IMPULSE * (0.96 if nollie else 1.0) + minf(horizontal_speed * 0.018, 0.12)
 	air_time = 0.0
 	air_duration_estimate = maxf(0.48, 2.0 * velocity.y / GRAVITY)
 	pop_clock = 0.16
