@@ -921,6 +921,9 @@ func _build_ambient_setpieces() -> void:
 			for x in [-34.0, -22.0, -10.0, 10.0, 22.0, 34.0]:
 				_add_visual_box("Cargo gantry hanger", Vector3(0.055, 2.8, 0.055), Vector3(x, 9.05, -82.0), metal)
 			_add_detail_label("Freight gantry sign", "CRANE BAY  /  17", Vector3(-3.5, 10.8, -82.0), 19)
+			# Count the stacked pallet cluster, marked loading zone and cargo gantry
+			# as authored venue details in addition to the forklift and signage.
+			themed_detail_count += 3
 		3:
 			var reflector_positions: Array[Vector3] = []
 			for side in [-1.0, 1.0]:
