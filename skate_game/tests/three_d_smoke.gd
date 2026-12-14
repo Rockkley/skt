@@ -32,6 +32,25 @@ func _run_test() -> void:
 		push_error("3D smoke test: root is not Node3D")
 		quit(1)
 		return
+	# The title screen must render a real level preview and supplied skater art.
+	if main.get_node_or_null("MenuPreviewLevel") == null or main.get_node_or_null("MenuPreviewCamera") == null:
+		push_error("3D smoke test: live menu level preview/camera is missing")
+		quit(1)
+		return
+	var menu_title_found := false
+	var menu_hero_found := false
+	var menu_cards_found := 0
+	for menu_node in main.find_children("*", "Control", true, false):
+		if menu_node is Label and (menu_node as Label).text == "NEON\\nPUSH":
+			menu_title_found = true
+		if menu_node is TextureRect and (menu_node as TextureRect).texture != null:
+			menu_hero_found = true
+		if menu_node is Panel and menu_node.name == "MenuLevelCard":
+			menu_cards_found += 1
+	if not menu_title_found or not menu_hero_found or menu_cards_found != 4:
+		push_error("3D smoke test: menu branding, skater art or four level cards are missing")
+		quit(1)
+		return
 	main.call("_start_level", 0)
 	await process_frame
 	await physics_frame
