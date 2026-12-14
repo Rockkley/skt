@@ -117,6 +117,18 @@ func _run_test() -> void:
 		push_error("3D smoke test: fresh level spawn did not settle on the ground")
 		quit(1)
 		return
+	# Validate the ground-only manual immediately after spawn, before the
+	# later rig/camera probes intentionally pause and advance physics frames.
+	found_skater.call("set_trick_stick_input", Vector2(-0.82, 0.0))
+	if not bool(found_skater.get("manual_stick_active")):
+		push_error("3D smoke test: right stick did not hold manual stance at grounded spawn")
+		quit(1)
+		return
+	found_skater.call("set_trick_stick_input", Vector2.ZERO)
+	if bool(found_skater.get("manual_stick_active")):
+		push_error("3D smoke test: right stick manual did not release")
+		quit(1)
+		return
 	var initial_animation_player := found_skater.get("authored_animation_player") as AnimationPlayer
 	if initial_animation_player == null or initial_animation_player.current_animation != "skate-stand":
 		push_error("3D smoke test: new run did not begin in the planted skate stance")
@@ -477,21 +489,6 @@ func _run_test() -> void:
 	var release_delta := absf(float(found_skater.get("longitudinal_speed")) - speed_before_release)
 	if release_delta > 0.20:
 		push_error("3D smoke test: releasing throttle causes a speed jerk: " + str(release_delta))
-		quit(1)
-		return
-	# Re-synchronize the grounded state before testing a ground-only manual.
-	# The earlier animation checks intentionally pause the physics state machine.
-	found_skater.set("velocity", Vector3.ZERO)
-	await physics_frame
-	# Right-stick horizontal hold is a manual; right flick enters a grind.
-	found_skater.call("set_trick_stick_input", Vector2(-0.82, 0.0))
-	if not bool(found_skater.get("manual_stick_active")):
-		push_error("3D smoke test: right stick did not hold manual stance; floor=" + str(found_skater.is_on_floor()) + " grinding=" + str(found_skater.get("grinding")))
-		quit(1)
-		return
-	found_skater.call("set_trick_stick_input", Vector2.ZERO)
-	if bool(found_skater.get("manual_stick_active")):
-		push_error("3D smoke test: right stick manual did not release")
 		quit(1)
 		return
 	# Ollie and nollie must be available with zero horizontal speed.
