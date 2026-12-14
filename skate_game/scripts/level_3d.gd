@@ -4,6 +4,7 @@ var level_id := 0
 var level_name := "COASTLINE PLAZA"
 var rail_records: Array[Dictionary] = []
 var spot_zones: Array[Dictionary] = []
+var course_lines: Array[Dictionary] = []
 var finish_z := -124.0
 
 var concrete: StandardMaterial3D
@@ -16,16 +17,31 @@ var asphalt: ShaderMaterial
 var accent: StandardMaterial3D
 var wind_nodes: Array[Dictionary] = []
 var pulse_lights: Array[Dictionary] = []
+var bob_nodes: Array[Dictionary] = []
+var spin_nodes: Array[Dictionary] = []
+var themed_detail_count := 0
 var wind_clock := 0.0
 var light_clock := 0.0
+const KENNEY_MODEL_ROOT := "res://assets/kenney_mini_skate/Models/GLB format"
+var kenney_model_cache: Dictionary = {}
+var imported_kenney_visuals := 0
+var functional_ramp_count := 0
+var signature_asset_count := 0
 
 func configure(id: int) -> void:
 	level_id = clampi(id, 0, 3)
 	level_name = ["COASTLINE PLAZA", "CITY STREET", "FREIGHT YARD", "HILLSIDE RUN"][level_id]
 	rail_records.clear()
 	spot_zones.clear()
+	course_lines.clear()
+	imported_kenney_visuals = 0
+	functional_ramp_count = 0
+	signature_asset_count = 0
 	wind_nodes.clear()
 	pulse_lights.clear()
+	bob_nodes.clear()
+	spin_nodes.clear()
+	themed_detail_count = 0
 	wind_clock = 0.0
 	light_clock = 0.0
 	_build_materials()
@@ -36,8 +52,97 @@ func configure(id: int) -> void:
 		2: _build_freight_yard()
 		3: _build_hillside()
 	_build_open_wings()
+	_build_secondary_lines()
+	_build_signature_features()
 	_build_finish_gate()
 	_build_route_details()
+	_build_ambient_setpieces()
+
+func _load_kenney_model(asset_name: String) -> PackedScene:
+	if kenney_model_cache.has(asset_name):
+		return kenney_model_cache[asset_name] as PackedScene
+	var asset_path := KENNEY_MODEL_ROOT.path_join(asset_name + ".glb")
+	var packed := load(asset_path) as PackedScene
+	if packed != null:
+		kenney_model_cache[asset_name] = packed
+	return packed
+
+func _get_transform_relative_to_root(root_node: Node3D, target_node: Node3D) -> Transform3D:
+	var accumulated := Transform3D.IDENTITY
+	var cursor: Node = target_node
+	while cursor != null and cursor != root_node:
+		if cursor is Node3D:
+			accumulated = (cursor as Node3D).transform * accumulated
+		cursor = cursor.get_parent()
+	return accumulated
+
+func _get_imported_model_bounds(root_node: Node3D) -> AABB:
+	var combined := AABB()
+	var has_bounds := false
+	# Imported GLBs are normalised before the scene is guaranteed to be inside
+	# the SceneTree. Compose local transforms instead of querying global_transform.
+	for node in root_node.find_children("*", "VisualInstance3D", true, false):
+		if not node is VisualInstance3D:
+			continue
+		var visual := node as VisualInstance3D
+		var visual_to_root := _get_transform_relative_to_root(root_node, visual)
+		var bounds := visual_to_root * visual.get_aabb()
+		if bounds.size.length() <= 0.0001:
+			continue
+		if has_bounds:
+			combined = combined.merge(bounds)
+		else:
+			combined = bounds
+			has_bounds = true
+	return combined
+
+func _add_kenney_visual(parent: Node3D, asset_name: String, node_name: String, target_size: Vector3, local_position: Vector3 = Vector3.ZERO, local_rotation: Vector3 = Vector3.ZERO) -> Node3D:
+	var packed := _load_kenney_model(asset_name)
+	if packed == null:
+		push_warning("Kenney model not available: " + asset_name)
+		return null
+	var instance := packed.instantiate() as Node3D
+	if instance == null:
+		push_warning("Kenney model could not be instantiated: " + asset_name)
+		return null
+	instance.name = node_name
+	instance.position = local_position
+	instance.rotation = local_rotation
+	parent.add_child(instance)
+	var bounds := _get_imported_model_bounds(instance)
+	if bounds.size.x <= 0.0001 or bounds.size.y <= 0.0001 or bounds.size.z <= 0.0001:
+		instance.queue_free()
+		push_warning("Kenney model has invalid bounds: " + asset_name)
+		return null
+	var scale_factor := Vector3(
+		target_size.x / bounds.size.x,
+		target_size.y / bounds.size.y,
+		target_size.z / bounds.size.z
+	)
+	instance.scale = scale_factor
+	# Centre X/Z and align the imported model's feet/base with the collision
+	# volume. Parent offsets are expressed in the obstacle's local space.
+	instance.position += Vector3(
+		-bounds.get_center().x * scale_factor.x,
+		-bounds.position.y * scale_factor.y,
+		-bounds.get_center().z * scale_factor.z
+	)
+	for node in instance.find_children("*", "VisualInstance3D", true, false):
+		if node is VisualInstance3D:
+			var visual := node as VisualInstance3D
+			visual.visible = true
+			visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+			visual.layers = 1
+	imported_kenney_visuals += 1
+	return instance
+
+func _ramp_asset_for_name(name_value: String) -> String:
+	var lower_name := name_value.to_lower()
+	if "bowl" in lower_name or "transition" in lower_name or "quarter" in lower_name:
+		return "half-pipe"
+	# Use a proper ramp end-cap for launch banks instead of the square middle
+	# segment. The collision wedge below matches the visible inclined surface.
+	return "obstacle-end"
 
 func _build_materials() -> void:
 	concrete = _mat(Color("a5a69f"), 0.88)
@@ -145,28 +250,34 @@ func _add_rail(x: float, z_start: float, z_end: float, height: float = 0.78, rad
 	var length := absf(z_end - z_start)
 	var center_z := (z_start + z_end) * 0.5
 	var body := StaticBody3D.new()
-	body.name = "Skate rail"
+	body.name = "Kenney high skate rail"
 	body.position = Vector3(x, height, center_z)
-	body.rotation.x = PI * 0.5
 	add_child(body)
-	var rail_mesh := MeshInstance3D.new()
-	var cylinder := CylinderMesh.new()
-	cylinder.top_radius = radius
-	cylinder.bottom_radius = radius
-	cylinder.height = length
-	cylinder.radial_segments = 16
-	rail_mesh.mesh = cylinder
-	rail_mesh.material_override = metal
-	body.add_child(rail_mesh)
 	var rail_shape := CollisionShape3D.new()
 	var cylinder_shape := CylinderShape3D.new()
 	cylinder_shape.radius = radius
 	cylinder_shape.height = length
 	rail_shape.shape = cylinder_shape
+	rail_shape.rotation.x = PI * 0.5
 	body.add_child(rail_shape)
-	for z in [z_start + 0.18, z_end - 0.18]:
-		var leg := _add_visual_box("Rail support", Vector3(0.075, height, 0.075), Vector3(x, height * 0.5, z), metal)
-		leg.material_override = metal
+	var imported := _add_kenney_visual(
+		body, "rail-high", "Imported high rail",
+		Vector3(maxf(radius * 2.0, 0.09), height, length),
+		Vector3(0.0, -height, 0.0)
+	)
+	if imported == null:
+		var rail_mesh := MeshInstance3D.new()
+		var cylinder := CylinderMesh.new()
+		cylinder.top_radius = radius
+		cylinder.bottom_radius = radius
+		cylinder.height = length
+		cylinder.radial_segments = 16
+		rail_mesh.mesh = cylinder
+		rail_mesh.material_override = metal
+		rail_mesh.rotation.x = PI * 0.5
+		body.add_child(rail_mesh)
+		for z in [z_start + 0.18, z_end - 0.18]:
+			_add_visual_box("Rail support", Vector3(0.075, height, 0.075), Vector3(x, height * 0.5, z), metal)
 	rail_records.append({"x": x, "z_min": minf(z_start, z_end), "z_max": maxf(z_start, z_end), "height": height})
 
 func get_rail_near(position_value: Vector3, max_distance: float = 1.25) -> Dictionary:
@@ -188,39 +299,150 @@ func get_rail_near(position_value: Vector3, max_distance: float = 1.25) -> Dicti
 	return best
 
 func _add_ramp(name_value: String, size: Vector3, position_value: Vector3, pitch: float, material: Material) -> void:
-	_add_static_box(name_value, size, position_value, material, Vector3(pitch, 0.0, 0.0))
-	_add_visual_box(name_value + " coping", Vector3(size.x + 0.06, 0.07, 0.10), position_value + Vector3(0.0, size.y * 0.5 + 0.045, -size.z * 0.5), metal)
+	var body := StaticBody3D.new()
+	body.name = name_value
+	body.position = position_value
+	body.collision_layer = 1
+	body.collision_mask = 1
+	add_child(body)
+	var half_width := size.x * 0.5
+	var half_height := size.y * 0.5
+	var half_depth := size.z * 0.5
+	var high_z := -half_depth if pitch > 0.0 else half_depth
+	# Six vertices form a solid wedge: a flat ground footprint and one
+	# continuous inclined riding surface. This replaces the old solid box,
+	# which behaved like a wall when the skater approached it from the side.
+	var wedge := ConvexPolygonShape3D.new()
+	wedge.points = PackedVector3Array([
+		Vector3(-half_width, -half_height, -half_depth),
+		Vector3( half_width, -half_height, -half_depth),
+		Vector3(-half_width, -half_height,  half_depth),
+		Vector3( half_width, -half_height,  half_depth),
+		Vector3(-half_width,  half_height, high_z),
+		Vector3( half_width,  half_height, high_z)
+	])
+	var collider := CollisionShape3D.new()
+	collider.name = "Inclined wedge collision"
+	collider.shape = wedge
+	body.add_child(collider)
+	var imported := _add_kenney_visual(
+		body, _ramp_asset_for_name(name_value), "Imported skate transition",
+		size, Vector3(0.0, -half_height, 0.0)
+	)
+	if imported == null:
+		# The fallback is visual only; the collision remains the same wedge.
+		var fallback := MeshInstance3D.new()
+		fallback.name = "Ramp visual fallback"
+		var fallback_mesh := BoxMesh.new()
+		fallback_mesh.size = size
+		fallback.mesh = fallback_mesh
+		fallback.material_override = material
+		fallback.position = Vector3(0.0, -half_height, 0.0)
+		body.add_child(fallback)
+	functional_ramp_count += 1
 
 func _add_ledge(x: float, z: float, length: float, height: float = 0.48) -> void:
-	_add_static_box("Granite ledge", Vector3(0.82, height, length), Vector3(x, height * 0.5, z), dark_concrete)
+	var size := Vector3(0.82, height, length)
+	var body := _add_static_box("Granite ledge", size, Vector3(x, height * 0.5, z), dark_concrete)
+	var primitive_mesh := body.get_node_or_null("MeshInstance3D") as MeshInstance3D
+	if primitive_mesh != null:
+		primitive_mesh.visible = false
+	var imported := _add_kenney_visual(
+		body, "obstacle-box", "Imported waxed grind box",
+		size, Vector3(0.0, -height * 0.5, 0.0)
+	)
+	if imported == null and primitive_mesh != null:
+		primitive_mesh.visible = true
 	_add_visual_box("Ledge waxed edge", Vector3(0.86, 0.035, length + 0.03), Vector3(x, height + 0.012, z), metal)
 
 func _add_rail_x(x_start: float, x_end: float, z: float, height: float = 0.76, radius: float = 0.04) -> void:
 	var length := absf(x_end - x_start)
 	var center_x := (x_start + x_end) * 0.5
 	var body := StaticBody3D.new()
-	body.name = "Crosswise skate rail"
+	body.name = "Imported crosswise skate rail"
 	body.position = Vector3(center_x, height, z)
-	body.rotation.z = PI * 0.5
 	add_child(body)
-	var rail_mesh := MeshInstance3D.new()
-	var cylinder := CylinderMesh.new()
-	cylinder.top_radius = radius
-	cylinder.bottom_radius = radius
-	cylinder.height = length
-	cylinder.radial_segments = 16
-	rail_mesh.mesh = cylinder
-	rail_mesh.material_override = metal
-	body.add_child(rail_mesh)
 	var rail_shape := CollisionShape3D.new()
 	var cylinder_shape := CylinderShape3D.new()
 	cylinder_shape.radius = radius
 	cylinder_shape.height = length
 	rail_shape.shape = cylinder_shape
+	rail_shape.rotation.z = PI * 0.5
 	body.add_child(rail_shape)
-	for x in [x_start + 0.18, x_end - 0.18]:
-		_add_visual_box("Cross rail support", Vector3(0.075, height, 0.075), Vector3(x, height * 0.5, z), metal)
+	var imported := _add_kenney_visual(
+		body, "rail-high", "Imported crosswise high rail",
+		Vector3(maxf(radius * 2.0, 0.09), height, length),
+		Vector3(0.0, -height, 0.0),
+		Vector3(0.0, PI * 0.5, 0.0)
+	)
+	if imported == null:
+		var rail_mesh := MeshInstance3D.new()
+		var cylinder := CylinderMesh.new()
+		cylinder.top_radius = radius
+		cylinder.bottom_radius = radius
+		cylinder.height = length
+		cylinder.radial_segments = 16
+		rail_mesh.mesh = cylinder
+		rail_mesh.material_override = metal
+		rail_mesh.rotation.z = PI * 0.5
+		body.add_child(rail_mesh)
+		for x in [x_start + 0.18, x_end - 0.18]:
+			_add_visual_box("Cross rail support", Vector3(0.075, height, 0.075), Vector3(x, height * 0.5, z), metal)
 	rail_records.append({"orientation": "x", "x_min": minf(x_start, x_end), "x_max": maxf(x_start, x_end), "x": center_x, "z": z, "height": height})
+
+func _add_signature_visual(asset_name: String, node_name: String, size: Vector3, position_value: Vector3, rotation_value: Vector3 = Vector3.ZERO) -> void:
+	var imported := _add_kenney_visual(self, asset_name, node_name, size, position_value, rotation_value)
+	if imported != null:
+		signature_asset_count += 1
+
+func _add_signature_platform(node_name: String, asset_name: String, size: Vector3, position_value: Vector3) -> void:
+	var body := StaticBody3D.new()
+	body.name = node_name
+	body.position = position_value
+	body.collision_layer = 1
+	body.collision_mask = 1
+	add_child(body)
+	var collision := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = size
+	collision.shape = box
+	body.add_child(collision)
+	var imported := _add_kenney_visual(
+		body, asset_name, "Imported " + node_name.to_lower(),
+		size, Vector3(0.0, -size.y * 0.5, 0.0)
+	)
+	if imported != null:
+		signature_asset_count += 1
+
+func _build_signature_features() -> void:
+	# Distinct landmark pieces and raised decks frame the three ride lines.
+	# They are placed outside the landing corridors and use the actual modular
+	# Kenney skate kit rather than more generic box-only scenery.
+	match level_id:
+		0:
+			_add_signature_visual("bowl-side", "Ocean bowl west wall", Vector3(10.0, 1.0, 19.0), Vector3(-42.5, 0.50, -62.0))
+			_add_signature_visual("bowl-corner-inner", "Ocean bowl inner corner", Vector3(7.0, 1.1, 7.0), Vector3(-39.0, 0.55, -49.0))
+			_add_signature_visual("bowl-corner-outer", "Ocean bowl outer corner", Vector3(7.0, 1.1, 7.0), Vector3(40.0, 0.55, -74.0))
+			_add_signature_platform("Seaside timber overlook", "structure-wood", Vector3(13.0, 0.60, 12.0), Vector3(42.0, 0.30, -100.0))
+			_add_signature_visual("floor-wood", "Boardwalk deck surface", Vector3(15.0, 0.16, 10.0), Vector3(42.0, 0.08, -88.0))
+		1:
+			_add_signature_platform("Metro plaza platform", "structure-platform", Vector3(14.0, 0.95, 13.0), Vector3(-42.0, 0.475, -62.0))
+			_add_signature_platform("Street timber terrace", "structure-wood", Vector3(13.0, 0.70, 12.0), Vector3(42.0, 0.35, -96.0))
+			_add_signature_visual("rail-curve", "Curved metro handrail", Vector3(0.14, 0.90, 14.0), Vector3(42.0, 0.45, -42.0), Vector3(0.0, PI * 0.5, 0.0))
+			_add_signature_visual("rail-slope", "Sloped street rail", Vector3(0.14, 0.90, 15.0), Vector3(-42.0, 0.45, -105.0), Vector3(0.0, PI * 0.5, 0.0))
+			_add_signature_visual("floor-concrete", "Metro plaza paving", Vector3(15.0, 0.16, 10.0), Vector3(-42.0, 0.08, -80.0))
+		2:
+			_add_signature_platform("North loading platform", "structure-platform", Vector3(14.0, 0.85, 13.0), Vector3(42.0, 0.425, -56.0))
+			_add_signature_platform("South timber loading deck", "structure-wood", Vector3(14.0, 0.90, 13.0), Vector3(-42.0, 0.45, -96.0))
+			_add_signature_visual("floor-wood", "Freight timber paving", Vector3(15.0, 0.16, 10.0), Vector3(42.0, 0.08, -104.0))
+			_add_signature_visual("rail-curve", "Freight curved transfer rail", Vector3(0.14, 0.86, 13.0), Vector3(-42.0, 0.43, -66.0), Vector3(0.0, PI * 0.5, 0.0))
+			_add_signature_visual("rail-slope", "Freight loading slope rail", Vector3(0.14, 0.90, 15.0), Vector3(42.0, 0.45, -115.0), Vector3(0.0, PI * 0.5, 0.0))
+		3:
+			_add_signature_visual("rail-slope", "Ridge switchback rail", Vector3(0.14, 1.0, 17.0), Vector3(-42.0, 0.50, -45.0), Vector3(0.0, PI * 0.5, 0.0))
+			_add_signature_visual("bowl-side", "Canyon carve wall", Vector3(10.0, 1.3, 19.0), Vector3(42.0, 0.65, -84.0))
+			_add_signature_visual("bowl-corner-inner", "Ridge bowl corner", Vector3(7.0, 1.1, 7.0), Vector3(-41.0, 0.55, -108.0))
+			_add_signature_platform("Ridge overlook platform", "structure-platform", Vector3(12.0, 0.60, 11.0), Vector3(42.0, 0.30, -113.0))
+			_add_signature_visual("floor-concrete", "Ridge overlook paving", Vector3(15.0, 0.16, 10.0), Vector3(42.0, 0.08, -96.0))
 
 func _build_open_wings() -> void:
 	# Each course is split into five readable sections. Obstacles sit on clear
@@ -230,6 +452,83 @@ func _build_open_wings() -> void:
 		1: _build_city_course()
 		2: _build_freight_course()
 		3: _build_hillside_course()
+
+func _build_secondary_lines() -> void:
+	# The central line remains the readable first-time route. Two lateral lines
+	# per venue provide alternative risk/reward choices and replayable combos.
+	match level_id:
+		0:
+			_register_course_line("PROMENADE FLOW", "CENTRE", "BEGINNER", "Continuous banks, low ledges and one safe transfer.", Vector3(0.0, 0.0, 7.0), Vector3(0.0, 0.0, -124.0))
+			_register_course_line("SHORELINE WALL LINE", "WEST", "ADVANCED", "Higher banks, long rail transfer and a tight landing.", Vector3(-30.0, 0.0, 7.0), Vector3(-30.0, 0.0, -122.0))
+			_add_ramp("Shoreline transition entry", Vector3(5.6, 0.58, 6.0), Vector3(-30.0, 0.29, -18.0), -0.19, accent)
+			_add_rail(-30.0, -22.0, -37.0, 0.76, 0.042)
+			_add_ledge(-31.0, -45.0, 9.0, 0.48)
+			_add_ramp("West bowl transfer", Vector3(6.0, 0.72, 7.0), Vector3(-29.0, 0.36, -61.0), -0.21, concrete)
+			_add_rail_x(-36.0, -24.0, -79.0, 0.70, 0.04)
+			_add_ledge(-30.0, -96.0, 10.0, 0.50)
+			_register_course_line("SUNSET DECK LINE", "EAST", "INTERMEDIATE", "Manual pads and a long promenade rail with ocean-side exposure.", Vector3(29.0, 0.0, 7.0), Vector3(29.0, 0.0, -122.0))
+			_add_ledge(29.0, -17.0, 9.0, 0.40)
+			_add_rail(30.0, -23.0, -40.0, 0.67, 0.038)
+			_add_static_box("Promenade manual pad", Vector3(4.6, 0.32, 7.0), Vector3(29.0, 0.16, -56.0), dark_concrete)
+			_add_ramp("Seafront transfer kicker", Vector3(5.2, 0.48, 5.8), Vector3(30.0, 0.24, -85.0), 0.18, accent)
+			_add_rail_x(24.0, 36.0, -104.0, 0.70, 0.04)
+		1:
+			_register_course_line("MAIN STREET LINE", "CENTRE", "BEGINNER", "Low curb, broad landing and forgiving first trick opportunities.", Vector3(0.0, 0.0, 7.0), Vector3(0.0, 0.0, -124.0))
+			_register_course_line("SCHOOL HANDRAIL LINE", "WEST", "EXPERT", "Stair approach, long handrail and a narrow final manual.", Vector3(-28.0, 0.0, 7.0), Vector3(-28.0, 0.0, -122.0))
+			_add_stair_set(Vector3(-28.0, 0.0, -27.0), 6, 0.17, 0.38, -1.0)
+			_add_rail(-28.0, -31.0, -44.0, 0.84, 0.045)
+			_add_ledge(-29.0, -56.0, 11.0, 0.58)
+			_add_ramp("School loading kicker", Vector3(5.0, 0.52, 5.8), Vector3(-28.0, 0.26, -84.0), -0.18, concrete)
+			_add_rail_x(-35.0, -21.0, -102.0, 0.76, 0.043)
+			_add_ledge(-28.0, -116.0, 9.0, 0.52)
+			_register_course_line("SHOPFRONT CURB LINE", "EAST", "INTERMEDIATE", "Slappy-style curbs, a bus-stop pad and a compact stair transfer.", Vector3(28.0, 0.0, 7.0), Vector3(28.0, 0.0, -122.0))
+			_add_ledge(29.0, -17.0, 10.0, 0.38)
+			_add_rail(28.0, -23.0, -40.0, 0.63, 0.036)
+			_add_static_box("Shopfront manual platform", Vector3(4.5, 0.34, 8.0), Vector3(28.0, 0.17, -62.0), dark_concrete)
+			_add_stair_set(Vector3(28.0, 0.0, -84.0), 4, 0.15, 0.34, 1.0)
+			_add_rail_x(22.0, 34.0, -102.0, 0.68, 0.038)
+			_add_ramp("Shopfront exit bank", Vector3(5.2, 0.46, 5.2), Vector3(28.0, 0.23, -115.0), 0.16, accent)
+		2:
+			_register_course_line("YARD SPINE", "CENTRE", "INTERMEDIATE", "Large transfer features with broad, legible landings.", Vector3(0.0, 0.0, 7.0), Vector3(0.0, 0.0, -124.0))
+			_register_course_line("LOADING DOCK LINE", "WEST", "ADVANCED", "Raised dock, two-stage drop and a rail exit.", Vector3(-27.0, 0.0, 7.0), Vector3(-27.0, 0.0, -122.0))
+			_add_ramp("West dock approach", Vector3(5.6, 0.66, 7.2), Vector3(-27.0, 0.33, -25.0), -0.18, rust)
+			_add_static_box("West loading dock", Vector3(6.2, 0.88, 8.0), Vector3(-27.0, 0.44, -36.0), dark_concrete)
+			_add_ramp("West dock drop", Vector3(5.8, 0.70, 7.4), Vector3(-27.0, 0.35, -47.0), 0.20, concrete)
+			_add_rail(-27.0, -50.0, -65.0, 0.82, 0.045)
+			_add_static_box("West steel transfer", Vector3(5.6, 0.34, 5.8), Vector3(-27.0, 0.17, -82.0), rust)
+			_add_ramp("West freight kicker", Vector3(5.4, 0.56, 5.6), Vector3(-27.0, 0.28, -103.0), -0.18, accent)
+			_register_course_line("CONTAINER SLALOM", "EAST", "EXPERT", "Alternating gaps, short rails and late line changes between cargo.", Vector3(27.0, 0.0, 7.0), Vector3(27.0, 0.0, -122.0))
+			_add_ledge(27.0, -16.0, 8.0, 0.46)
+			_add_rail(27.0, -22.0, -38.0, 0.74, 0.042)
+			_add_ramp("East container takeoff", Vector3(5.3, 0.58, 5.4), Vector3(27.0, 0.29, -57.0), -0.19, rust)
+			_add_rail_x(21.0, 33.0, -73.0, 0.76, 0.043)
+			_add_static_box("East container transfer", Vector3(5.0, 0.42, 6.0), Vector3(27.0, 0.21, -88.0), dark_concrete)
+			_add_rail(27.0, -96.0, -114.0, 0.70, 0.04)
+		3:
+			_register_course_line("RIDGE CARVE LINE", "CENTRE", "BEGINNER", "Long flowing route with wide turns and forgiving transitions.", Vector3(0.0, 0.0, 7.0), Vector3(0.0, 0.0, -124.0))
+			_register_course_line("INSIDE TECHNICAL LINE", "WEST", "ADVANCED", "Compact bank-to-rail transfers demanding precise speed control.", Vector3(-8.0, 0.0, 7.0), Vector3(-8.0, 0.0, -122.0))
+			_add_ramp("Inside switchback entry", Vector3(4.6, 0.62, 7.0), Vector3(-8.0, 0.31, -22.0), -0.20, concrete)
+			_add_rail(-8.0, -29.0, -44.0, 0.78, 0.043)
+			_add_ledge(-8.0, -52.0, 8.0, 0.50)
+			_add_ramp("Inside canyon transfer", Vector3(4.8, 0.64, 6.4), Vector3(-8.0, 0.32, -66.0), 0.20, accent)
+			_add_rail_x(-13.0, -3.0, -82.0, 0.72, 0.04)
+			_add_ledge(-8.0, -101.0, 9.0, 0.46)
+			_register_course_line("OUTSIDE SPEED LINE", "EAST", "EXPERT", "High-speed bank transfers with longer commitment and larger landings.", Vector3(8.0, 0.0, 7.0), Vector3(8.0, 0.0, -122.0))
+			_add_ramp("Outside downhill bank", Vector3(5.2, 0.72, 8.0), Vector3(8.0, 0.36, -18.0), 0.20, dark_concrete)
+			_add_rail(8.0, -26.0, -43.0, 0.72, 0.04)
+			_add_ramp("Outside canyon kicker", Vector3(5.2, 0.74, 7.0), Vector3(8.0, 0.37, -59.0), -0.22, accent)
+			_add_rail_x(3.0, 13.0, -78.0, 0.74, 0.04)
+			_add_ramp("Outside ridge landing bank", Vector3(5.4, 0.62, 8.2), Vector3(8.0, 0.31, -98.0), 0.18, concrete)
+
+func _register_course_line(line_name: String, lane: String, difficulty: String, focus: String, entry: Vector3, exit: Vector3) -> void:
+	course_lines.append({
+		"name": line_name,
+		"lane": lane,
+		"difficulty": difficulty,
+		"focus": focus,
+		"entry": entry,
+		"exit": exit
+	})
 
 func _build_coast_course() -> void:
 	_register_spot_zone("COAST / ENTRY PLAZA", 0.0, -8.0, 66.0, 18.0)
@@ -405,10 +704,13 @@ func _add_traffic_cone(position_value: Vector3) -> void:
 	_add_visual_mesh("Cone reflector", band, _mat(Color("f4e8d1"), 0.45), position_value + Vector3(0.0, 0.31, 0.0))
 
 func _add_pallet(position_value: Vector3) -> void:
-	for i in range(4):
-		_add_visual_box("Pallet deck board", Vector3(1.45, 0.09, 0.18), position_value + Vector3(0.0, 0.17, -0.27 + float(i) * 0.18), wood)
-	for x in [-0.48, 0.0, 0.48]:
-		_add_visual_box("Pallet runner", Vector3(0.16, 0.16, 0.72), position_value + Vector3(x, 0.08, 0.0), rust)
+	var imported := _add_kenney_visual(self, "pallet", "Imported wooden freight pallet",
+		Vector3(1.45, 0.28, 0.72), position_value)
+	if imported == null:
+		for i in range(4):
+			_add_visual_box("Pallet deck board", Vector3(1.45, 0.09, 0.18), position_value + Vector3(0.0, 0.17, -0.27 + float(i) * 0.18), wood)
+		for x in [-0.48, 0.0, 0.48]:
+			_add_visual_box("Pallet runner", Vector3(0.16, 0.16, 0.72), position_value + Vector3(x, 0.08, 0.0), rust)
 
 func _add_barrel(position_value: Vector3, color: Color) -> void:
 	var material := _mat(color, 0.58, 0.28)
@@ -448,6 +750,191 @@ func _add_pulse_light(position_value: Vector3, light_color: Color, energy: float
 	light.shadow_enabled = false
 	add_child(light)
 	pulse_lights.append({"node": light, "base": energy, "phase": position_value.x * 0.11 + position_value.z * 0.07})
+
+func _add_detail_label(node_name: String, text_value: String, position_value: Vector3, font_size: int = 24, color: Color = Color("fff0d8")) -> void:
+	var label := Label3D.new()
+	label.name = node_name
+	label.text = text_value
+	label.font_size = font_size
+	label.pixel_size = 0.007
+	label.position = position_value
+	label.modulate = color
+	add_child(label)
+	themed_detail_count += 1
+
+func _add_instanced_detail_boxes(node_name: String, size: Vector3, material: Material, positions: Array[Vector3]) -> void:
+	if positions.is_empty():
+		return
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	var multi := MultiMesh.new()
+	multi.transform_format = MultiMesh.TRANSFORM_3D
+	multi.mesh = mesh
+	multi.instance_count = positions.size()
+	for index in range(positions.size()):
+		multi.set_instance_transform(index, Transform3D(Basis.IDENTITY, positions[index]))
+	var instance := MultiMeshInstance3D.new()
+	instance.name = node_name
+	instance.multimesh = multi
+	instance.material_override = material
+	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(instance)
+	themed_detail_count += positions.size()
+
+func _add_bobbing_prop(node: Node3D, amplitude: float, speed: float, phase: float) -> void:
+	if not is_instance_valid(node):
+		return
+	bob_nodes.append({
+		"node": node,
+		"base_y": node.position.y,
+		"amplitude": amplitude,
+		"speed": speed,
+		"phase": phase
+	})
+	themed_detail_count += 1
+
+func _add_surfboard_rack(position_value: Vector3) -> void:
+	_add_visual_box("Surfboard rack lower rail", Vector3(2.1, 0.12, 0.18), position_value + Vector3(0.0, 0.42, 0.0), wood)
+	_add_visual_box("Surfboard rack upper rail", Vector3(2.1, 0.12, 0.18), position_value + Vector3(0.0, 1.22, 0.0), metal)
+	for i in range(4):
+		var board_color: Color = [Color("e6a56e"), Color("79b7b1"), Color("d8d1bd"), Color("c86f57")][i]
+		var board := _add_visual_box("Surfboard display", Vector3(0.38, 1.78, 0.075), position_value + Vector3(-0.72 + float(i) * 0.48, 1.30, -0.10), _mat(board_color, 0.38))
+		board.rotation.z = (float(i) - 1.5) * 0.055
+	_add_detail_label("Surf shop sign", "BOARD RENTAL", position_value + Vector3(0.0, 2.45, -0.18), 20)
+	themed_detail_count += 1
+
+func _add_lifeguard_tower(position_value: Vector3) -> void:
+	var timber := _mat(Color("c78e5c"), 0.78)
+	var white := _mat(Color("e5ded0"), 0.55)
+	var supports := [-0.82, 0.82]
+	for side in supports:
+		for depth in [-0.72, 0.72]:
+			_add_visual_box("Lifeguard tower stilts", Vector3(0.11, 2.10, 0.11), position_value + Vector3(side, 1.05, depth), timber)
+	_add_visual_box("Lifeguard tower deck", Vector3(2.05, 0.16, 1.9), position_value + Vector3(0.0, 2.08, 0.0), wood)
+	_add_visual_box("Lifeguard cabin", Vector3(1.82, 1.35, 1.55), position_value + Vector3(0.0, 2.82, 0.0), white)
+	_add_visual_box("Lifeguard front window", Vector3(1.38, 0.62, 0.045), position_value + Vector3(0.0, 2.96, -0.80), glass)
+	_add_visual_box("Lifeguard roof", Vector3(2.18, 0.16, 1.88), position_value + Vector3(0.0, 3.58, 0.0), accent)
+	_add_visual_box("Lifeguard ladder", Vector3(0.08, 2.1, 0.08), position_value + Vector3(0.92, 1.05, 0.0), metal)
+	_add_detail_label("Lifeguard tower number", "RESCUE 02", position_value + Vector3(0.0, 2.78, -0.84), 17)
+	themed_detail_count += 1
+
+func _add_traffic_signal(position_value: Vector3, facing: float = 0.0) -> void:
+	_add_cylinder("Traffic signal pole", 0.075, 4.6, position_value + Vector3(0.0, 2.3, 0.0), metal, 12)
+	_add_visual_box("Traffic signal housing", Vector3(0.34, 0.92, 0.28), position_value + Vector3(0.0, 4.45, -0.12), dark_concrete, Vector3(0.0, facing, 0.0))
+	for i in range(3):
+		var lens_color: Color = [Color("e76d59"), Color("edbd62"), Color("75c49a")][i]
+		var lens := _add_sphere_visual("Traffic signal lens", 0.105, _mat(lens_color, 0.25, 0.05), position_value + Vector3(0.0, 4.72 - float(i) * 0.27, -0.285))
+		lens.scale = Vector3(1.0, 0.92, 0.45)
+	_add_visual_box("Traffic signal arm", Vector3(1.15, 0.08, 0.08), position_value + Vector3(-0.48, 4.18, 0.0), metal)
+	themed_detail_count += 1
+
+func _add_forklift(position_value: Vector3) -> void:
+	var safety_yellow := _mat(Color("d6a34f"), 0.60, 0.16)
+	var rubber := _mat(Color("20272a"), 0.96)
+	var glass_mat := _mat(Color(0.12, 0.27, 0.32, 0.86), 0.16, 0.32)
+	_add_visual_box("Forklift chassis", Vector3(2.15, 0.62, 2.65), position_value + Vector3(0.0, 0.78, 0.0), safety_yellow)
+	_add_visual_box("Forklift counterweight", Vector3(2.0, 0.82, 0.72), position_value + Vector3(0.0, 1.08, 0.82), dark_concrete)
+	_add_visual_box("Forklift roof", Vector3(1.72, 0.14, 1.65), position_value + Vector3(0.0, 2.66, 0.38), safety_yellow)
+	for x in [-0.78, 0.78]:
+		for z in [-0.37, 1.10]:
+			_add_visual_box("Forklift cabin support", Vector3(0.10, 1.55, 0.10), position_value + Vector3(x, 1.90, z), metal)
+		_add_cylinder("Forklift tyre", 0.34, 0.22, position_value + Vector3(x, 0.38, -0.76), rubber, 14, Vector3(0.0, 0.0, PI * 0.5))
+		_add_cylinder("Forklift tyre", 0.39, 0.22, position_value + Vector3(x, 0.42, 0.88), rubber, 14, Vector3(0.0, 0.0, PI * 0.5))
+	_add_visual_box("Forklift front mast", Vector3(0.14, 2.55, 0.16), position_value + Vector3(0.0, 1.78, -1.22), metal)
+	_add_visual_box("Forklift upper mast", Vector3(1.42, 0.12, 0.14), position_value + Vector3(0.0, 2.98, -1.22), metal)
+	for x in [-0.56, 0.56]:
+		_add_visual_box("Forklift tine", Vector3(0.15, 0.10, 1.35), position_value + Vector3(x, 0.24, -1.90), safety_yellow)
+	_add_visual_box("Forklift windscreen", Vector3(1.35, 1.05, 0.045), position_value + Vector3(0.0, 2.03, -0.43), glass_mat)
+	_add_detail_label("Forklift safety label", "FORKLIFT / 07", position_value + Vector3(0.0, 1.16, -1.35), 14)
+	themed_detail_count += 1
+
+func _add_wind_turbine(position_value: Vector3) -> void:
+	_add_visual_box("Ridge turbine mast", Vector3(0.18, 7.2, 0.18), position_value + Vector3(0.0, 3.6, 0.0), metal)
+	var rotor := Node3D.new()
+	rotor.name = "Animated ridge turbine rotor"
+	rotor.position = position_value + Vector3(0.0, 7.35, 0.0)
+	add_child(rotor)
+	var hub := MeshInstance3D.new()
+	var hub_mesh := SphereMesh.new()
+	hub_mesh.radius = 0.24
+	hub_mesh.height = 0.48
+	hub.mesh = hub_mesh
+	hub.material_override = accent
+	rotor.add_child(hub)
+	for i in range(3):
+		var blade := MeshInstance3D.new()
+		var blade_mesh := BoxMesh.new()
+		blade_mesh.size = Vector3(0.16, 2.35, 0.12)
+		blade.mesh = blade_mesh
+		blade.material_override = concrete
+		var angle := TAU * float(i) / 3.0
+		blade.position = Vector3(sin(angle) * 1.13, cos(angle) * 1.13, 0.0)
+		blade.rotation.z = -angle
+		blade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		rotor.add_child(blade)
+	spin_nodes.append({"node": rotor, "speed": 0.62, "phase": position_value.z * 0.03})
+	themed_detail_count += 1
+
+func _build_ambient_setpieces() -> void:
+	# High-contrast location-specific landmarks fill the negative space without
+	# narrowing the ride corridors. Repeated micro-details are instanced to keep
+	# draw-call growth modest on Android.
+	match level_id:
+		0:
+			_add_lifeguard_tower(Vector3(46.8, 0.0, -70.0))
+			_add_surfboard_rack(Vector3(-46.0, 0.0, -91.0))
+			var buoy_material := _mat(Color("d9775e"), 0.34, 0.08)
+			for i in range(4):
+				var buoy := _add_sphere_visual("Ocean channel buoy", 0.34, buoy_material, Vector3(18.0 + float(i) * 16.0, 0.36, -143.0))
+				_add_cylinder("Buoy stem", 0.045, 0.52, buoy.position + Vector3(0.0, 0.34, 0.0), metal, 10)
+				_add_bobbing_prop(buoy, 0.10, 1.4, float(i) * 0.9)
+			_add_instanced_detail_boxes("Promenade reflective studs", Vector3(0.18, 0.025, 0.09), metal, [
+				Vector3(-34.0, 0.055, -126.6), Vector3(-26.0, 0.055, -126.6), Vector3(-18.0, 0.055, -126.6),
+				Vector3(-10.0, 0.055, -126.6), Vector3(-2.0, 0.055, -126.6), Vector3(6.0, 0.055, -126.6),
+				Vector3(14.0, 0.055, -126.6), Vector3(22.0, 0.055, -126.6), Vector3(30.0, 0.055, -126.6),
+				Vector3(38.0, 0.055, -126.6)
+			])
+		1:
+			_add_traffic_signal(Vector3(-18.0, 0.0, -18.0))
+			_add_traffic_signal(Vector3(18.0, 0.0, -18.0), PI)
+			_add_traffic_signal(Vector3(-18.0, 0.0, -88.0))
+			_add_visual_box("City overhead utility cable", Vector3(84.0, 0.035, 0.035), Vector3(0.0, 8.2, -48.0), metal, Vector3(0.0, 0.0, 0.025))
+			_add_visual_box("City overhead utility cable", Vector3(84.0, 0.035, 0.035), Vector3(0.0, 8.0, -108.0), metal, Vector3(0.0, 0.0, -0.018))
+			_add_instanced_detail_boxes("City road studs", Vector3(0.16, 0.025, 0.12), _mat(Color("e8c47a"), 0.4, 0.12), [
+				Vector3(-12.0, 0.055, -19.0), Vector3(-8.0, 0.055, -19.0), Vector3(-4.0, 0.055, -19.0),
+				Vector3(4.0, 0.055, -19.0), Vector3(8.0, 0.055, -19.0), Vector3(12.0, 0.055, -19.0),
+				Vector3(-12.0, 0.055, -90.0), Vector3(-8.0, 0.055, -90.0), Vector3(-4.0, 0.055, -90.0),
+				Vector3(4.0, 0.055, -90.0), Vector3(8.0, 0.055, -90.0), Vector3(12.0, 0.055, -90.0)
+			])
+			_add_visual_box("Street newspaper vending machine", Vector3(0.72, 1.35, 0.58), Vector3(-32.0, 0.68, -35.0), accent)
+			_add_visual_box("Street recycling bin", Vector3(0.86, 1.15, 0.72), Vector3(31.0, 0.58, -104.0), dark_concrete)
+			_add_detail_label("Street crossing sign", "ONE WAY  /  SLOW", Vector3(30.0, 2.4, -18.0), 18)
+			_add_pulse_light(Vector3(-18.0, 4.1, -18.3), Color("e66e5a"), 0.18)
+			_add_pulse_light(Vector3(18.0, 4.1, -18.3), Color("72c49b"), 0.18)
+		2:
+			_add_forklift(Vector3(44.4, 0.0, -54.0))
+			_add_pallet(Vector3(-45.0, 0.0, -44.0))
+			_add_pallet(Vector3(-43.5, 0.0, -45.0))
+			_add_barrel(Vector3(44.0, 0.0, -104.0), Color("bd6c43"))
+			_add_visual_box("Dock warning edge", Vector3(8.0, 0.055, 0.22), Vector3(39.0, 0.95, -58.0), accent)
+			_add_visual_box("Overhead cargo gantry beam", Vector3(73.0, 0.34, 0.40), Vector3(0.0, 10.5, -82.0), rust)
+			for x in [-34.0, -22.0, -10.0, 10.0, 22.0, 34.0]:
+				_add_visual_box("Cargo gantry hanger", Vector3(0.055, 2.8, 0.055), Vector3(x, 9.05, -82.0), metal)
+			_add_detail_label("Freight gantry sign", "CRANE BAY  /  17", Vector3(-3.5, 10.8, -82.0), 19)
+			# Count the stacked pallet cluster, marked loading zone and cargo gantry
+			# as authored venue details in addition to the forklift and signage.
+			themed_detail_count += 3
+		3:
+			var reflector_positions: Array[Vector3] = []
+			for side in [-1.0, 1.0]:
+				for i in range(16):
+					var z := -10.0 - float(i) * 8.0
+					reflector_positions.append(Vector3(side * 12.55, 0.12, z))
+			_add_instanced_detail_boxes("Hillside road reflectors", Vector3(0.16, 0.12, 0.10), accent, reflector_positions)
+			_add_wind_turbine(Vector3(-34.0, 0.0, -68.0))
+			_add_wind_turbine(Vector3(34.0, 0.0, -120.0))
+			_add_detail_label("Hillside warning board", "DOWNHILL  /  KEEP LEFT", Vector3(-16.5, 2.3, -16.0), 20, Color("f4d6a5"))
+			_add_planter(Vector3(23.0, 0.0, -35.0), 2.8, 2.3)
 
 func _build_route_details() -> void:
 	# Repeated route marks, spectator furniture and small props make the spaces
@@ -502,11 +989,18 @@ func _build_route_details() -> void:
 func get_level_diagnostics() -> Dictionary:
 	return {
 		"name": level_name,
+		"kenney_visuals": imported_kenney_visuals,
+		"functional_ramps": functional_ramp_count,
+		"signature_assets": signature_asset_count,
 		"sections": spot_zones.size(),
+		"course_lines": course_lines.size(),
+		"course_line_names": course_lines.map(func(line: Dictionary) -> String: return str(line.get("name", ""))),
 		"rails": rail_records.size(),
 		"mesh_details": find_children("*", "MeshInstance3D", true, false).size(),
 		"wind_nodes": wind_nodes.size(),
 		"pulse_lights": pulse_lights.size(),
+		"themed_details": themed_detail_count,
+		"animated_setpieces": bob_nodes.size() + spin_nodes.size(),
 		"has_finish_gate": get_node_or_null("Finish arch top") != null
 	}
 
@@ -671,6 +1165,22 @@ func _process(delta: float) -> void:
 		var base_energy := float(item.get("base", 0.5))
 		var phase := float(item.get("phase", 0.0))
 		light.light_energy = base_energy * (0.88 + 0.12 * sin(light_clock * 2.8 + phase))
+	for item in bob_nodes:
+		var node := item.get("node") as Node3D
+		if not is_instance_valid(node):
+			continue
+		var base_y := float(item.get("base_y", node.position.y))
+		var amplitude := float(item.get("amplitude", 0.08))
+		var speed := float(item.get("speed", 1.0))
+		var phase := float(item.get("phase", 0.0))
+		node.position.y = base_y + sin(wind_clock * speed + phase) * amplitude
+	for item in spin_nodes:
+		var node := item.get("node") as Node3D
+		if not is_instance_valid(node):
+			continue
+		var speed := float(item.get("speed", 0.5))
+		var phase := float(item.get("phase", 0.0))
+		node.rotation.z = fposmod(wind_clock * speed + phase, TAU)
 
 func _add_low_wall(x: float, z: float, length: float) -> void:
 	_add_static_box("Perimeter wall", Vector3(0.32, 1.0, length), Vector3(x, 0.5, z), dark_concrete)
@@ -723,7 +1233,18 @@ func _add_stair_set(position_value: Vector3, count: int, step_height: float, ste
 	for i in range(count):
 		var height := (i + 1) * step_height
 		var z := position_value.z - i * step_depth
-		_add_static_box("Concrete stair", Vector3(3.0, height, step_depth + 0.025), Vector3(position_value.x, height * 0.5, z), concrete)
+		var step_body := _add_static_box("Concrete stair", Vector3(3.0, height, step_depth + 0.025), Vector3(position_value.x, height * 0.5, z), concrete)
+		var primitive_mesh := step_body.get_node_or_null("MeshInstance3D") as MeshInstance3D
+		if primitive_mesh != null:
+			primitive_mesh.visible = false
+	var stair_size := Vector3(3.0, count * step_height, count * step_depth)
+	var stair_center := Vector3(position_value.x, 0.0, position_value.z - (count - 1) * step_depth * 0.5)
+	var imported_steps := _add_kenney_visual(self, "steps", "Imported modular stair set", stair_size, stair_center)
+	if imported_steps == null:
+		for i in range(count):
+			var height := (i + 1) * step_height
+			var z := position_value.z - i * step_depth
+			_add_visual_box("Fallback visible stair", Vector3(3.0, height, step_depth + 0.025), Vector3(position_value.x, height * 0.5, z), concrete)
 	_add_rail(position_value.x + side * 1.85, position_value.z + 0.2, position_value.z - count * step_depth, 0.65 + count * step_height * 0.50, 0.04)
 
 func _add_bus_shelter(position_value: Vector3) -> void:

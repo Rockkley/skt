@@ -9,8 +9,32 @@ signal lap_completed(total_score: int, run_number: int)
 
 const GRAVITY := 22.0
 const MAX_SPEED := 11.5
-const OLLIE_IMPULSE := 5.75
+const OLLIE_IMPULSE := 5.86
 const SKATE_STANCE_YAW := 0.488692
+const RECOVERY_SOURCE_TO_TARGET := {
+	"pelvis": "hips",
+	"spine01": "spine",
+	"spine02": "spine1",
+	"spine03": "spine2",
+	"neck01": "neck",
+	"head": "head",
+	"claviclel": "leftshoulder",
+	"upperarml": "leftarm",
+	"lowerarml": "leftforearm",
+	"handl": "lefthand",
+	"thighl": "leftupleg",
+	"calfl": "leftleg",
+	"footl": "leftfoot",
+	"balll": "lefttoebase",
+	"clavicler": "rightshoulder",
+	"upperarmr": "rightarm",
+	"lowerarmr": "rightforearm",
+	"handr": "righthand",
+	"thighr": "rightupleg",
+	"calfr": "rightleg",
+	"footr": "rightfoot",
+	"ballr": "righttoebase"
+}
 
 var level: Node3D
 var board: Node3D
@@ -18,6 +42,24 @@ var skater_visual: Node3D
 var hero_skeleton: Skeleton3D
 var hero_bones: Dictionary = {}
 var using_imported_hero := false
+# Kenney's licensed skate rig provides authored skate/drive/air/grab/stand clips.
+# It remains hidden and drives the higher-detail production mesh through a
+# rest-space retarget bridge; the low-poly source mesh is never rendered.
+var authored_animation_root: Node3D
+var authored_animation_skeleton: Skeleton3D
+var authored_animation_player: AnimationPlayer
+var authored_animation_ready := false
+var authored_animation_name := ""
+var recovery_animation_root: Node3D
+var recovery_animation_player: AnimationPlayer
+var recovery_source_nodes: Dictionary = {}
+var recovery_source_local_rests: Dictionary = {}
+var recovery_source_parent_rests: Dictionary = {}
+var recovery_animation_ready := false
+var recovery_active := false
+var recovery_clock := 0.0
+var recovery_duration := 1.5
+const RECOVERY_ANIMATION_NAME := "Move_get_up_from_the_ground"
 var torso: Node3D
 var head: Node3D
 var left_arm: Node3D
@@ -43,7 +85,13 @@ var trick_name := ""
 var trick_flip := 0.0
 var trick_shove := 0.0
 var trick_spin := 0.0
-var stick_input := Vector2.ZERO
+var movement_input := Vector2.ZERO
+var trick_stick_input := Vector2.ZERO
+var manual_stick_active := false
+var pushing_requested := false
+var throttle_input := 0.0
+var brake_input := 0.0
+var acceleration_state := 0.0
 var queued_jump_type := ""
 var queued_air_trick: Dictionary = {}
 var pop_is_nollie := false
@@ -240,6 +288,7 @@ func _build_skater() -> void:
 					print("SKATER_RENDER_CHECK meshes=", _force_character_rendering(imported_hero), " model_bounds=", _get_visual_bounds(imported_hero).size)
 					using_imported_hero = true
 					_cache_hero_bones()
+					_setup_authored_skate_animation_source()
 					skater_visual_home_transform = skater_visual.transform
 					return
 			if is_instance_valid(skater_visual):
@@ -247,6 +296,258 @@ func _build_skater() -> void:
 				skater_visual = null
 			hero_skeleton = null
 	_build_procedural_skater()
+
+func _setup_authored_skate_animation_source() -> void:
+	if not is_instance_valid(skater_visual) or not is_instance_valid(hero_skeleton):
+		return
+	var source_path := "res://assets/kenney_mini_skate/Models/GLB format/character-skate-boy.glb"
+	var packed := load(source_path) as PackedScene
+	if packed == null:
+		push_warning("Authored skate animation source is not available: " + source_path)
+		return
+	var source := packed.instantiate() as Node3D
+	if source == null:
+		push_warning("Kenney skate animation scene did not instantiate as Node3D.")
+		return
+	source.name = "Kenney Skate Animation Source"
+	skater_visual.add_child(source)
+	authored_animation_root = source
+	authored_animation_skeleton = _find_skeleton(source)
+	var players := source.find_children("*", "AnimationPlayer", true, false)
+	if authored_animation_skeleton == null or players.is_empty():
+		push_warning("Kenney skate animation source has no Skeleton3D or AnimationPlayer.")
+		source.queue_free()
+		authored_animation_root = null
+		return
+	authored_animation_player = players[0] as AnimationPlayer
+	authored_animation_player.process_priority = -10
+	# Render only the current high-detail hero. The source rig stays alive so
+	# its authored AnimationPlayer can drive the target skeleton every frame.
+	for node in source.find_children("*", "VisualInstance3D", true, false):
+		if node is VisualInstance3D:
+			var visual := node as VisualInstance3D
+			visual.visible = false
+			visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			visual.layers = 0
+	for clip_name in ["drive", "skate", "skate-air", "skate-grab", "skate-stand", "idle"]:
+		if authored_animation_player.has_animation(clip_name):
+			var clip := authored_animation_player.get_animation(clip_name)
+			clip.loop_mode = Animation.LOOP_LINEAR
+	var required_clips := ["drive", "skate", "skate-air", "skate-grab", "skate-stand", "fall", "jump"]
+	for clip_name in required_clips:
+		if not authored_animation_player.has_animation(clip_name):
+			push_warning("Kenney skate animation clip missing: " + clip_name)
+			return
+	authored_animation_ready = true
+	_play_authored_skate_animation("skate-stand", 0.0, 1.0)
+	_setup_ground_getup_animation_source()
+	print("SKATE_ANIMATION_BRIDGE_READY source_bones=", authored_animation_skeleton.get_bone_count(),
+		" clips=", authored_animation_player.get_animation_list(),
+		" target_bones=", hero_skeleton.get_bone_count())
+
+func _play_authored_skate_animation(clip_name: String, blend: float = 0.12, speed: float = 1.0) -> void:
+	if not authored_animation_ready or not is_instance_valid(authored_animation_player):
+		return
+	if not authored_animation_player.has_animation(clip_name):
+		return
+	if authored_animation_player.current_animation == clip_name and authored_animation_player.is_playing():
+		return
+	authored_animation_name = clip_name
+	authored_animation_player.play(clip_name, blend, speed)
+
+func _retarget_authored_bone(source_name: String, target_name: String, weight: float = 1.0) -> void:
+	if not is_instance_valid(authored_animation_skeleton) or not is_instance_valid(hero_skeleton):
+		return
+	var source_index := authored_animation_skeleton.find_bone(source_name)
+	if source_index < 0 or not hero_bones.has(target_name):
+		return
+	var target_index := int(hero_bones[target_name])
+	var source_parent := authored_animation_skeleton.get_bone_parent(source_index)
+	var target_parent := hero_skeleton.get_bone_parent(target_index)
+	var source_parent_rest := Transform3D.IDENTITY
+	var target_parent_rest := Transform3D.IDENTITY
+	if source_parent >= 0:
+		source_parent_rest = authored_animation_skeleton.get_bone_global_rest(source_parent)
+	if target_parent >= 0:
+		target_parent_rest = hero_skeleton.get_bone_global_rest(target_parent)
+	var source_rest := authored_animation_skeleton.get_bone_rest(source_index)
+	var target_rest := hero_skeleton.get_bone_rest(target_index)
+	# This is the same model-space rest compensation used by Godot's
+	# RetargetModifier3D, generalized to the seven-bone Kenney skate rig.
+	var pre_basis := target_parent_rest.basis.inverse() * source_parent_rest.basis
+	var post_basis := source_rest.basis.inverse() * source_parent_rest.basis.inverse() * target_parent_rest.basis * target_rest.basis
+	var extracted_basis := pre_basis * authored_animation_skeleton.get_bone_pose(source_index).basis * post_basis
+	var pose_rotation := Quaternion.IDENTITY.slerp(extracted_basis.get_rotation_quaternion(), clampf(weight, 0.0, 1.0))
+	hero_skeleton.set_bone_pose_rotation(target_index, pose_rotation)
+
+func _get_recovery_node_transform_to_root(root_node: Node3D, target_node: Node3D) -> Transform3D:
+	var accumulated := Transform3D.IDENTITY
+	var cursor: Node = target_node
+	while cursor != null and cursor != root_node:
+		if cursor is Node3D:
+			accumulated = (cursor as Node3D).transform * accumulated
+		cursor = cursor.get_parent()
+	return accumulated
+
+func _setup_ground_getup_animation_source() -> void:
+	if not is_instance_valid(skater_visual) or not is_instance_valid(hero_skeleton):
+		return
+	var source_path := "res://assets/animations/kinemiq/GLB/Move_get_up_from_the_ground.glb"
+	var packed := load(source_path) as PackedScene
+	if packed == null:
+		push_warning("Ground get-up source is missing: " + source_path)
+		return
+	var source := packed.instantiate() as Node3D
+	if source == null:
+		push_warning("Ground get-up animation scene could not be instantiated.")
+		return
+	# Preserve the imported child path Move_get_up_from_the_ground/Scene/...:
+	# the source AnimationPlayer uses that path relative to its AuxScene root.
+	skater_visual.add_child(source)
+	recovery_animation_root = source
+	var players := source.find_children("*", "AnimationPlayer", true, false)
+	if players.is_empty():
+		push_warning("Ground get-up animation source has no AnimationPlayer.")
+		source.queue_free()
+		recovery_animation_root = null
+		return
+	recovery_animation_player = players[0] as AnimationPlayer
+	recovery_animation_player.process_priority = -11
+	recovery_animation_player.stop()
+	recovery_source_nodes.clear()
+	recovery_source_local_rests.clear()
+	recovery_source_parent_rests.clear()
+	for node in source.find_children("*", "Node3D", true, false):
+		if not node is Node3D:
+			continue
+		var source_node := node as Node3D
+		var source_key := _canonical_bone_name(str(source_node.name))
+		if not RECOVERY_SOURCE_TO_TARGET.has(source_key):
+			continue
+		var target_bone_name := str(RECOVERY_SOURCE_TO_TARGET[source_key])
+		if not hero_bones.has(target_bone_name):
+			continue
+		var source_parent := source_node.get_parent() as Node3D
+		if source_parent == null:
+			continue
+		recovery_source_nodes[target_bone_name] = source_node
+		recovery_source_local_rests[target_bone_name] = source_node.transform
+		recovery_source_parent_rests[target_bone_name] = _get_recovery_node_transform_to_root(source, source_parent)
+	var required_targets := ["hips", "spine", "spine1", "spine2", "head", "leftarm", "rightarm", "leftupleg", "rightupleg", "leftleg", "rightleg"]
+	var missing_targets: Array[String] = []
+	for target_bone_name in required_targets:
+		if not recovery_source_nodes.has(target_bone_name):
+			missing_targets.append(target_bone_name)
+	if not recovery_animation_player.has_animation(RECOVERY_ANIMATION_NAME) or not missing_targets.is_empty():
+		push_warning("Ground get-up source is incomplete. Missing target bones: " + str(missing_targets))
+		return
+	recovery_duration = recovery_animation_player.get_animation(RECOVERY_ANIMATION_NAME).length
+	recovery_animation_ready = true
+	print("GROUND_RECOVERY_BRIDGE_READY clip=", RECOVERY_ANIMATION_NAME,
+		" duration=", recovery_duration,
+		" mapped_targets=", recovery_source_nodes.keys())
+
+func _apply_ground_getup_animation_pose() -> void:
+	if not recovery_animation_ready or not recovery_active or not is_instance_valid(recovery_animation_player) or not is_instance_valid(hero_skeleton):
+		return
+	for target_bone_name in recovery_source_nodes.keys():
+		if not hero_bones.has(target_bone_name):
+			continue
+		var source_node := recovery_source_nodes[target_bone_name] as Node3D
+		if not is_instance_valid(source_node):
+			continue
+		var target_index := int(hero_bones[target_bone_name])
+		var source_rest_local: Transform3D = recovery_source_local_rests[target_bone_name]
+		var source_parent_global_rest: Transform3D = recovery_source_parent_rests[target_bone_name]
+		var target_parent_index := hero_skeleton.get_bone_parent(target_index)
+		var target_parent_global_rest := Transform3D.IDENTITY
+		if target_parent_index >= 0:
+			target_parent_global_rest = hero_skeleton.get_bone_global_rest(target_parent_index)
+		var target_rest := hero_skeleton.get_bone_rest(target_index)
+		# Same parent/rest-space compensation as Godot's RetargetModifier3D.
+		# The KinemIQ clip animates real 66-bone source nodes; these transforms
+		# are transferred to the matching joints of the production skater rig.
+		var pre_basis := target_parent_global_rest.basis.inverse() * source_parent_global_rest.basis
+		var post_basis := source_rest_local.basis.inverse() * source_parent_global_rest.basis.inverse() * target_parent_global_rest.basis * target_rest.basis
+		var target_pose_basis := pre_basis * source_node.transform.basis * post_basis
+		hero_skeleton.set_bone_pose_rotation(target_index, target_pose_basis.get_rotation_quaternion())
+
+func _apply_authored_skate_animation_pose() -> void:
+	if recovery_active:
+		return
+	if not authored_animation_ready or not is_instance_valid(authored_animation_player) or not is_instance_valid(hero_skeleton):
+		return
+	if not authored_animation_player.is_playing():
+		return
+	# Kenney's source rig has seven authored bones. Transfer the animated
+	# parent/limb motions to the corresponding Mixamo chains on the hero mesh.
+	_retarget_authored_bone("root", "hips", 1.0)
+	_retarget_authored_bone("torso", "spine1", 0.62)
+	_retarget_authored_bone("torso", "spine2", 0.38)
+	_retarget_authored_bone("head", "head", 1.0)
+	_retarget_authored_bone("arm-left", "leftarm", 1.0)
+	_retarget_authored_bone("arm-right", "rightarm", 1.0)
+	_retarget_authored_bone("leg-left", "leftupleg", 1.0)
+	_retarget_authored_bone("leg-right", "rightupleg", 1.0)
+	# Keep the target's additional Mixamo joints articulated. These are small
+	# secondary bends; the main silhouette and phase now come from real clips.
+	var knee_bend := 0.36 if is_on_floor() else 0.08
+	_set_hero_bone_pose("leftleg", Vector3(knee_bend, 0.0, 0.0), 0.86)
+	_set_hero_bone_pose("rightleg", Vector3(knee_bend, 0.0, 0.0), 0.86)
+	_set_hero_bone_pose("leftfoot", Vector3(-knee_bend * 0.48, 0.0, 0.0), 0.86)
+	_set_hero_bone_pose("rightfoot", Vector3(-knee_bend * 0.48, 0.0, 0.0), 0.86)
+	_set_hero_bone_pose("leftforearm", Vector3(-0.08, 0.0, -0.42), 0.82)
+	_set_hero_bone_pose("rightforearm", Vector3(-0.08, 0.0, 0.42), 0.82)
+	# The source skate clip is authored for a generic rolling push. Overlay the
+	# actual one-foot mechanics after retargeting so it cannot turn into a
+	# sideways walk: one foot remains planted on the deck, the other drives back.
+	_apply_authored_push_leg_pose()
+
+func _apply_authored_push_leg_pose() -> void:
+	if not pushing_requested or not is_on_floor() or grinding:
+		return
+	var phase := fposmod(push_cycle, 1.0)
+	var swing := smoothstep(0.01, 0.15, phase) * (1.0 - smoothstep(0.20, 0.29, phase))
+	var drive := smoothstep(0.20, 0.34, phase) * (1.0 - smoothstep(0.53, 0.64, phase))
+	var recover := smoothstep(0.57, 0.72, phase) * (1.0 - smoothstep(0.84, 0.96, phase))
+	var stance_thigh := -0.20
+	var stance_knee := 0.54
+	var active_thigh := stance_thigh - drive * 0.88 + recover * 0.18
+	var active_knee := stance_knee + drive * 0.16 + recover * 1.02 + swing * 0.34
+	var active_ankle := -active_thigh - active_knee + drive * 0.30 + recover * 0.10
+	var side_sign := 1.0 if push_side > 0.0 else -1.0
+	var active_thigh_y := side_sign * (0.14 + swing * 0.30 - drive * 0.12)
+	var active_thigh_z := side_sign * (0.025 + swing * 0.30 + drive * 0.18)
+	var active_foot_y := -side_sign * (0.14 - swing * 0.18 - drive * 0.12)
+	var left_thigh := active_thigh if side_sign < 0.0 else stance_thigh
+	var right_thigh := active_thigh if side_sign > 0.0 else stance_thigh
+	var left_knee := active_knee if side_sign < 0.0 else stance_knee
+	var right_knee := active_knee if side_sign > 0.0 else stance_knee
+	var left_ankle := active_ankle if side_sign < 0.0 else -stance_thigh - stance_knee
+	var right_ankle := active_ankle if side_sign > 0.0 else -stance_thigh - stance_knee
+	var left_y := active_thigh_y if side_sign < 0.0 else -0.20
+	var right_y := active_thigh_y if side_sign > 0.0 else 0.16
+	var left_z := active_thigh_z if side_sign < 0.0 else 0.025
+	var right_z := active_thigh_z if side_sign > 0.0 else -0.025
+	var left_foot_y := active_foot_y if side_sign < 0.0 else 0.16
+	var right_foot_y := active_foot_y if side_sign > 0.0 else -0.12
+	_set_hero_bone_pose("leftupleg", Vector3(left_thigh, left_y, left_z), 0.94)
+	_set_hero_bone_pose("rightupleg", Vector3(right_thigh, right_y, right_z), 0.94)
+	_set_hero_bone_pose("leftleg", Vector3(left_knee, 0.0, 0.0), 0.94)
+	_set_hero_bone_pose("rightleg", Vector3(right_knee, 0.0, 0.0), 0.94)
+	_set_hero_bone_pose("leftfoot", Vector3(left_ankle, left_foot_y, 0.025), 0.94)
+	_set_hero_bone_pose("rightfoot", Vector3(right_ankle, right_foot_y, -0.025), 0.94)
+	# Small pelvis/chest counterweight follows the kicking side, not the board's
+	# sideways-facing model axes.
+	_set_hero_bone_pose("hips", Vector3(0.20 + drive * 0.08, SKATE_STANCE_YAW * 0.70, -side_sign * (0.045 + drive * 0.06)), 0.38)
+	_set_hero_bone_pose("spine", Vector3(0.27 - drive * 0.08, -SKATE_STANCE_YAW * 0.22, side_sign * 0.07), 0.30)
+
+func _process(_delta: float) -> void:
+	# AnimationPlayers run first; copy their sampled pose to the production rig.
+	if recovery_active:
+		_apply_ground_getup_animation_pose()
+	else:
+		_apply_authored_skate_animation_pose()
 
 func _get_visual_bounds(root_node: Node3D) -> AABB:
 	var combined := AABB()
@@ -734,7 +1035,7 @@ func get_movement_tuning() -> Dictionary:
 		"ollie_impulse": OLLIE_IMPULSE,
 		"gravity": GRAVITY,
 		"ollie_height": pow(OLLIE_IMPULSE, 2.0) / (2.0 * GRAVITY),
-		"max_ollie_height": pow(OLLIE_IMPULSE + 0.22, 2.0) / (2.0 * GRAVITY),
+		"max_ollie_height": pow(OLLIE_IMPULSE + 0.12, 2.0) / (2.0 * GRAVITY),
 		"skate_stance_yaw": SKATE_STANCE_YAW
 	}
 
@@ -742,8 +1043,42 @@ func set_level(value: Node3D) -> void:
 	level = value
 	finish_z = -124.0
 
-func set_stick_input(value: Vector2) -> void:
-	stick_input = value.limit_length(1.0)
+func set_movement_input(value: Vector2) -> void:
+	movement_input = value.limit_length(1.0)
+
+func set_trick_stick_input(value: Vector2) -> void:
+	trick_stick_input = value.limit_length(1.0)
+	manual_stick_active = is_on_floor() and not grinding and trick_stick_input.x < -0.58 and absf(trick_stick_input.y) < 0.52
+
+func _get_authored_skate_clip(grounded: bool, accelerating: bool, grinding_now: bool) -> String:
+	if grinding_now:
+		return "skate-grab"
+	if not grounded:
+		return "jump" if air_time < 0.16 else "skate-air"
+	# The skate clip is the one-foot push cycle; drive is the compressed seated pose.
+	# Coasting stays in a planted stance, irrespective of residual board speed.
+	return "skate" if accelerating else "skate-stand"
+
+func _update_longitudinal_speed(delta: float, throttle: float, brake: float, grounded: bool) -> void:
+	var target_acceleration := 0.0
+	if throttle > 0.02:
+		target_acceleration = (7.2 if grounded else 1.8) * throttle
+	elif brake > 0.02:
+		if longitudinal_speed > 0.10:
+			target_acceleration = -(14.0 if grounded else 5.0) * brake
+		elif longitudinal_speed < -0.10:
+			target_acceleration = (14.0 if grounded else 5.0) * brake
+		else:
+			target_acceleration = -6.0 * brake
+	else:
+		target_acceleration = -signf(longitudinal_speed) * 0.72
+	# Limit jerk instead of stepping board velocity abruptly at each input edge.
+	var response := 38.0 if throttle > 0.02 or brake <= 0.02 else 76.0
+	acceleration_state = move_toward(acceleration_state, target_acceleration, response * delta)
+	longitudinal_speed = clampf(longitudinal_speed + acceleration_state * delta, -7.5, MAX_SPEED)
+	if throttle <= 0.02 and brake <= 0.02 and absf(longitudinal_speed) < 0.045 and absf(acceleration_state) < 0.18:
+		longitudinal_speed = 0.0
+		acceleration_state = 0.0
 
 func _quantize_stick_direction(value: Vector2) -> Vector2:
 	if value.length() < 0.35:
@@ -788,6 +1123,8 @@ func handle_joystick_flick(direction: Vector2) -> void:
 			queued_jump_type = "OLLIE"
 		elif absf(sector.x) < 0.1 and sector.y > 0.5:
 			queued_jump_type = "NOLLIE"
+		elif sector.x > 0.5 and absf(sector.y) < 0.1:
+			_try_grind()
 	elif air_time > 0.025:
 		var trick := _resolve_air_trick(sector)
 		if not trick.is_empty():
@@ -814,6 +1151,22 @@ func _physics_process(delta: float) -> void:
 		if bail_clock <= 0.0:
 			_respawn()
 		return
+	if recovery_active:
+		recovery_clock += delta
+		velocity = Vector3.ZERO
+		longitudinal_speed = 0.0
+		steer_amount = 0.0
+		if recovery_clock >= recovery_duration:
+			recovery_active = false
+			if is_instance_valid(recovery_animation_player):
+				recovery_animation_player.stop()
+			if is_instance_valid(authored_animation_player):
+				authored_animation_ready = true
+				_play_authored_skate_animation("skate-stand", 0.08, 1.0)
+			message_changed.emit("GETTING BACK UP  ·  RECOVERY" if recovery_active else "BACK ON THE BOARD  ·  PUSH")
+		_update_contact_shadow(delta)
+		_update_rolling_audio(delta)
+		return
 
 	var was_grounded := is_on_floor()
 	if was_grounded:
@@ -831,30 +1184,27 @@ func _physics_process(delta: float) -> void:
 		return
 
 	var keyboard_steer := Input.get_axis("steer_left", "steer_right")
-	var steer := clampf(keyboard_steer + stick_input.x, -1.0, 1.0)
-	steer_amount = lerpf(steer_amount, steer, 1.0 - exp(-10.0 * delta))
+	var steer := clampf(keyboard_steer + movement_input.x, -1.0, 1.0)
+	steer_amount = move_toward(steer_amount, steer, 7.5 * delta)
 	var speed_ratio := clampf(absf(longitudinal_speed) / MAX_SPEED, 0.0, 1.0)
+	throttle_input = maxf(movement_input.y, 0.0)
+	brake_input = maxf(-movement_input.y, 0.0)
+	if Input.is_action_pressed("push"):
+		throttle_input = 1.0
+	if Input.is_action_pressed("brake"):
+		brake_input = 1.0
 	if was_grounded and queued_jump_type != "" and coyote_clock > 0.0:
 		_consume_ground_jump_request()
 	if was_grounded:
-
-		if Input.is_action_pressed("push"):
+		pushing_requested = throttle_input > 0.16 and longitudinal_speed < MAX_SPEED - 0.18
+		if pushing_requested:
 			var old_push_cycle := push_cycle
-			push_cycle = fmod(push_cycle + delta * lerpf(0.92, 1.45, speed_ratio), 1.0)
+			push_cycle = fmod(push_cycle + delta * lerpf(0.72, 1.18, speed_ratio), 1.0)
 			if push_cycle < old_push_cycle:
-				# Keep the same pushing foot through repeated strokes.
 				_play_skate_sfx("push", 0.30)
 		else:
-			push_cycle = move_toward(push_cycle, 0.0, delta * 0.55)
-		if Input.is_action_pressed("push"):
-			longitudinal_speed = move_toward(longitudinal_speed, MAX_SPEED, 7.2 * delta)
-		elif Input.is_action_pressed("brake"):
-			if longitudinal_speed > 0.45:
-				longitudinal_speed = move_toward(longitudinal_speed, 0.0, 14.0 * delta)
-			else:
-				longitudinal_speed = move_toward(longitudinal_speed, -7.5, 6.0 * delta)
-		else:
-			longitudinal_speed = move_toward(longitudinal_speed, 0.0, 0.72 * delta)
+			push_cycle = move_toward(push_cycle, 0.0, delta * 0.80)
+		_update_longitudinal_speed(delta, throttle_input, brake_input, true)
 
 		var travel_sign := -1.0 if longitudinal_speed < -0.45 else 1.0
 		var turn_rate := lerpf(0.28, 0.78, speed_ratio)
@@ -864,7 +1214,7 @@ func _physics_process(delta: float) -> void:
 		velocity.x = forward_direction.x * longitudinal_speed
 		velocity.z = forward_direction.z * longitudinal_speed
 
-		if Input.is_action_pressed("manual") and absf(longitudinal_speed) > 4.0:
+		if (Input.is_action_pressed("manual") or manual_stick_active) and absf(longitudinal_speed) > 4.0:
 			manual_clock += delta
 			if manual_clock >= 0.62:
 				manual_clock = 0.0
@@ -872,6 +1222,9 @@ func _physics_process(delta: float) -> void:
 		else:
 			manual_clock = 0.0
 	else:
+		pushing_requested = false
+		push_cycle = move_toward(push_cycle, 0.0, delta * 0.80)
+		_update_longitudinal_speed(delta, throttle_input, brake_input, false)
 		air_time += delta
 		heading_yaw = wrapf(heading_yaw - steer_amount * 0.40 * delta, -TAU, TAU)
 		rotation.y = heading_yaw
@@ -976,7 +1329,7 @@ func _ollie(nollie: bool = false) -> void:
 	var horizontal_speed := Vector2(velocity.x, velocity.z).length()
 	# A slightly stronger pop gives roughly 0.75 m of stationary rise. The
 	# speed bonus stays capped so a fast approach remains trickable, not floaty.
-	velocity.y = OLLIE_IMPULSE * (0.96 if nollie else 1.0) + minf(horizontal_speed * 0.018, 0.22)
+	velocity.y = OLLIE_IMPULSE * (0.96 if nollie else 1.0) + minf(horizontal_speed * 0.018, 0.12)
 	air_time = 0.0
 	air_duration_estimate = maxf(0.48, 2.0 * velocity.y / GRAVITY)
 	pop_clock = 0.16
@@ -1038,7 +1391,7 @@ func _process_grind(delta: float) -> void:
 	if grind_spark_clock >= 0.16:
 		grind_spark_clock = 0.0
 		_spawn_grind_sparks()
-	if queued_jump_type != "" or Input.is_action_just_pressed("ollie") or Input.is_action_just_pressed("nollie") or Input.is_action_just_pressed("brake"):
+	if queued_jump_type != "" or Input.is_action_just_pressed("ollie") or Input.is_action_just_pressed("nollie") or Input.is_action_just_pressed("brake") or movement_input.y < -0.72:
 		grinding = false
 		velocity.y = OLLIE_IMPULSE * 0.7 * (0.96 if queued_jump_type == "NOLLIE" or Input.is_action_just_pressed("nollie") else 1.0)
 		position.y += 0.08
@@ -1219,7 +1572,7 @@ func _update_pose(delta: float, grounded: bool) -> void:
 	var speed_ratio := clampf(absf(longitudinal_speed) / MAX_SPEED, 0.0, 1.0)
 	# Rolling is a planted skate stance, not a walk cycle. Leg extension is
 	# driven only by the explicit push phase while the rider kicks the ground.
-	var push_pose := Input.is_action_pressed("push") and grounded and not grinding
+	var push_pose := pushing_requested and grounded and not grinding
 	var push_phase := fposmod(push_cycle, 1.0)
 	var stride := 0.0
 	var speed_sway := sin(anim_clock * 2.4) * minf(speed_ratio, 0.10)
@@ -1285,7 +1638,7 @@ func _update_pose(delta: float, grounded: bool) -> void:
 			skater_visual.rotation.y = SKATE_STANCE_YAW + phase * PI * trick_spin + steering_yaw * 0.45
 	else:
 		var target_roll := -steer_amount * (0.08 + steer_speed * 0.10)
-		var target_pitch := -0.16 if grounded and Input.is_action_pressed("manual") else 0.0
+		var target_pitch := -0.16 if grounded and (Input.is_action_pressed("manual") or manual_stick_active) else 0.0
 		if not grounded:
 			target_pitch = clampf(-velocity.y * 0.008, -0.10, 0.12)
 		var blend := 1.0 - exp(-9.0 * delta)
@@ -1303,7 +1656,15 @@ func _update_pose(delta: float, grounded: bool) -> void:
 	if grounded and absf(longitudinal_speed) > 0.6:
 		board.rotation.x = lerpf(board.rotation.x, -0.025, 1.0 - exp(-8.0 * delta))
 	if using_imported_hero:
-		_update_hero_bones(delta, grounded, crouch, stride, push_pose)
+		if authored_animation_ready:
+			var authored_clip := "skate-stand"
+			var authored_speed := 1.0
+			authored_clip = _get_authored_skate_clip(grounded, push_pose, grinding)
+			if push_pose:
+				authored_speed = 0.88
+			_play_authored_skate_animation(authored_clip, 0.16, authored_speed)
+		else:
+			_update_hero_bones(delta, grounded, crouch, stride, push_pose)
 	for wheel in wheel_nodes:
 		wheel.rotation.x += longitudinal_speed * delta / 0.066
 
@@ -1326,12 +1687,27 @@ func _trigger_bail(reason: String, impact_velocity: Vector3 = Vector3.ZERO) -> v
 	bail_clock = 2.45
 	_spawn_flying_board(inherited_velocity)
 	if using_imported_hero and is_instance_valid(hero_skeleton):
-		_spawn_skeletal_ragdoll(inherited_velocity)
+		if authored_animation_ready:
+			_play_authored_skate_animation("fall", 0.035, 1.0)
+			_start_authored_fall_then_ragdoll.call_deferred(inherited_velocity)
+		else:
+			_spawn_skeletal_ragdoll(inherited_velocity)
 	else:
 		_spawn_fallback_ragdoll(inherited_velocity)
 	combo_points = 0
 	combo_names.clear()
 
+
+func _start_authored_fall_then_ragdoll(inherited_velocity: Vector3) -> void:
+	# Let the authored fall motion establish the impact silhouette before the
+	# physical skeleton takes over. The ragdoll then inherits the same momentum.
+	await get_tree().create_timer(0.20).timeout
+	if not bailed_state or not is_instance_valid(hero_skeleton):
+		return
+	if is_instance_valid(authored_animation_player):
+		authored_animation_player.stop()
+	authored_animation_ready = false
+	_spawn_skeletal_ragdoll(inherited_velocity)
 
 func _spawn_flying_board(inherited_velocity: Vector3 = Vector3.ZERO) -> void:
 	if not is_instance_valid(board):
@@ -1385,7 +1761,7 @@ func _spawn_skeletal_ragdoll(inherited_velocity: Vector3) -> void:
 	for bone_index in range(hero_skeleton.get_bone_count()):
 		var exact_bone_name := String(hero_skeleton.get_bone_name(bone_index))
 		var normalized_name := _canonical_bone_name(exact_bone_name)
-		if normalized_name in ["root", "armature", "scene"]:
+		if not _is_ragdoll_bone(normalized_name):
 			continue
 		var physical := PhysicalBone3D.new()
 		physical.name = "Physical Bone " + exact_bone_name
@@ -1398,6 +1774,7 @@ func _spawn_skeletal_ragdoll(inherited_velocity: Vector3) -> void:
 		physical.collision_layer = 4
 		physical.collision_mask = 1
 		physical.joint_type = PhysicalBone3D.JOINT_TYPE_CONE
+		_configure_ragdoll_joint(physical, normalized_name)
 		# Assign the target bone before entering the scene tree; otherwise Godot
 		# briefly registers bone_id = -1 and emits invalid parent-index errors.
 		physical.set("bone_name", exact_bone_name)
@@ -1407,21 +1784,32 @@ func _spawn_skeletal_ragdoll(inherited_velocity: Vector3) -> void:
 		ragdoll_physical_bones.append(physical)
 
 	var mapped_bones: Array[PhysicalBone3D] = []
+	var mapped_names: Dictionary = {}
 	# Godot resolves PhysicalBone3D -> Skeleton3D bone IDs asynchronously.
-	# Imported GLBs with a procedurally posed skeleton can need several frames.
-	for attempt in range(8):
+	# The ragdoll is deliberately limited to the major anatomical chain:
+	# pelvis, three spine segments, head, and the main limb segments.
+	for attempt in range(12):
 		await get_tree().process_frame
 		hero_skeleton.force_update_all_bone_transforms()
 		mapped_bones.clear()
+		mapped_names.clear()
 		for physical in ragdoll_physical_bones:
 			if physical.get_bone_id() >= 0:
 				mapped_bones.append(physical)
-		if mapped_bones.size() >= 10:
+				mapped_names[_canonical_bone_name(str(physical.get("bone_name")))] = true
+		if mapped_bones.size() == _required_ragdoll_bones().size():
 			break
 	ragdoll_physical_bones = mapped_bones
-	print("RAGDOLL_DIAGNOSTIC mapped_bones=", ragdoll_physical_bones.size(), " attempts=", 8)
-	if ragdoll_physical_bones.size() < 10:
-		push_error("Skater ragdoll setup failed: only " + str(ragdoll_physical_bones.size()) + " of " + str(hero_skeleton.get_bone_count()) + " skeleton bones mapped after 8 frames.")
+	var missing_bones: Array[String] = []
+	for required_name in _required_ragdoll_bones():
+		if not mapped_names.has(required_name):
+			missing_bones.append(required_name)
+	print("RAGDOLL_DIAGNOSTIC mapped_bones=", ragdoll_physical_bones.size(),
+		" required=", _required_ragdoll_bones().size(),
+		" missing=", missing_bones,
+		" attempts=", 12)
+	if not missing_bones.is_empty() or ragdoll_physical_bones.size() != _required_ragdoll_bones().size():
+		push_error("Skater ragdoll setup failed: anatomical chain is incomplete. Missing: " + ", ".join(missing_bones))
 		return
 	ragdoll_simulator.active = true
 	ragdoll_simulator.physical_bones_start_simulation()
@@ -1439,19 +1827,69 @@ func _canonical_bone_name(raw_name: String) -> String:
 	result = result.replace("_", "").replace("-", "")
 	return result
 
+func _required_ragdoll_bones() -> Array[String]:
+	return [
+		"hips", "spine", "spine1", "spine2", "head",
+		"leftupleg", "rightupleg", "leftleg", "rightleg", "leftfoot", "rightfoot",
+		"leftarm", "rightarm", "leftforearm", "rightforearm"
+	]
+
+func _is_ragdoll_bone(bone_name: String) -> bool:
+	return bone_name in _required_ragdoll_bones()
+
+func _configure_ragdoll_joint(physical: PhysicalBone3D, bone_name: String) -> void:
+	# Runtime joint limits are in degrees. A narrow spine chain prevents the
+	# torso from folding like fabric; limbs retain enough range for a believable bail.
+	var swing_span := 42.0
+	var twist_span := 24.0
+	if bone_name in ["spine", "spine1", "spine2"]:
+		swing_span = 19.0 if bone_name == "spine" else 24.0
+		twist_span = 14.0 if bone_name == "spine" else 18.0
+	elif bone_name == "head":
+		swing_span = 27.0
+		twist_span = 20.0
+	elif "upleg" in bone_name:
+		swing_span = 58.0
+		twist_span = 28.0
+	elif bone_name in ["leftleg", "rightleg"]:
+		swing_span = 36.0
+		twist_span = 16.0
+	elif "arm" in bone_name and bone_name not in ["leftforearm", "rightforearm"]:
+		swing_span = 68.0
+		twist_span = 34.0
+	elif "forearm" in bone_name:
+		swing_span = 48.0
+		twist_span = 20.0
+	elif "foot" in bone_name:
+		swing_span = 32.0
+		twist_span = 16.0
+	physical.set("joint_constraints/swing_span", swing_span)
+	physical.set("joint_constraints/twist_span", twist_span)
+	physical.set("joint_constraints/bias", 0.32)
+	physical.set("joint_constraints/softness", 0.72)
+	physical.set("joint_constraints/relaxation", 1.0)
+
 func _ragdoll_bone_mass(bone_name: String) -> float:
-	if "hip" in bone_name or bone_name == "pelvis":
-		return 5.2
-	if "spine" in bone_name or "chest" in bone_name:
-		return 2.2
-	if "head" in bone_name:
+	if bone_name == "hips":
+		return 4.6
+	if bone_name == "spine":
+		return 1.55
+	if bone_name == "spine1":
+		return 1.45
+	if bone_name == "spine2":
+		return 1.35
+	if bone_name == "head":
+		return 1.10
+	if "upleg" in bone_name:
+		return 1.85
+	if bone_name in ["leftleg", "rightleg"]:
 		return 1.15
-	if "upleg" in bone_name or "thigh" in bone_name:
-		return 1.75
-	if "leg" in bone_name or "calf" in bone_name:
-		return 1.15
-	if "arm" in bone_name or "forearm" in bone_name:
-		return 0.85
+	if "forearm" in bone_name:
+		return 0.62
+	if "arm" in bone_name:
+		return 0.92
+	if "foot" in bone_name:
+		return 0.38
 	return 0.40
 
 func _add_physical_bone_shape(physical: PhysicalBone3D, bone_index: int, normalized_name: String) -> void:
@@ -1505,11 +1943,27 @@ func _add_physical_bone_shape(physical: PhysicalBone3D, bone_index: int, normali
 
 func _apply_ragdoll_impulse(inherited_velocity: Vector3) -> void:
 	await get_tree().physics_frame
+	var pelvis: PhysicalBone3D
+	# Preserve momentum as a shared initial velocity. Never inject independent
+	# random impulses into every limb: that tears the articulated body apart.
+	var inherited_motion := inherited_velocity * 0.72
 	for physical in ragdoll_physical_bones:
 		if not is_instance_valid(physical):
 			continue
-		var scatter := Vector3(randf_range(-1.1, 1.1), randf_range(0.7, 2.2), randf_range(-1.0, 1.0))
-		physical.apply_central_impulse((inherited_velocity * 0.52 + scatter) * physical.mass)
+		physical.set_linear_velocity(inherited_motion)
+		physical.set_angular_velocity(Vector3.ZERO)
+		if _canonical_bone_name(str(physical.get("bone_name"))) == "hips":
+			pelvis = physical
+	if pelvis == null:
+		push_error("Skater ragdoll could not find its pelvis body for impact transfer.")
+		return
+	var travel := inherited_velocity.normalized()
+	var tumble_axis := Vector3(-travel.z, 0.12, travel.x).normalized()
+	var tumble_speed := clampf(inherited_velocity.length() * 0.13, 0.85, 2.6)
+	# A small angular kick at the pelvis is transmitted through the spine and
+	# joints, so the whole body rolls as one articulated mass.
+	pelvis.set_angular_velocity(tumble_axis * tumble_speed)
+	pelvis.apply_central_impulse(Vector3(0.0, 0.28, 0.0) * pelvis.mass)
 
 func _spawn_fallback_ragdoll(inherited_velocity: Vector3) -> void:
 	skater_visual.visible = false
@@ -1583,6 +2037,18 @@ func _respawn() -> void:
 	if is_instance_valid(hero_skeleton):
 		hero_skeleton.reset_bone_poses()
 		hero_skeleton.force_update_all_bone_transforms()
+	recovery_active = false
+	recovery_clock = 0.0
+	if is_instance_valid(recovery_animation_player):
+		recovery_animation_player.stop()
+	if is_instance_valid(authored_animation_player):
+		authored_animation_ready = true
+		if recovery_animation_ready and is_instance_valid(recovery_animation_player):
+			authored_animation_ready = false
+			recovery_active = true
+			recovery_animation_player.play(RECOVERY_ANIMATION_NAME, 0.08, 1.0)
+		else:
+			_play_authored_skate_animation("skate-stand", 0.08, 1.0)
 	if is_instance_valid(skater_visual):
 		skater_visual.reparent(self, true)
 		skater_visual.transform = skater_visual_home_transform
@@ -1591,7 +2057,8 @@ func _respawn() -> void:
 	if is_instance_valid(ragdoll_instance):
 		ragdoll_instance.queue_free()
 	ragdoll_instance = null
-	global_position = Vector3(0, 0.04, 7.0)
+	global_position = Vector3(0, 0.0, 7.0)
+	apply_floor_snap()
 	rotation.y = 0.0
 	heading_yaw = 0.0
 	longitudinal_speed = 0.0
@@ -1614,18 +2081,25 @@ func _respawn() -> void:
 	landing_pose_clock = 0.0
 	push_cycle = 0.0
 	push_side = 1.0
-	stick_input = Vector2.ZERO
+	movement_input = Vector2.ZERO
+	trick_stick_input = Vector2.ZERO
+	manual_stick_active = false
+	pushing_requested = false
+	throttle_input = 0.0
+	brake_input = 0.0
+	acceleration_state = 0.0
 	queued_jump_type = ""
 	queued_air_trick.clear()
 	pop_clock = 0.0
 	pop_is_nollie = false
 	combo_multiplier = 1.0
-	message_changed.emit("BACK ON THE BOARD  ·  PUSH")
+	message_changed.emit("GETTING BACK UP  ·  RECOVERY" if recovery_active else "BACK ON THE BOARD  ·  PUSH")
 
 func _complete_lap() -> void:
 	run_number += 1
 	lap_completed.emit(score, run_number)
-	global_position = Vector3(0, 0.04, 7.0)
+	global_position = Vector3(0, 0.0, 7.0)
+	apply_floor_snap()
 	rotation.y = 0.0
 	heading_yaw = 0.0
 	longitudinal_speed = 0.0
@@ -1657,14 +2131,21 @@ func _reset_run() -> void:
 	landing_pose_clock = 0.0
 	push_cycle = 0.0
 	push_side = 1.0
-	stick_input = Vector2.ZERO
+	movement_input = Vector2.ZERO
+	trick_stick_input = Vector2.ZERO
+	manual_stick_active = false
+	pushing_requested = false
+	throttle_input = 0.0
+	brake_input = 0.0
+	acceleration_state = 0.0
 	queued_jump_type = ""
 	queued_air_trick.clear()
 	pop_clock = 0.0
 	pop_is_nollie = false
 	anim_clock = 0.0
 	combo_multiplier = 1.0
-	global_position = Vector3(0, 0.04, 7.0)
+	global_position = Vector3(0, 0.0, 7.0)
+	apply_floor_snap()
 	rotation.y = 0.0
 	heading_yaw = 0.0
 	longitudinal_speed = 0.0
@@ -1673,11 +2154,37 @@ func _reset_run() -> void:
 	combo_names.clear()
 	air_time = 0.0
 	trick_active = false
+	trick_clock = 0.0
 	grinding = false
-	board.rotation = Vector3.ZERO
-	board.position.y = 0.16
+	current_rail.clear()
+	bailed_state = false
+	recovery_active = false
+	recovery_clock = 0.0
+	if is_instance_valid(recovery_animation_player):
+		recovery_animation_player.stop()
+	if is_instance_valid(hero_skeleton):
+		hero_skeleton.reset_bone_poses()
+		hero_skeleton.force_update_all_bone_transforms()
+	if is_instance_valid(authored_animation_player):
+		authored_animation_ready = true
+		_play_authored_skate_animation("skate-stand", 0.08, 1.0)
+	if is_instance_valid(player_collision):
+		player_collision.disabled = false
+	collision_layer = 2
+	collision_mask = 1
+	if is_instance_valid(skater_visual):
+		skater_visual.visible = true
+		if skater_visual.get_parent() != self:
+			skater_visual.reparent(self, true)
+		skater_visual.transform = skater_visual_home_transform
+	if is_instance_valid(ragdoll_instance):
+		ragdoll_instance.queue_free()
+	ragdoll_instance = null
+	if is_instance_valid(board):
+		board.visible = true
+		board.rotation = Vector3.ZERO
+		board.position.y = 0.16
 	score_changed.emit(score, "SESSION RESET", 0)
 	message_changed.emit("SESSION RESET  ·  BUILD A NEW LINE")
-
 func _on_floor() -> bool:
 	return is_on_floor()
