@@ -12,7 +12,7 @@ on:
 # The artifact is built from the exact main-branch commit being validated.
 # Keep APK export and all smoke tests on every main-branch workflow revision.
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   android:
@@ -163,3 +163,13 @@ jobs:
           path: skate_game/build/neon_push.apk
           if-no-files-found: error
           retention-days: 30
+
+      - name: Publish APK as public release asset
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="neon-push-${GITHUB_SHA::7}"
+          gh release create "$TAG" skate_game/build/neon_push.apk \
+            --title "NEON PUSH Android ${GITHUB_SHA::7}" \
+            --notes "Automatically built Android APK from commit ${GITHUB_SHA}."
