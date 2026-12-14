@@ -19,7 +19,7 @@ func _count_visible_meshes(root_node: Node) -> int:
 func _count_menu_cards(root_node: Node) -> int:
 	var count := 0
 	for child in root_node.get_children():
-		if child is PanelContainer and child.name == "MenuLevelCard":
+		if child is PanelContainer and child.name.begins_with("MenuLevelCard_"):
 			count += 1
 		count += _count_menu_cards(child)
 	return count
