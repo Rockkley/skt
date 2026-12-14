@@ -223,7 +223,24 @@ func _show_menu() -> void:
 	get_tree().paused = false
 	game_paused = false
 	_clear_game_nodes()
-	_build_lighting(0)
+	_build_lighting(active_level)
+
+	# Render the selected skate spot as a live 3D diorama behind the menu.
+	# This replaces the previous empty dark panel with an actual view of the game.
+	level = Level3D.new()
+	level.name = "MenuPreviewLevel"
+	level.configure(active_level)
+	add_child(level)
+	camera = Camera3D.new()
+	camera.name = "MenuPreviewCamera"
+	camera.fov = 54.0
+	camera.near = 0.05
+	camera.far = 280.0
+	camera.position = Vector3(27.0, 18.0, 26.0)
+	add_child(camera)
+	camera.look_at(Vector3(0.0, 0.9, -50.0), Vector3.UP)
+	camera.current = true
+
 	menu_layer = CanvasLayer.new()
 	menu_layer.layer = 20
 	add_child(menu_layer)
@@ -231,102 +248,206 @@ func _show_menu() -> void:
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	menu_layer.add_child(root)
 
-	var overlay := ColorRect.new()
-	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	overlay.color = Color(0.018, 0.028, 0.040, 0.60)
-	root.add_child(overlay)
+	# Cinematic tint and edge vignette keep the 3D scene readable beneath UI.
+	var tint := ColorRect.new()
+	tint.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	tint.color = Color(0.025, 0.018, 0.045, 0.48)
+	root.add_child(tint)
+	var left_shade := ColorRect.new()
+	left_shade.anchor_right = 0.43
+	left_shade.anchor_bottom = 1.0
+	left_shade.color = Color(0.012, 0.010, 0.026, 0.72)
+	root.add_child(left_shade)
+	var top_line := ColorRect.new()
+	top_line.position = Vector2(0.0, 92.0)
+	top_line.anchor_right = 1.0
+	top_line.offset_bottom = 1.0
+	top_line.color = Color(0.94, 0.78, 0.82, 0.42)
+	root.add_child(top_line)
 
+	# Brand block.
+	var crown := Label.new()
+	crown.position = Vector2(54, 28)
+	crown.size = Vector2(460, 26)
+	crown.text = "♛"
+	crown.add_theme_font_size_override("font_size", 28)
+	crown.add_theme_color_override("font_color", Color("ffc76d"))
+	root.add_child(crown)
 	var title := Label.new()
-	title.position = Vector2(64, 58)
-	title.size = Vector2(560, 104)
-	title.text = "NEON PUSH"
-	title.add_theme_font_size_override("font_size", 70)
-	title.add_theme_color_override("font_color", Color("f5f0e8"))
-	title.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.65))
-	title.add_theme_constant_override("shadow_offset_x", 4)
-	title.add_theme_constant_override("shadow_offset_y", 5)
+	title.position = Vector2(48, 47)
+	title.size = Vector2(540, 148)
+	title.text = "NEON\nPUSH"
+	title.add_theme_font_size_override("font_size", 78)
+	title.add_theme_color_override("font_color", Color("fff2ed"))
+	title.add_theme_color_override("font_shadow_color", Color(0.98, 0.08, 0.34, 0.9))
+	title.add_theme_constant_override("shadow_offset_x", 5)
+	title.add_theme_constant_override("shadow_offset_y", 6)
 	root.add_child(title)
+	var subtitle := Label.new()
+	subtitle.position = Vector2(62, 190)
+	subtitle.size = Vector2(430, 32)
+	subtitle.text = "SKATE ARCADE  /  STREET CULTURE"
+	subtitle.add_theme_font_size_override("font_size", 16)
+	subtitle.add_theme_color_override("font_color", Color("ffc3d5"))
+	root.add_child(subtitle)
 
-	var kicker := Label.new()
-	kicker.position = Vector2(70, 154)
-	kicker.size = Vector2(580, 38)
-	kicker.text = "A 3D SKATE EXPERIENCE"
-	kicker.add_theme_font_size_override("font_size", 20)
-	kicker.add_theme_color_override("font_color", Color("e5ac73"))
-	root.add_child(kicker)
+	# Use the supplied illustrated skater atlas as the menu hero artwork.
+	var hero_frame := AtlasTexture.new()
+	hero_frame.atlas = load("res://assets/skater.svg") as Texture2D
+	hero_frame.region = Rect2(0.0, 0.0, 256.0, 256.0)
+	var hero := TextureRect.new()
+	hero.position = Vector2(28.0, 248.0)
+	hero.size = Vector2(590.0, 590.0)
+	hero.texture = hero_frame
+	hero.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	hero.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	hero.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(hero)
 
-	var copy := Label.new()
-	copy.position = Vector2(70, 232)
-	copy.size = Vector2(440, 160)
-	copy.text = "BUILD SPEED.\nPOP THE BOARD.\nOWN YOUR LINE."
-	copy.add_theme_font_size_override("font_size", 30)
-	copy.add_theme_color_override("font_color", Color("e6e8e7"))
-	root.add_child(copy)
+	var tagline := Label.new()
+	tagline.position = Vector2(54.0, 805.0)
+	tagline.size = Vector2(500.0, 34.0)
+	tagline.text = "BUILD SPEED.  POP HIGHER.  OWN THE SPOT."
+	tagline.add_theme_font_size_override("font_size", 15)
+	tagline.add_theme_color_override("font_color", Color("f5d7c9"))
+	root.add_child(tagline)
+	var score_caption := Label.new()
+	score_caption.position = Vector2(54.0, 850.0)
+	score_caption.size = Vector2(240.0, 24.0)
+	score_caption.text = "PERSONAL BEST"
+	score_caption.add_theme_font_size_override("font_size", 12)
+	score_caption.add_theme_color_override("font_color", Color("c3a9b8"))
+	root.add_child(score_caption)
+	var score_value := Label.new()
+	score_value.position = Vector2(54.0, 868.0)
+	score_value.size = Vector2(260.0, 32.0)
+	score_value.text = "%07d" % score
+	score_value.add_theme_font_size_override("font_size", 25)
+	score_value.add_theme_color_override("font_color", Color("fff1e9"))
+	root.add_child(score_value)
 
-	var subcopy := Label.new()
-	subcopy.position = Vector2(70, 408)
-	subcopy.size = Vector2(405, 100)
-	subcopy.text = "Third-person camera · 3D skate spots\nPhysics-based movement · trick combos"
-	subcopy.add_theme_font_size_override("font_size", 17)
-	subcopy.add_theme_color_override("font_color", Color("b4c2c7"))
-	root.add_child(subcopy)
+	# Navigation strip.
+	var nav_items := ["PLAY", "SKATER", "TRICKS", "PROGRESS", "OPTIONS"]
+	var nav_x := 625.0
+	for nav_name in nav_items:
+		var nav := Button.new()
+		nav.text = nav_name
+		nav.position = Vector2(nav_x, 25.0)
+		nav.size = Vector2(142.0, 48.0)
+		nav.focus_mode = Control.FOCUS_NONE
+		nav.add_theme_font_size_override("font_size", 17)
+		nav.add_theme_color_override("font_color", Color("fff1f2") if nav_name == "PLAY" else Color("d6cbd8"))
+		var nav_style := StyleBoxFlat.new()
+		nav_style.bg_color = Color(0.88, 0.10, 0.36, 0.90) if nav_name == "PLAY" else Color(0.06, 0.05, 0.10, 0.38)
+		nav_style.set_corner_radius_all(8)
+		nav.add_theme_stylebox_override("normal", nav_style)
+		nav.add_theme_stylebox_override("hover", nav_style)
+		nav.add_theme_stylebox_override("pressed", nav_style)
+		if nav_name != "PLAY":
+			nav.disabled = true
+		root.add_child(nav)
+		nav_x += 151.0
 
-	var panel := PanelContainer.new()
-	panel.position = Vector2(520, 80)
-	panel.size = Vector2(700, 560)
-	var panel_style := StyleBoxFlat.new()
-	panel_style.bg_color = Color(0.035, 0.055, 0.072, 0.94)
-	panel_style.border_color = Color(0.63, 0.72, 0.75, 0.72)
-	panel_style.set_border_width_all(1)
-	panel_style.set_corner_radius_all(12)
-	panel.add_theme_stylebox_override("panel", panel_style)
-	root.add_child(panel)
-
-	var content := VBoxContainer.new()
-	content.add_theme_constant_override("separation", 12)
-	content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	content.add_theme_constant_override("margin_left", 22)
-	content.add_theme_constant_override("margin_right", 22)
-	content.add_theme_constant_override("margin_top", 20)
-	content.add_theme_constant_override("margin_bottom", 20)
-	panel.add_child(content)
-
-	var heading := Label.new()
-	heading.text = "CHOOSE YOUR SPOT"
-	heading.add_theme_font_size_override("font_size", 27)
-	heading.add_theme_color_override("font_color", Color("f0e1ca"))
-	content.add_child(heading)
+	var section := Label.new()
+	section.position = Vector2(668.0, 112.0)
+	section.size = Vector2(720.0, 48.0)
+	section.text = "SELECT YOUR SPOT"
+	section.add_theme_font_size_override("font_size", 30)
+	section.add_theme_color_override("font_color", Color("fff0e9"))
+	root.add_child(section)
+	var section_subtitle := Label.new()
+	section_subtitle.position = Vector2(670.0, 151.0)
+	section_subtitle.size = Vector2(740.0, 28.0)
+	section_subtitle.text = "FOUR LOCATIONS  /  TWENTY SKATE LINES  /  NO LIMITS"
+	section_subtitle.add_theme_font_size_override("font_size", 12)
+	section_subtitle.add_theme_color_override("font_color", Color("d8c5d4"))
+	root.add_child(section_subtitle)
 
 	for i in range(LEVELS.size()):
-		var data: Dictionary = LEVELS[i]
-		var button := Button.new()
-		button.custom_minimum_size = Vector2(0, 94)
-		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		button.focus_mode = Control.FOCUS_NONE
-		button.text = "%02d   %s\n       %s\n       %s  /  %s" % [i + 1, data.name, data.subtitle, data.difficulty, data.description]
-		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		button.add_theme_font_size_override("font_size", 17)
-		button.add_theme_color_override("font_color", Color("eef1ed"))
-		var normal := StyleBoxFlat.new()
-		normal.bg_color = Color(0.10, 0.14, 0.17, 0.98)
-		normal.border_color = Color(0.34, 0.46, 0.50, 0.90)
-		normal.set_border_width_all(1)
-		normal.set_corner_radius_all(7)
-		normal.content_margin_left = 18
-		var hover := normal.duplicate()
-		hover.bg_color = Color(0.17, 0.23, 0.25, 1.0)
-		hover.border_color = Color("e8b16d")
-		button.add_theme_stylebox_override("normal", normal)
-		button.add_theme_stylebox_override("hover", hover)
-		button.add_theme_stylebox_override("pressed", hover)
-		button.pressed.connect(_start_level.bind(i))
-		content.add_child(button)
+		_build_menu_level_card(root, i, Vector2(670.0, 198.0 + float(i) * 145.0), Vector2(850.0, 126.0))
 
-	var footer := Label.new()
-	footer.text = "WASD TO RIDE  ·  SPACE TO OLLIE  ·  J K L / U I O P N TO TRICK"
-	footer.add_theme_font_size_override("font_size", 13)
-	footer.add_theme_color_override("font_color", Color("91a9ac"))
-	content.add_child(footer)
+	var play_button := Button.new()
+	play_button.position = Vector2(1240.0, 806.0)
+	play_button.size = Vector2(286.0, 78.0)
+	play_button.text = "▶   DROP IN"
+	play_button.focus_mode = Control.FOCUS_NONE
+	play_button.add_theme_font_size_override("font_size", 27)
+	play_button.add_theme_color_override("font_color", Color("fff7f3"))
+	var play_style := StyleBoxFlat.new()
+	play_style.bg_color = Color("ed2b70")
+	play_style.border_color = Color("ffc0d7")
+	play_style.set_border_width_all(2)
+	play_style.set_corner_radius_all(14)
+	play_button.add_theme_stylebox_override("normal", play_style)
+	var play_hover := play_style.duplicate()
+	play_hover.bg_color = Color("ff4d8b")
+	play_button.add_theme_stylebox_override("hover", play_hover)
+	play_button.add_theme_stylebox_override("pressed", play_style)
+	play_button.pressed.connect(_start_level.bind(active_level))
+	root.add_child(play_button)
+
+func _build_menu_level_card(root: Control, index: int, position_value: Vector2, size_value: Vector2) -> void:
+	var data: Dictionary = LEVELS[index]
+	var selected := index == active_level
+	var card := PanelContainer.new()
+	card.position = position_value
+	card.size = size_value
+	var panel_style := StyleBoxFlat.new()
+	panel_style.bg_color = Color(0.035, 0.035, 0.075, 0.80)
+	panel_style.border_color = Color("ff5b9a") if selected else Color(0.78, 0.76, 0.84, 0.62)
+	panel_style.set_border_width_all(3 if selected else 1)
+	panel_style.set_corner_radius_all(13)
+	card.add_theme_stylebox_override("panel", panel_style)
+	root.add_child(card)
+
+	var accent_bar := ColorRect.new()
+	accent_bar.position = Vector2(0.0, 0.0)
+	accent_bar.size = Vector2(7.0, size_value.y)
+	accent_bar.color = Color("ff4e91") if selected else Color("8e879e")
+	card.add_child(accent_bar)
+
+	var title := Label.new()
+	title.position = Vector2(25.0, 13.0)
+	title.size = Vector2(590.0, 34.0)
+	title.text = str(data.name)
+	title.add_theme_font_size_override("font_size", 23)
+	title.add_theme_color_override("font_color", Color("fff0ed"))
+	card.add_child(title)
+	var subtitle := Label.new()
+	subtitle.position = Vector2(26.0, 48.0)
+	subtitle.size = Vector2(660.0, 26.0)
+	subtitle.text = str(data.subtitle)
+	subtitle.add_theme_font_size_override("font_size", 15)
+	subtitle.add_theme_color_override("font_color", Color("e0cad6"))
+	card.add_child(subtitle)
+	var difficulty := Label.new()
+	difficulty.position = Vector2(26.0, 82.0)
+	difficulty.size = Vector2(400.0, 24.0)
+	difficulty.text = "%s  /  %s" % [str(data.difficulty), str(data.description)]
+	difficulty.add_theme_font_size_override("font_size", 12)
+	difficulty.add_theme_color_override("font_color", Color("c9b9ca"))
+	card.add_child(difficulty)
+
+	var badge := Label.new()
+	badge.position = Vector2(size_value.x - 148.0, 43.0)
+	badge.size = Vector2(116.0, 36.0)
+	badge.text = "✦ SELECTED" if selected else "VIEW SPOT"
+	badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	badge.add_theme_font_size_override("font_size", 12)
+	badge.add_theme_color_override("font_color", Color("ffc1d6") if selected else Color("ded4e0"))
+	card.add_child(badge)
+
+	var hit := Button.new()
+	hit.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	hit.flat = true
+	hit.focus_mode = Control.FOCUS_NONE
+	hit.pressed.connect(_select_menu_level.bind(index))
+	card.add_child(hit)
+
+func _select_menu_level(index: int) -> void:
+	active_level = clampi(index, 0, LEVELS.size() - 1)
+	_show_menu()
 
 func _start_level(level_id: int) -> void:
 	get_tree().paused = false
