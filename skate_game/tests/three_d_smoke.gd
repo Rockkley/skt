@@ -45,7 +45,7 @@ func _run_test() -> void:
 			menu_title_found = true
 		if menu_node is TextureRect and (menu_node as TextureRect).texture != null:
 			menu_hero_found = true
-		if menu_node is Panel and menu_node.name == "MenuLevelCard":
+		if menu_node is PanelContainer and menu_node.name == "MenuLevelCard":
 			menu_cards_found += 1
 	print("MENU_SMOKE title=", menu_title_found, " hero=", menu_hero_found, " cards=", menu_cards_found)
 	if not menu_title_found or not menu_hero_found or menu_cards_found != 4:

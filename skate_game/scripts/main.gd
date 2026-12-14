@@ -38,6 +38,9 @@ var movement_joystick: Control
 var camera_follow_velocity := Vector3.ZERO
 var camera_fov_velocity := 0.0
 var session_time := 0.0
+var menu_hero: TextureRect
+var menu_hero_clock := 0.0
+var menu_hero_frame := 0
 
 func _ready() -> void:
 	_build_lighting(0)
@@ -45,6 +48,15 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	session_time += delta
+	if is_instance_valid(menu_hero):
+		menu_hero_clock += delta
+		if menu_hero_clock >= 0.14:
+			menu_hero_clock = fmod(menu_hero_clock, 0.14)
+			menu_hero_frame = (menu_hero_frame + 1) % 8
+			var animated_atlas := menu_hero.texture as AtlasTexture
+			if animated_atlas != null:
+				animated_atlas.region = Rect2(float(menu_hero_frame % 4) * 128.0, float(menu_hero_frame / 4) * 170.0, 128.0, 170.0)
+				menu_hero.queue_redraw()
 	if is_instance_valid(sun) and is_instance_valid(skater):
 		# A slow golden-hour drift keeps the world from feeling like a frozen test scene.
 		var daylight := sin(session_time * 0.0018)
@@ -293,16 +305,17 @@ func _show_menu() -> void:
 
 	# Use the supplied illustrated skater atlas as the menu hero artwork.
 	var hero_frame := AtlasTexture.new()
-	hero_frame.atlas = load("res://assets/skater.svg") as Texture2D
-	hero_frame.region = Rect2(0.0, 0.0, 256.0, 256.0)
-	var hero := TextureRect.new()
-	hero.position = Vector2(28.0, 248.0)
-	hero.size = Vector2(590.0, 590.0)
-	hero.texture = hero_frame
-	hero.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	hero.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	hero.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(hero)
+	hero_frame.atlas = load("res://assets/skater_atlas.svg") as Texture2D
+	hero_frame.region = Rect2(0.0, 0.0, 128.0, 170.0)
+	menu_hero = TextureRect.new()
+	menu_hero.name = "AnimatedSkaterArtwork"
+	menu_hero.position = Vector2(28.0, 248.0)
+	menu_hero.size = Vector2(590.0, 590.0)
+	menu_hero.texture = hero_frame
+	menu_hero.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	menu_hero.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	menu_hero.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(menu_hero)
 
 	var tagline := Label.new()
 	tagline.position = Vector2(54.0, 805.0)
@@ -390,6 +403,7 @@ func _build_menu_level_card(root: Control, index: int, position_value: Vector2, 
 	var data: Dictionary = LEVELS[index]
 	var selected := index == active_level
 	var card := PanelContainer.new()
+	card.name = "MenuLevelCard"
 	card.position = position_value
 	card.size = size_value
 	var panel_style := StyleBoxFlat.new()
