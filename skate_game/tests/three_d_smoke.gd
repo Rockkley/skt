@@ -40,13 +40,14 @@ func _run_test() -> void:
 	var menu_title_found := false
 	var menu_hero_found := false
 	var menu_cards_found := 0
-	for menu_node in main.find_children("*", "Control", true, false):
+	for menu_node in main.find_children("*", "", true, false):
 		if menu_node is Label and "NEON" in (menu_node as Label).text:
 			menu_title_found = true
 		if menu_node is TextureRect and (menu_node as TextureRect).texture != null:
 			menu_hero_found = true
 		if menu_node is Panel and menu_node.name == "MenuLevelCard":
 			menu_cards_found += 1
+	print("MENU_SMOKE title=", menu_title_found, " hero=", menu_hero_found, " cards=", menu_cards_found)
 	if not menu_title_found or not menu_hero_found or menu_cards_found != 4:
 		push_error("3D smoke test: menu branding, skater art or four level cards are missing")
 		quit(1)
