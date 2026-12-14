@@ -403,7 +403,7 @@ func _build_menu_level_card(root: Control, index: int, position_value: Vector2, 
 	var data: Dictionary = LEVELS[index]
 	var selected := index == active_level
 	var card := PanelContainer.new()
-	card.name = "MenuLevelCard"
+	card.name = "MenuLevelCard_%02d" % index
 	card.position = position_value
 	card.size = size_value
 	var panel_style := StyleBoxFlat.new()
