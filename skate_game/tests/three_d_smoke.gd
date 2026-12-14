@@ -319,8 +319,18 @@ func _run_test() -> void:
 		quit(1)
 		return
 	found_skater.set("bailed_state", false)
-	# Validate the production path, not only the procedural fallback: the
-	# retargeted clip must receive the one-foot leg correction afterwards.
+	found_skater.set("velocity", Vector3.ZERO)
+	found_skater.set("global_position", Vector3(0.0, 0.0, 7.0))
+	found_skater.call("apply_floor_snap")
+	await physics_frame
+	if not found_skater.is_on_floor():
+		push_error("3D smoke test: could not re-establish ground contact for the authored push pose")
+		quit(1)
+		return
+	# Freeze the physics state machine while checking the production retarget
+	# path; otherwise its no-input frame can clear pushing_requested mid-test.
+	found_skater.set("bailed_state", true)
+	found_skater.set("recovery_active", false)
 	found_skater.set("pushing_requested", true)
 	found_skater.set("push_side", 1.0)
 	found_skater.set("push_cycle", 0.50)
@@ -331,7 +341,7 @@ func _run_test() -> void:
 	var authored_left_thigh := hero_skeleton.get_bone_pose_rotation(int(bone_map["leftupleg"])).get_euler()
 	var authored_right_thigh := hero_skeleton.get_bone_pose_rotation(int(bone_map["rightupleg"])).get_euler()
 	if authored_right_thigh.x > authored_left_thigh.x - 0.25 or absf(authored_right_thigh.y - authored_left_thigh.y) < 0.12:
-		push_error("3D smoke test: retargeted push clip still reads as a two-leg walk instead of a one-foot drive")
+		push_error("3D smoke test: retargeted push clip still reads as a two-leg walk instead of a one-foot drive; floor=" + str(found_skater.is_on_floor()) + " left=" + str(authored_left_thigh) + " right=" + str(authored_right_thigh))
 		quit(1)
 		return
 	found_skater.set("push_cycle", 0.76)
@@ -343,6 +353,8 @@ func _run_test() -> void:
 		quit(1)
 		return
 	found_skater.set("pushing_requested", false)
+	found_skater.set("bailed_state", false)
+	found_skater.set("bail_clock", 0.0)
 	found_skater.call("_play_authored_skate_animation", "skate-stand", 0.0, 1.0)
 	await process_frame
 	await process_frame
