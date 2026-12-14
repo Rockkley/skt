@@ -152,14 +152,14 @@ jobs:
       - name: Export APK
         run: |
           mkdir -p skate_game/build
-          "$GODOT_BIN" --headless --path skate_game --export-debug "Android" build/neon-push-3d.apk
-          test -s skate_game/build/neon-push-3d.apk
-          ls -lh skate_game/build/neon-push-3d.apk
+          "$GODOT_BIN" --headless --path skate_game --export-debug "Android" build/neon_push.apk
+          test -s skate_game/build/neon_push.apk
+          ls -lh skate_game/build/neon_push.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: NEON-PUSH-3D-Android-APK
-          path: skate_game/build/neon-push-3d.apk
+          name: neon-push-apk
+          path: skate_game/build/neon_push.apk
           if-no-files-found: error
           retention-days: 30
