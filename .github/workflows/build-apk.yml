@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "skate_game/**"
+      - ".github/workflows/build-apk.yml"
       - ".github/workflows/android-apk.yml"
   workflow_dispatch:
 
@@ -124,6 +125,9 @@ jobs:
 
       - name: Parse gameplay scripts before scene tests
         run: timeout 30s "$GODOT_BIN" --headless --path skate_game --script res://tests/script_parse_smoke.gd
+
+      - name: Verify trick library and combo scoring
+        run: timeout 30s "$GODOT_BIN" --headless --path skate_game --script res://tests/trick_system_smoke.gd
 
       - name: Inspect imported skater rig and animation clips
         run: timeout 30s "$GODOT_BIN" --headless --path skate_game --script res://tests/inspect_skater_asset.gd

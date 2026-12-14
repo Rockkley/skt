@@ -1179,7 +1179,7 @@ func _physics_process(delta: float) -> void:
 	brake_input = maxf(-movement_input.y, 0.0)
 	if Input.is_action_pressed("push"):
 		throttle_input = 1.0
-	if Input.is_action_pressed("brake"):
+	if Input.is_action_pressed("brake") or Input.is_action_pressed("reverse"):
 		brake_input = 1.0
 	if was_grounded and queued_jump_type != "" and coyote_clock > 0.0:
 		_consume_ground_jump_request()
@@ -1318,7 +1318,7 @@ func _consume_ground_jump_request() -> bool:
 
 func _ollie(nollie: bool = false) -> void:
 	var horizontal_speed := Vector2(velocity.x, velocity.z).length()
-	# A slightly stronger pop gives roughly 0.75 m of stationary rise. The
+	# The revised pop raises the stationary apex to about 0.86 m. The
 	# speed bonus stays capped so a fast approach remains trickable, not floaty.
 	velocity.y = OLLIE_IMPULSE * (0.96 if nollie else 1.0) + minf(horizontal_speed * 0.018, 0.12)
 	air_time = 0.0

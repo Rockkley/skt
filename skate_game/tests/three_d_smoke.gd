@@ -501,16 +501,16 @@ func _run_test() -> void:
 	found_skater.set("queued_jump_type", "OLLIE")
 	found_skater.set("coyote_clock", 0.12)
 	found_skater.call("_consume_ground_jump_request")
-	if float(found_skater.velocity.y) < 5.7 or float(found_skater.velocity.y) > 5.9:
-		push_error("3D smoke test: stationary ollie pop is not high enough for a trick")
+	if float(found_skater.velocity.y) < 6.05 or float(found_skater.velocity.y) > 6.25:
+		push_error("3D smoke test: enhanced stationary ollie pop is outside the tuned range")
 		quit(1)
 		return
 	found_skater.set("velocity", Vector3.ZERO)
 	found_skater.set("queued_jump_type", "NOLLIE")
 	found_skater.set("coyote_clock", 0.12)
 	found_skater.call("_consume_ground_jump_request")
-	if float(found_skater.velocity.y) < 5.4 or float(found_skater.velocity.y) > 5.7:
-		push_error("3D smoke test: stationary nollie pop is outside the controlled range")
+	if float(found_skater.velocity.y) < 5.82 or float(found_skater.velocity.y) > 5.98:
+		push_error("3D smoke test: enhanced stationary nollie pop is outside the controlled range")
 		quit(1)
 		return
 	found_skater.set("velocity", Vector3.ZERO)
