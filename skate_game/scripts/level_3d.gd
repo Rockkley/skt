@@ -17,6 +17,9 @@ var asphalt: ShaderMaterial
 var accent: StandardMaterial3D
 var wind_nodes: Array[Dictionary] = []
 var pulse_lights: Array[Dictionary] = []
+var bob_nodes: Array[Dictionary] = []
+var spin_nodes: Array[Dictionary] = []
+var themed_detail_count := 0
 var wind_clock := 0.0
 var light_clock := 0.0
 const KENNEY_MODEL_ROOT := "res://assets/kenney_mini_skate/Models/GLB format"
@@ -36,6 +39,9 @@ func configure(id: int) -> void:
 	signature_asset_count = 0
 	wind_nodes.clear()
 	pulse_lights.clear()
+	bob_nodes.clear()
+	spin_nodes.clear()
+	themed_detail_count = 0
 	wind_clock = 0.0
 	light_clock = 0.0
 	_build_materials()
@@ -50,6 +56,7 @@ func configure(id: int) -> void:
 	_build_signature_features()
 	_build_finish_gate()
 	_build_route_details()
+	_build_ambient_setpieces()
 
 func _load_kenney_model(asset_name: String) -> PackedScene:
 	if kenney_model_cache.has(asset_name):
@@ -744,6 +751,188 @@ func _add_pulse_light(position_value: Vector3, light_color: Color, energy: float
 	add_child(light)
 	pulse_lights.append({"node": light, "base": energy, "phase": position_value.x * 0.11 + position_value.z * 0.07})
 
+func _add_detail_label(node_name: String, text_value: String, position_value: Vector3, font_size: int = 24, color: Color = Color("fff0d8")) -> void:
+	var label := Label3D.new()
+	label.name = node_name
+	label.text = text_value
+	label.font_size = font_size
+	label.pixel_size = 0.007
+	label.position = position_value
+	label.modulate = color
+	add_child(label)
+	themed_detail_count += 1
+
+func _add_instanced_detail_boxes(node_name: String, size: Vector3, material: Material, positions: Array[Vector3]) -> void:
+	if positions.is_empty():
+		return
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	var multi := MultiMesh.new()
+	multi.transform_format = MultiMesh.TRANSFORM_3D
+	multi.mesh = mesh
+	multi.instance_count = positions.size()
+	for index in range(positions.size()):
+		multi.set_instance_transform(index, Transform3D(Basis.IDENTITY, positions[index]))
+	var instance := MultiMeshInstance3D.new()
+	instance.name = node_name
+	instance.multimesh = multi
+	instance.material_override = material
+	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(instance)
+	themed_detail_count += positions.size()
+
+func _add_bobbing_prop(node: Node3D, amplitude: float, speed: float, phase: float) -> void:
+	if not is_instance_valid(node):
+		return
+	bob_nodes.append({
+		"node": node,
+		"base_y": node.position.y,
+		"amplitude": amplitude,
+		"speed": speed,
+		"phase": phase
+	})
+	themed_detail_count += 1
+
+func _add_surfboard_rack(position_value: Vector3) -> void:
+	_add_visual_box("Surfboard rack lower rail", Vector3(2.1, 0.12, 0.18), position_value + Vector3(0.0, 0.42, 0.0), wood)
+	_add_visual_box("Surfboard rack upper rail", Vector3(2.1, 0.12, 0.18), position_value + Vector3(0.0, 1.22, 0.0), metal)
+	for i in range(4):
+		var board_color := [Color("e6a56e"), Color("79b7b1"), Color("d8d1bd"), Color("c86f57")][i]
+		var board := _add_visual_box("Surfboard display", Vector3(0.38, 1.78, 0.075), position_value + Vector3(-0.72 + float(i) * 0.48, 1.30, -0.10), _mat(board_color, 0.38))
+		board.rotation.z = (float(i) - 1.5) * 0.055
+	_add_detail_label("Surf shop sign", "BOARD RENTAL", position_value + Vector3(0.0, 2.45, -0.18), 20)
+	themed_detail_count += 1
+
+func _add_lifeguard_tower(position_value: Vector3) -> void:
+	var timber := _mat(Color("c78e5c"), 0.78)
+	var white := _mat(Color("e5ded0"), 0.55)
+	var supports := [-0.82, 0.82]
+	for side in supports:
+		for depth in [-0.72, 0.72]:
+			_add_visual_box("Lifeguard tower stilts", Vector3(0.11, 2.10, 0.11), position_value + Vector3(side, 1.05, depth), timber)
+	_add_visual_box("Lifeguard tower deck", Vector3(2.05, 0.16, 1.9), position_value + Vector3(0.0, 2.08, 0.0), wood)
+	_add_visual_box("Lifeguard cabin", Vector3(1.82, 1.35, 1.55), position_value + Vector3(0.0, 2.82, 0.0), white)
+	_add_visual_box("Lifeguard front window", Vector3(1.38, 0.62, 0.045), position_value + Vector3(0.0, 2.96, -0.80), glass)
+	_add_visual_box("Lifeguard roof", Vector3(2.18, 0.16, 1.88), position_value + Vector3(0.0, 3.58, 0.0), accent)
+	_add_visual_box("Lifeguard ladder", Vector3(0.08, 2.1, 0.08), position_value + Vector3(0.92, 1.05, 0.0), metal)
+	_add_detail_label("Lifeguard tower number", "RESCUE 02", position_value + Vector3(0.0, 2.78, -0.84), 17)
+	themed_detail_count += 1
+
+func _add_traffic_signal(position_value: Vector3, facing: float = 0.0) -> void:
+	_add_cylinder("Traffic signal pole", 0.075, 4.6, position_value + Vector3(0.0, 2.3, 0.0), metal, 12)
+	_add_visual_box("Traffic signal housing", Vector3(0.34, 0.92, 0.28), position_value + Vector3(0.0, 4.45, -0.12), dark_concrete, Vector3(0.0, facing, 0.0))
+	for i in range(3):
+		var lens_color := [Color("e76d59"), Color("edbd62"), Color("75c49a")][i]
+		var lens := _add_sphere_visual("Traffic signal lens", 0.105, _mat(lens_color, 0.25, 0.05), position_value + Vector3(0.0, 4.72 - float(i) * 0.27, -0.285))
+		lens.scale = Vector3(1.0, 0.92, 0.45)
+	_add_visual_box("Traffic signal arm", Vector3(1.15, 0.08, 0.08), position_value + Vector3(-0.48, 4.18, 0.0), metal)
+	themed_detail_count += 1
+
+func _add_forklift(position_value: Vector3) -> void:
+	var safety_yellow := _mat(Color("d6a34f"), 0.60, 0.16)
+	var rubber := _mat(Color("20272a"), 0.96)
+	var glass_mat := _mat(Color(0.12, 0.27, 0.32, 0.86), 0.16, 0.32)
+	_add_visual_box("Forklift chassis", Vector3(2.15, 0.62, 2.65), position_value + Vector3(0.0, 0.78, 0.0), safety_yellow)
+	_add_visual_box("Forklift counterweight", Vector3(2.0, 0.82, 0.72), position_value + Vector3(0.0, 1.08, 0.82), dark_concrete)
+	_add_visual_box("Forklift roof", Vector3(1.72, 0.14, 1.65), position_value + Vector3(0.0, 2.66, 0.38), safety_yellow)
+	for x in [-0.78, 0.78]:
+		for z in [-0.37, 1.10]:
+			_add_visual_box("Forklift cabin support", Vector3(0.10, 1.55, 0.10), position_value + Vector3(x, 1.90, z), metal)
+		_add_cylinder("Forklift tyre", 0.34, 0.22, position_value + Vector3(x, 0.38, -0.76), rubber, 14, Vector3(0.0, 0.0, PI * 0.5))
+		_add_cylinder("Forklift tyre", 0.39, 0.22, position_value + Vector3(x, 0.42, 0.88), rubber, 14, Vector3(0.0, 0.0, PI * 0.5))
+	_add_visual_box("Forklift front mast", Vector3(0.14, 2.55, 0.16), position_value + Vector3(0.0, 1.78, -1.22), metal)
+	_add_visual_box("Forklift upper mast", Vector3(1.42, 0.12, 0.14), position_value + Vector3(0.0, 2.98, -1.22), metal)
+	for x in [-0.56, 0.56]:
+		_add_visual_box("Forklift tine", Vector3(0.15, 0.10, 1.35), position_value + Vector3(x, 0.24, -1.90), safety_yellow)
+	_add_visual_box("Forklift windscreen", Vector3(1.35, 1.05, 0.045), position_value + Vector3(0.0, 2.03, -0.43), glass_mat)
+	_add_detail_label("Forklift safety label", "FORKLIFT / 07", position_value + Vector3(0.0, 1.16, -1.35), 14)
+	themed_detail_count += 1
+
+func _add_wind_turbine(position_value: Vector3) -> void:
+	_add_visual_box("Ridge turbine mast", Vector3(0.18, 7.2, 0.18), position_value + Vector3(0.0, 3.6, 0.0), metal)
+	var rotor := Node3D.new()
+	rotor.name = "Animated ridge turbine rotor"
+	rotor.position = position_value + Vector3(0.0, 7.35, 0.0)
+	add_child(rotor)
+	var hub := MeshInstance3D.new()
+	var hub_mesh := SphereMesh.new()
+	hub_mesh.radius = 0.24
+	hub_mesh.height = 0.48
+	hub.mesh = hub_mesh
+	hub.material_override = accent
+	rotor.add_child(hub)
+	for i in range(3):
+		var blade := MeshInstance3D.new()
+		var blade_mesh := BoxMesh.new()
+		blade_mesh.size = Vector3(0.16, 2.35, 0.12)
+		blade.mesh = blade_mesh
+		blade.material_override = white if false else concrete
+		var angle := TAU * float(i) / 3.0
+		blade.position = Vector3(sin(angle) * 1.13, cos(angle) * 1.13, 0.0)
+		blade.rotation.z = -angle
+		blade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		rotor.add_child(blade)
+	spin_nodes.append({"node": rotor, "speed": 0.62, "phase": position_value.z * 0.03})
+	themed_detail_count += 1
+
+func _build_ambient_setpieces() -> void:
+	# High-contrast location-specific landmarks fill the negative space without
+	# narrowing the ride corridors. Repeated micro-details are instanced to keep
+	# draw-call growth modest on Android.
+	match level_id:
+		0:
+			_add_lifeguard_tower(Vector3(46.8, 0.0, -70.0))
+			_add_surfboard_rack(Vector3(-46.0, 0.0, -91.0))
+			var buoy_material := _mat(Color("d9775e"), 0.34, 0.08)
+			for i in range(4):
+				var buoy := _add_sphere_visual("Ocean channel buoy", 0.34, buoy_material, Vector3(18.0 + float(i) * 16.0, 0.36, -143.0))
+				_add_cylinder("Buoy stem", 0.045, 0.52, buoy.position + Vector3(0.0, 0.34, 0.0), metal, 10)
+				_add_bobbing_prop(buoy, 0.10, 1.4, float(i) * 0.9)
+			_add_instanced_detail_boxes("Promenade reflective studs", Vector3(0.18, 0.025, 0.09), metal, [
+				Vector3(-34.0, 0.055, -126.6), Vector3(-26.0, 0.055, -126.6), Vector3(-18.0, 0.055, -126.6),
+				Vector3(-10.0, 0.055, -126.6), Vector3(-2.0, 0.055, -126.6), Vector3(6.0, 0.055, -126.6),
+				Vector3(14.0, 0.055, -126.6), Vector3(22.0, 0.055, -126.6), Vector3(30.0, 0.055, -126.6),
+				Vector3(38.0, 0.055, -126.6)
+			])
+		1:
+			_add_traffic_signal(Vector3(-18.0, 0.0, -18.0))
+			_add_traffic_signal(Vector3(18.0, 0.0, -18.0), PI)
+			_add_traffic_signal(Vector3(-18.0, 0.0, -88.0))
+			_add_visual_box("City overhead utility cable", Vector3(84.0, 0.035, 0.035), Vector3(0.0, 8.2, -48.0), metal, Vector3(0.0, 0.0, 0.025))
+			_add_visual_box("City overhead utility cable", Vector3(84.0, 0.035, 0.035), Vector3(0.0, 8.0, -108.0), metal, Vector3(0.0, 0.0, -0.018))
+			_add_instanced_detail_boxes("City road studs", Vector3(0.16, 0.025, 0.12), _mat(Color("e8c47a"), 0.4, 0.12), [
+				Vector3(-12.0, 0.055, -19.0), Vector3(-8.0, 0.055, -19.0), Vector3(-4.0, 0.055, -19.0),
+				Vector3(4.0, 0.055, -19.0), Vector3(8.0, 0.055, -19.0), Vector3(12.0, 0.055, -19.0),
+				Vector3(-12.0, 0.055, -90.0), Vector3(-8.0, 0.055, -90.0), Vector3(-4.0, 0.055, -90.0),
+				Vector3(4.0, 0.055, -90.0), Vector3(8.0, 0.055, -90.0), Vector3(12.0, 0.055, -90.0)
+			])
+			_add_visual_box("Street newspaper vending machine", Vector3(0.72, 1.35, 0.58), Vector3(-32.0, 0.68, -35.0), accent)
+			_add_visual_box("Street recycling bin", Vector3(0.86, 1.15, 0.72), Vector3(31.0, 0.58, -104.0), dark_concrete)
+			_add_detail_label("Street crossing sign", "ONE WAY  /  SLOW", Vector3(30.0, 2.4, -18.0), 18)
+			_add_pulse_light(Vector3(-18.0, 4.1, -18.3), Color("e66e5a"), 0.18)
+			_add_pulse_light(Vector3(18.0, 4.1, -18.3), Color("72c49b"), 0.18)
+		2:
+			_add_forklift(Vector3(44.4, 0.0, -54.0))
+			_add_pallet(Vector3(-45.0, 0.0, -44.0))
+			_add_pallet(Vector3(-43.5, 0.0, -45.0))
+			_add_barrel(Vector3(44.0, 0.0, -104.0), Color("bd6c43"))
+			_add_visual_box("Dock warning edge", Vector3(8.0, 0.055, 0.22), Vector3(39.0, 0.95, -58.0), accent)
+			_add_visual_box("Overhead cargo gantry beam", Vector3(73.0, 0.34, 0.40), Vector3(0.0, 10.5, -82.0), rust)
+			for x in [-34.0, -22.0, -10.0, 10.0, 22.0, 34.0]:
+				_add_visual_box("Cargo gantry hanger", Vector3(0.055, 2.8, 0.055), Vector3(x, 9.05, -82.0), metal)
+			_add_detail_label("Freight gantry sign", "CRANE BAY  /  17", Vector3(-3.5, 10.8, -82.0), 19)
+		3:
+			var reflector_positions: Array[Vector3] = []
+			for side in [-1.0, 1.0]:
+				for i in range(16):
+					var z := -10.0 - float(i) * 8.0
+					reflector_positions.append(Vector3(side * 12.55, 0.12, z))
+			_add_instanced_detail_boxes("Hillside road reflectors", Vector3(0.16, 0.12, 0.10), accent, reflector_positions)
+			_add_wind_turbine(Vector3(-34.0, 0.0, -68.0))
+			_add_wind_turbine(Vector3(34.0, 0.0, -120.0))
+			_add_detail_label("Hillside warning board", "DOWNHILL  /  KEEP LEFT", Vector3(-16.5, 2.3, -16.0), 20, Color("f4d6a5"))
+			_add_planter(Vector3(23.0, 0.0, -35.0), 2.8, 2.3)
+
 func _build_route_details() -> void:
 	# Repeated route marks, spectator furniture and small props make the spaces
 	# read as places, while staying outside the actual landing corridors.
@@ -807,6 +996,8 @@ func get_level_diagnostics() -> Dictionary:
 		"mesh_details": find_children("*", "MeshInstance3D", true, false).size(),
 		"wind_nodes": wind_nodes.size(),
 		"pulse_lights": pulse_lights.size(),
+		"themed_details": themed_detail_count,
+		"animated_setpieces": bob_nodes.size() + spin_nodes.size(),
 		"has_finish_gate": get_node_or_null("Finish arch top") != null
 	}
 
@@ -971,6 +1162,22 @@ func _process(delta: float) -> void:
 		var base_energy := float(item.get("base", 0.5))
 		var phase := float(item.get("phase", 0.0))
 		light.light_energy = base_energy * (0.88 + 0.12 * sin(light_clock * 2.8 + phase))
+	for item in bob_nodes:
+		var node := item.get("node") as Node3D
+		if not is_instance_valid(node):
+			continue
+		var base_y := float(item.get("base_y", node.position.y))
+		var amplitude := float(item.get("amplitude", 0.08))
+		var speed := float(item.get("speed", 1.0))
+		var phase := float(item.get("phase", 0.0))
+		node.position.y = base_y + sin(wind_clock * speed + phase) * amplitude
+	for item in spin_nodes:
+		var node := item.get("node") as Node3D
+		if not is_instance_valid(node):
+			continue
+		var speed := float(item.get("speed", 0.5))
+		var phase := float(item.get("phase", 0.0))
+		node.rotation.z = fposmod(wind_clock * speed + phase, TAU)
 
 func _add_low_wall(x: float, z: float, length: float) -> void:
 	_add_static_box("Perimeter wall", Vector3(0.32, 1.0, length), Vector3(x, 0.5, z), dark_concrete)
