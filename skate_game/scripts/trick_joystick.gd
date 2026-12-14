@@ -7,7 +7,7 @@ const DEAD_ZONE := 0.16
 const FLICK_THRESHOLD := 0.58
 const SECTOR_THRESHOLD := 0.34
 const GESTURE_REARM_THRESHOLD := 0.22
-const STICK_RADIUS_RATIO := 0.29
+const STICK_RADIUS_RATIO := 0.31
 
 var axis_value := Vector2.ZERO
 var active_sector := Vector2.ZERO
@@ -20,7 +20,7 @@ var preview_text := ""
 
 func _ready() -> void:
 	name = "TrickJoystick"
-	custom_minimum_size = Vector2(204.0, 204.0)
+	custom_minimum_size = Vector2(280.0, 280.0)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	focus_mode = Control.FOCUS_NONE
 	queue_redraw()
@@ -176,8 +176,8 @@ func _draw() -> void:
 	if ground_context:
 		_draw_centered_label(font, "NOLLIE", float(layout["top_label_y"]), 84.0, 10, label_color)
 		_draw_centered_label(font, "OLLIE", float(layout["bottom_label_y"]), 84.0, 11, Color("e8b16d"))
-		draw_string(font, center + Vector2(-radius - 27.0, 4.0), "TURN", HORIZONTAL_ALIGNMENT_CENTER, 50.0, 10, label_color)
-		draw_string(font, center + Vector2(radius - 15.0, 4.0), "TURN", HORIZONTAL_ALIGNMENT_CENTER, 50.0, 10, label_color)
+		draw_string(font, center + Vector2(-radius - 30.0, 4.0), "MANUAL", HORIZONTAL_ALIGNMENT_CENTER, 60.0, 10, label_color)
+		draw_string(font, center + Vector2(radius - 18.0, 4.0), "GRIND", HORIZONTAL_ALIGNMENT_CENTER, 55.0, 10, label_color)
 	else:
 		_draw_centered_label(font, "VARIAL", float(layout["top_label_y"]), 84.0, 10, label_color)
 		_draw_centered_label(font, "SHOVE", float(layout["bottom_label_y"]), 84.0, 10, label_color)
@@ -191,7 +191,8 @@ func _draw() -> void:
 		draw_string(font, Vector2(float(layout["preview_x"]), float(layout["preview_y"])), "OLLIE READY · STANDING STILL", HORIZONTAL_ALIGNMENT_CENTER, float(layout["preview_width"]), 9, Color("82cdbb"))
 
 	var knob_color := Color("e8b16d") if axis_value.length() > DEAD_ZONE else Color("d6ddd6")
-	draw_circle(knob + Vector2(0.0, 3.0), 28.0, Color(0.0, 0.0, 0.0, 0.24))
-	draw_circle(knob, 27.0, Color(0.045, 0.075, 0.085, 0.97))
-	draw_arc(knob, 27.0, 0.0, TAU, 48, knob_color, 2.0, true)
-	draw_circle(knob, 5.0, knob_color)
+	var knob_radius := minf(size.x, size.y) * 0.125
+	draw_circle(knob + Vector2(0.0, 4.0), knob_radius + 2.0, Color(0.0, 0.0, 0.0, 0.24))
+	draw_circle(knob, knob_radius, Color(0.045, 0.075, 0.085, 0.97))
+	draw_arc(knob, knob_radius, 0.0, TAU, 48, knob_color, 2.5, true)
+	draw_circle(knob, 6.0, knob_color)

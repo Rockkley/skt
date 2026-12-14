@@ -22,6 +22,8 @@ var light_clock := 0.0
 const KENNEY_MODEL_ROOT := "res://assets/kenney_mini_skate/Models/GLB format"
 var kenney_model_cache: Dictionary = {}
 var imported_kenney_visuals := 0
+var functional_ramp_count := 0
+var signature_asset_count := 0
 
 func configure(id: int) -> void:
 	level_id = clampi(id, 0, 3)
@@ -30,6 +32,8 @@ func configure(id: int) -> void:
 	spot_zones.clear()
 	course_lines.clear()
 	imported_kenney_visuals = 0
+	functional_ramp_count = 0
+	signature_asset_count = 0
 	wind_nodes.clear()
 	pulse_lights.clear()
 	wind_clock = 0.0
@@ -43,6 +47,7 @@ func configure(id: int) -> void:
 		3: _build_hillside()
 	_build_open_wings()
 	_build_secondary_lines()
+	_build_signature_features()
 	_build_finish_gate()
 	_build_route_details()
 
@@ -128,9 +133,9 @@ func _ramp_asset_for_name(name_value: String) -> String:
 	var lower_name := name_value.to_lower()
 	if "bowl" in lower_name or "transition" in lower_name or "quarter" in lower_name:
 		return "half-pipe"
-	if "kicker" in lower_name or "launch" in lower_name or "takeoff" in lower_name:
-		return "obstacle-end"
-	return "obstacle-middle"
+	# Use a proper ramp end-cap for launch banks instead of the square middle
+	# segment. The collision wedge below matches the visible inclined surface.
+	return "obstacle-end"
 
 func _build_materials() -> void:
 	concrete = _mat(Color("a5a69f"), 0.88)
@@ -287,17 +292,47 @@ func get_rail_near(position_value: Vector3, max_distance: float = 1.25) -> Dicti
 	return best
 
 func _add_ramp(name_value: String, size: Vector3, position_value: Vector3, pitch: float, material: Material) -> void:
-	var body := _add_static_box(name_value, size, position_value, material, Vector3(pitch, 0.0, 0.0))
-	var primitive_mesh := body.get_node_or_null("MeshInstance3D") as MeshInstance3D
-	if primitive_mesh != null:
-		primitive_mesh.visible = false
+	var body := StaticBody3D.new()
+	body.name = name_value
+	body.position = position_value
+	body.collision_layer = 1
+	body.collision_mask = 1
+	add_child(body)
+	var half_width := size.x * 0.5
+	var half_height := size.y * 0.5
+	var half_depth := size.z * 0.5
+	var high_z := -half_depth if pitch > 0.0 else half_depth
+	# Six vertices form a solid wedge: a flat ground footprint and one
+	# continuous inclined riding surface. This replaces the old solid box,
+	# which behaved like a wall when the skater approached it from the side.
+	var wedge := ConvexPolygonShape3D.new()
+	wedge.points = PackedVector3Array([
+		Vector3(-half_width, -half_height, -half_depth),
+		Vector3( half_width, -half_height, -half_depth),
+		Vector3(-half_width, -half_height,  half_depth),
+		Vector3( half_width, -half_height,  half_depth),
+		Vector3(-half_width,  half_height, high_z),
+		Vector3( half_width,  half_height, high_z)
+	])
+	var collider := CollisionShape3D.new()
+	collider.name = "Inclined wedge collision"
+	collider.shape = wedge
+	body.add_child(collider)
 	var imported := _add_kenney_visual(
 		body, _ramp_asset_for_name(name_value), "Imported skate transition",
-		size, Vector3(0.0, -size.y * 0.5, 0.0)
+		size, Vector3(0.0, -half_height, 0.0)
 	)
-	if imported == null and primitive_mesh != null:
-		primitive_mesh.visible = true
-		_add_visual_box(name_value + " coping", Vector3(size.x + 0.06, 0.07, 0.10), Vector3(0.0, size.y * 0.5 + 0.045, -size.z * 0.5), metal)
+	if imported == null:
+		# The fallback is visual only; the collision remains the same wedge.
+		var fallback := MeshInstance3D.new()
+		fallback.name = "Ramp visual fallback"
+		var fallback_mesh := BoxMesh.new()
+		fallback_mesh.size = size
+		fallback.mesh = fallback_mesh
+		fallback.material_override = material
+		fallback.position = Vector3(0.0, -half_height, 0.0)
+		body.add_child(fallback)
+	functional_ramp_count += 1
 
 func _add_ledge(x: float, z: float, length: float, height: float = 0.48) -> void:
 	var size := Vector3(0.82, height, length)
@@ -347,6 +382,60 @@ func _add_rail_x(x_start: float, x_end: float, z: float, height: float = 0.76, r
 		for x in [x_start + 0.18, x_end - 0.18]:
 			_add_visual_box("Cross rail support", Vector3(0.075, height, 0.075), Vector3(x, height * 0.5, z), metal)
 	rail_records.append({"orientation": "x", "x_min": minf(x_start, x_end), "x_max": maxf(x_start, x_end), "x": center_x, "z": z, "height": height})
+
+func _add_signature_visual(asset_name: String, node_name: String, size: Vector3, position_value: Vector3, rotation_value: Vector3 = Vector3.ZERO) -> void:
+	var imported := _add_kenney_visual(self, asset_name, node_name, size, position_value, rotation_value)
+	if imported != null:
+		signature_asset_count += 1
+
+func _add_signature_platform(node_name: String, asset_name: String, size: Vector3, position_value: Vector3) -> void:
+	var body := StaticBody3D.new()
+	body.name = node_name
+	body.position = position_value
+	body.collision_layer = 1
+	body.collision_mask = 1
+	add_child(body)
+	var collision := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = size
+	collision.shape = box
+	body.add_child(collision)
+	var imported := _add_kenney_visual(
+		body, asset_name, "Imported " + node_name.to_lower(),
+		size, Vector3(0.0, -size.y * 0.5, 0.0)
+	)
+	if imported != null:
+		signature_asset_count += 1
+
+func _build_signature_features() -> void:
+	# Distinct landmark pieces and raised decks frame the three ride lines.
+	# They are placed outside the landing corridors and use the actual modular
+	# Kenney skate kit rather than more generic box-only scenery.
+	match level_id:
+		0:
+			_add_signature_visual("bowl-side", "Ocean bowl west wall", Vector3(10.0, 1.0, 19.0), Vector3(-42.5, 0.50, -62.0))
+			_add_signature_visual("bowl-corner-inner", "Ocean bowl inner corner", Vector3(7.0, 1.1, 7.0), Vector3(-39.0, 0.55, -49.0))
+			_add_signature_visual("bowl-corner-outer", "Ocean bowl outer corner", Vector3(7.0, 1.1, 7.0), Vector3(40.0, 0.55, -74.0))
+			_add_signature_platform("Seaside timber overlook", "structure-wood", Vector3(13.0, 0.60, 12.0), Vector3(42.0, 0.30, -100.0))
+			_add_signature_visual("floor-wood", "Boardwalk deck surface", Vector3(15.0, 0.16, 10.0), Vector3(42.0, 0.08, -88.0))
+		1:
+			_add_signature_platform("Metro plaza platform", "structure-platform", Vector3(14.0, 0.95, 13.0), Vector3(-42.0, 0.475, -62.0))
+			_add_signature_platform("Street timber terrace", "structure-wood", Vector3(13.0, 0.70, 12.0), Vector3(42.0, 0.35, -96.0))
+			_add_signature_visual("rail-curve", "Curved metro handrail", Vector3(0.14, 0.90, 14.0), Vector3(42.0, 0.45, -42.0), Vector3(0.0, PI * 0.5, 0.0))
+			_add_signature_visual("rail-slope", "Sloped street rail", Vector3(0.14, 0.90, 15.0), Vector3(-42.0, 0.45, -105.0), Vector3(0.0, PI * 0.5, 0.0))
+			_add_signature_visual("floor-concrete", "Metro plaza paving", Vector3(15.0, 0.16, 10.0), Vector3(-42.0, 0.08, -80.0))
+		2:
+			_add_signature_platform("North loading platform", "structure-platform", Vector3(14.0, 0.85, 13.0), Vector3(42.0, 0.425, -56.0))
+			_add_signature_platform("South timber loading deck", "structure-wood", Vector3(14.0, 0.90, 13.0), Vector3(-42.0, 0.45, -96.0))
+			_add_signature_visual("floor-wood", "Freight timber paving", Vector3(15.0, 0.16, 10.0), Vector3(42.0, 0.08, -104.0))
+			_add_signature_visual("rail-curve", "Freight curved transfer rail", Vector3(0.14, 0.86, 13.0), Vector3(-42.0, 0.43, -66.0), Vector3(0.0, PI * 0.5, 0.0))
+			_add_signature_visual("rail-slope", "Freight loading slope rail", Vector3(0.14, 0.90, 15.0), Vector3(42.0, 0.45, -115.0), Vector3(0.0, PI * 0.5, 0.0))
+		3:
+			_add_signature_visual("rail-slope", "Ridge switchback rail", Vector3(0.14, 1.0, 17.0), Vector3(-42.0, 0.50, -45.0), Vector3(0.0, PI * 0.5, 0.0))
+			_add_signature_visual("bowl-side", "Canyon carve wall", Vector3(10.0, 1.3, 19.0), Vector3(42.0, 0.65, -84.0))
+			_add_signature_visual("bowl-corner-inner", "Ridge bowl corner", Vector3(7.0, 1.1, 7.0), Vector3(-41.0, 0.55, -108.0))
+			_add_signature_platform("Ridge overlook platform", "structure-platform", Vector3(12.0, 0.60, 11.0), Vector3(42.0, 0.30, -113.0))
+			_add_signature_visual("floor-concrete", "Ridge overlook paving", Vector3(15.0, 0.16, 10.0), Vector3(42.0, 0.08, -96.0))
 
 func _build_open_wings() -> void:
 	# Each course is split into five readable sections. Obstacles sit on clear
@@ -709,6 +798,8 @@ func get_level_diagnostics() -> Dictionary:
 	return {
 		"name": level_name,
 		"kenney_visuals": imported_kenney_visuals,
+		"functional_ramps": functional_ramp_count,
+		"signature_assets": signature_asset_count,
 		"sections": spot_zones.size(),
 		"course_lines": course_lines.size(),
 		"course_line_names": course_lines.map(func(line: Dictionary) -> String: return str(line.get("name", ""))),

@@ -341,8 +341,9 @@ func _start_level(level_id: int) -> void:
 
 	skater = Skater3D.new()
 	skater.name = "Skater"
-	skater.position = Vector3(0.0, 0.04, 7.0)
+	skater.position = Vector3(0.0, 0.0, 7.0)
 	add_child(skater)
+	skater.apply_floor_snap()
 	skater.score_changed.connect(_on_score_changed)
 	skater.message_changed.connect(_on_message_changed)
 	skater.bailed.connect(_on_bail)

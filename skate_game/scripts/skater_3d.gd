@@ -1978,7 +1978,8 @@ func _respawn() -> void:
 	if is_instance_valid(ragdoll_instance):
 		ragdoll_instance.queue_free()
 	ragdoll_instance = null
-	global_position = Vector3(0, 0.04, 7.0)
+	global_position = Vector3(0, 0.0, 7.0)
+	apply_floor_snap()
 	rotation.y = 0.0
 	heading_yaw = 0.0
 	longitudinal_speed = 0.0
@@ -2012,7 +2013,8 @@ func _respawn() -> void:
 func _complete_lap() -> void:
 	run_number += 1
 	lap_completed.emit(score, run_number)
-	global_position = Vector3(0, 0.04, 7.0)
+	global_position = Vector3(0, 0.0, 7.0)
+	apply_floor_snap()
 	rotation.y = 0.0
 	heading_yaw = 0.0
 	longitudinal_speed = 0.0
@@ -2051,7 +2053,8 @@ func _reset_run() -> void:
 	pop_is_nollie = false
 	anim_clock = 0.0
 	combo_multiplier = 1.0
-	global_position = Vector3(0, 0.04, 7.0)
+	global_position = Vector3(0, 0.0, 7.0)
+	apply_floor_snap()
 	rotation.y = 0.0
 	heading_yaw = 0.0
 	longitudinal_speed = 0.0

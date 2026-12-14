@@ -34,6 +34,7 @@ func _run_test() -> void:
 		return
 	main.call("_start_level", 0)
 	await process_frame
+	await physics_frame
 
 	var found_skater := main.get_node_or_null("Skater")
 	var found_level := main.get_node_or_null("Level")
@@ -70,8 +71,48 @@ func _run_test() -> void:
 		push_error("3D smoke test: context-aware trick joystick missing")
 		quit(1)
 		return
-	# Simulate local-coordinate touch positions in all cardinal and diagonal
-	# sectors. This specifically catches the old double canvas transform bug.
+	# Both virtual controls must be larger than the previous 222 px pad and
+	# stay anchored to their respective lower corners.
+	var movement_joystick := main.find_child("MovementJoystick", true, false) as Control
+	if movement_joystick == null:
+		push_error("3D smoke test: left movement joystick missing")
+		quit(1)
+		return
+	if joystick.size.x < 270.0 or joystick.size.y < 270.0 or movement_joystick.size.x < 270.0 or movement_joystick.size.y < 270.0:
+		push_error("3D smoke test: dual virtual joysticks are not larger than the previous control")
+		quit(1)
+		return
+	if movement_joystick.anchor_left != 0.0 or movement_joystick.anchor_right != 0.0 or joystick.anchor_left != 1.0 or joystick.anchor_right != 1.0:
+		push_error("3D smoke test: movement/trick controls are not anchored to left/right sides")
+		quit(1)
+		return
+	if found_skater.is_on_floor() == false:
+		push_error("3D smoke test: fresh level spawn did not settle on the ground")
+		quit(1)
+		return
+	var initial_animation_player := found_skater.get("authored_animation_player") as AnimationPlayer
+	if initial_animation_player == null or initial_animation_player.current_animation != "skate-stand":
+		push_error("3D smoke test: new run did not begin in the planted skate stance")
+		quit(1)
+		return
+	# Test the left pad as a true analog movement control.
+	var movement_center := movement_joystick.size * 0.5
+	var movement_radius := float(movement_joystick.call("_stick_radius"))
+	for movement_test in [
+		{"offset": Vector2(0.0, -movement_radius), "expected": Vector2(0.0, 1.0)},
+		{"offset": Vector2(0.0, movement_radius), "expected": Vector2(0.0, -1.0)},
+		{"offset": Vector2(-movement_radius, 0.0), "expected": Vector2.LEFT},
+		{"offset": Vector2(movement_radius, 0.0), "expected": Vector2.RIGHT}
+	]:
+		movement_joystick.call("_release_stick")
+		movement_joystick.call("_update_from_pointer", movement_center + movement_test.offset)
+		var movement_axis: Vector2 = movement_joystick.get("axis_value")
+		if movement_axis.dot(movement_test.expected) < 0.84:
+			push_error("3D smoke test: left movement joystick misread a direction: " + str(movement_axis))
+			quit(1)
+			return
+	movement_joystick.call("_release_stick")
+	# The right stick remains the context-aware trick/action controller.
 	var stick_center := joystick.size * 0.5
 	var stick_radius := float(joystick.call("_stick_radius"))
 	var stick_layout: Dictionary = joystick.call("_get_layout_metrics")
@@ -108,13 +149,9 @@ func _run_test() -> void:
 			quit(1)
 			return
 	joystick.call("_release_stick")
-	if main.find_child("TouchAction_steer_left", true, false) != null or main.find_child("TouchAction_steer_right", true, false) != null:
-		push_error("3D smoke test: redundant steering buttons are still present")
-		quit(1)
-		return
-	for obsolete_action in ["ollie", "flip", "shove", "heel", "varial", "tre_flip", "spin"]:
+	for obsolete_action in ["push", "brake", "manual", "grind", "steer_left", "steer_right", "ollie", "flip", "shove", "heel", "varial", "tre_flip", "spin"]:
 		if main.find_child("TouchAction_" + obsolete_action, true, false) != null:
-			push_error("3D smoke test: obsolete individual trick button remains: " + obsolete_action)
+			push_error("3D smoke test: obsolete gameplay button remains: " + obsolete_action)
 			quit(1)
 			return
 	if found_camera.global_position.distance_to(found_skater.global_position) > 4.2:
@@ -212,7 +249,21 @@ func _run_test() -> void:
 			push_error("3D smoke test: required authored skate clip is missing: " + clip_name)
 			quit(1)
 			return
-	# Play a real one-foot drive cycle and verify that its skeleton motion reaches
+	# The actual clip selector must use the push cycle while accelerating and the
+	# planted stance while coasting, even when residual board speed is non-zero.
+	if str(found_skater.call("_get_authored_skate_clip", true, true, false)) != "skate":
+		push_error("3D smoke test: acceleration is not mapped to the one-foot push animation")
+		quit(1)
+		return
+	if str(found_skater.call("_get_authored_skate_clip", true, false, false)) != "skate-stand":
+		push_error("3D smoke test: coasting is not mapped to the planted skate stance")
+		quit(1)
+		return
+	if str(found_skater.call("_get_authored_skate_clip", false, false, false)) != "jump":
+		push_error("3D smoke test: real airtime is not mapped to the jump transition")
+		quit(1)
+		return
+	# Play the one-foot push cycle and verify that its skeleton motion reaches
 	# the higher-detail hero mesh through the rest-compensated rig bridge.
 	for target_bone_name in ["hips", "spine1", "spine2", "leftupleg", "rightupleg", "leftarm", "rightarm"]:
 		hero_skeleton.reset_bone_pose(int(bone_map[target_bone_name]))
@@ -220,7 +271,7 @@ func _run_test() -> void:
 	# its airborne/grounded selection cannot override the test clip mid-frame.
 	found_skater.set("bailed_state", true)
 	found_skater.set("bail_clock", 10.0)
-	found_skater.call("_play_authored_skate_animation", "drive", 0.0, 0.58)
+	found_skater.call("_play_authored_skate_animation", "skate", 0.0, 0.88)
 	await process_frame
 	await process_frame
 	found_skater.call("_apply_authored_skate_animation_pose")
@@ -230,14 +281,14 @@ func _run_test() -> void:
 		if hero_skeleton.get_bone_pose_rotation(target_index).get_angle() > 0.015:
 			driven_bones += 1
 	if driven_bones < 2:
-		push_error("3D smoke test: authored drive clip did not retarget enough hero bones; animated targets=" + str(driven_bones))
+		push_error("3D smoke test: authored push clip did not retarget enough hero bones; animated targets=" + str(driven_bones))
 		quit(1)
 		return
-	found_skater.call("_play_authored_skate_animation", "skate", 0.0, 1.0)
+	found_skater.call("_play_authored_skate_animation", "skate-stand", 0.0, 1.0)
 	await process_frame
 	await process_frame
-	if authored_player.current_animation != "skate":
-		push_error("3D smoke test: authored coast animation did not switch from drive to skate; current=" + authored_player.current_animation)
+	if authored_player.current_animation != "skate-stand":
+		push_error("3D smoke test: coasting did not switch from the push clip to planted skate stance; current=" + authored_player.current_animation)
 		quit(1)
 		return
 	found_skater.set("bailed_state", false)
@@ -333,10 +384,44 @@ func _run_test() -> void:
 			quit(1)
 			return
 
-	found_skater.call("set_stick_input", Vector2(-0.82, 0.0))
-	var stored_stick: Vector2 = found_skater.get("stick_input")
+	found_skater.call("set_movement_input", Vector2(-0.82, 0.0))
+	var stored_stick: Vector2 = found_skater.get("movement_input")
 	if not is_equal_approx(stored_stick.x, -0.82):
-		push_error("3D smoke test: analogue steering stick input was not stored")
+		push_error("3D smoke test: left movement stick input was not stored")
+		quit(1)
+		return
+	# Acceleration ramps up and releases smoothly instead of stepping speed.
+	found_skater.set("longitudinal_speed", 0.0)
+	found_skater.set("acceleration_state", 0.0)
+	found_skater.call("_update_longitudinal_speed", 1.0 / 60.0, 1.0, 0.0, true)
+	var first_speed_step := float(found_skater.get("longitudinal_speed"))
+	if first_speed_step <= 0.0 or first_speed_step > 0.10:
+		push_error("3D smoke test: acceleration response is still abrupt on its first frame: " + str(first_speed_step))
+		quit(1)
+		return
+	for acceleration_frame in range(30):
+		found_skater.call("_update_longitudinal_speed", 1.0 / 60.0, 1.0, 0.0, true)
+	var built_speed := float(found_skater.get("longitudinal_speed"))
+	if built_speed < 1.2:
+		push_error("3D smoke test: smooth acceleration did not build usable speed")
+		quit(1)
+		return
+	var speed_before_release := built_speed
+	found_skater.call("_update_longitudinal_speed", 1.0 / 60.0, 0.0, 0.0, true)
+	var release_delta := absf(float(found_skater.get("longitudinal_speed")) - speed_before_release)
+	if release_delta > 0.20:
+		push_error("3D smoke test: releasing throttle causes a speed jerk: " + str(release_delta))
+		quit(1)
+		return
+	# Right-stick horizontal hold is a manual; right flick enters a grind.
+	found_skater.call("set_trick_stick_input", Vector2(-0.82, 0.0))
+	if not bool(found_skater.get("manual_stick_active")):
+		push_error("3D smoke test: right stick did not hold manual stance")
+		quit(1)
+		return
+	found_skater.call("set_trick_stick_input", Vector2.ZERO)
+	if bool(found_skater.get("manual_stick_active")):
+		push_error("3D smoke test: right stick manual did not release")
 		quit(1)
 		return
 	# Ollie and nollie must be available with zero horizontal speed.
@@ -394,6 +479,13 @@ func _run_test() -> void:
 		quit(1)
 		return
 
+	var launch_ramp := found_level.find_child("Entry launch bank", true, false) as StaticBody3D
+	var launch_shape := launch_ramp.get_node_or_null("Inclined wedge collision") as CollisionShape3D if launch_ramp != null else null
+	if launch_shape == null or not launch_shape.shape is ConvexPolygonShape3D or (launch_shape.shape as ConvexPolygonShape3D).points.size() != 6:
+		push_error("3D smoke test: gameplay ramp is still a block instead of an inclined wedge")
+		quit(1)
+		return
+
 	var ground := found_level.get_node_or_null("Ground slab") as StaticBody3D
 	var ground_mesh := ground.get_child(0) as MeshInstance3D if ground != null and ground.get_child_count() > 0 else null
 	if ground_mesh == null or not ground_mesh.mesh is BoxMesh or (ground_mesh.mesh as BoxMesh).size.x < 100.0:
@@ -441,11 +533,11 @@ func _run_test() -> void:
 			push_error("3D smoke test: level " + str(level_index) + " does not contain five complete playable sections")
 			quit(1)
 			return
-		if int(diagnostics.get("rails", 0)) < 4 or int(diagnostics.get("mesh_details", 0)) < 60 or not bool(diagnostics.get("has_finish_gate", false)):
+		if int(diagnostics.get("rails", 0)) < 4 or int(diagnostics.get("mesh_details", 0)) < 60 or int(diagnostics.get("functional_ramps", 0)) < 7 or int(diagnostics.get("signature_assets", 0)) < 4 or not bool(diagnostics.get("has_finish_gate", false)):
 			push_error("3D smoke test: level " + str(level_index) + " lacks obstacles, environmental detail or a finish gate: " + str(diagnostics))
 			quit(1)
 			return
-		if int(diagnostics.get("kenney_visuals", 0)) < 8:
+		if int(diagnostics.get("kenney_visuals", 0)) < 12:
 			push_error("3D smoke test: level " + str(level_index) + " is still using too many primitive-only obstacles; imported Kenney models=" + str(diagnostics.get("kenney_visuals", 0)))
 			quit(1)
 			return
