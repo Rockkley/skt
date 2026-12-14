@@ -866,7 +866,7 @@ func _add_wind_turbine(position_value: Vector3) -> void:
 		var blade_mesh := BoxMesh.new()
 		blade_mesh.size = Vector3(0.16, 2.35, 0.12)
 		blade.mesh = blade_mesh
-		blade.material_override = white if false else concrete
+		blade.material_override = concrete
 		var angle := TAU * float(i) / 3.0
 		blade.position = Vector3(sin(angle) * 1.13, cos(angle) * 1.13, 0.0)
 		blade.rotation.z = -angle
