@@ -1253,7 +1253,7 @@ func _physics_process(delta: float) -> void:
 		var keyboard_trick: Dictionary = trick_system.call("resolve_keyboard", Input.is_action_just_pressed("flip"), Input.is_action_just_pressed("shove"), Input.is_action_just_pressed("spin"), combo_names.size())
 		if not keyboard_trick.is_empty():
 			queued_air_trick = keyboard_trick
-		heading_yaw = wrapf(heading_yaw - steer_amount * 0.52 * delta, -TAU, TAU
+		heading_yaw = wrapf(heading_yaw - steer_amount * 0.52 * delta, -TAU, TAU)
 		rotation.y = heading_yaw
 		var air_forward := -global_transform.basis.z.normalized()
 		velocity.x = move_toward(velocity.x, air_forward.x * longitudinal_speed, 4.5 * delta)

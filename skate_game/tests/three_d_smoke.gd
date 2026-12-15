@@ -92,8 +92,8 @@ func _run_test() -> void:
 		return
 	var ollie_height := float(movement_tuning["ollie_height"])
 	var max_ollie_height := float(movement_tuning["max_ollie_height"])
-	if ollie_impulse > 6.35 or ollie_impulse < 6.0 or ollie_height < 0.82 or max_ollie_height > 0.91:
-		push_error("3D smoke test: enhanced ollie height is outside the intended trickable 0.82-0.91 m range")
+	if ollie_impulse > 6.65 or ollie_impulse < 6.35 or ollie_height < 0.94 or max_ollie_height > 1.02:
+		push_error("3D smoke test: enhanced ollie height is outside the intended trickable 0.94-1.02 m range")
 		quit(1)
 		return
 
@@ -227,6 +227,10 @@ func _run_test() -> void:
 		return
 	if found_level == null or found_level.get_child_count() < 10:
 		push_error("3D smoke test: generated skate spot is incomplete")
+		quit(1)
+		return
+	if found_level.get_node_or_null("Promenade spine kicker") == null or int(found_level.get("spectator_count")) < 2:
+		push_error("3D smoke test: updated venue obstacle line or animated spectators are missing")
 		quit(1)
 		return
 	var finish_arch := found_level.get_node_or_null("Finish arch top") as MeshInstance3D
@@ -450,6 +454,18 @@ func _run_test() -> void:
 		return
 	found_skater.set("trick_active", false)
 	# The same stick sector has different effects depending on grounded/air state.
+	var grind_styles := {
+		Vector2(1.0, 0.0): "50-50 GRIND",
+		Vector2(1.0, 1.0): "CROOKED GRIND",
+		Vector2(1.0, -1.0): "NOSEGRIND",
+		Vector2(-1.0, -1.0): "BLUNTSLIDE"
+	}
+	for direction in grind_styles.keys():
+		var style := str(found_skater.call("get_grind_preview", direction))
+		if style != str(grind_styles[direction]):
+			push_error("3D smoke test: mobile grind flick did not select expected style: " + style)
+			quit(1)
+			return
 	var trick_expectations := [
 		[Vector2(-1.0, 0.0), "KICKFLIP", 1.0, 0.0],
 		[Vector2(1.0, 0.0), "HEELFLIP", -1.0, 0.0],
@@ -501,7 +517,7 @@ func _run_test() -> void:
 	found_skater.set("queued_jump_type", "OLLIE")
 	found_skater.set("coyote_clock", 0.12)
 	found_skater.call("_consume_ground_jump_request")
-	if float(found_skater.velocity.y) < 6.05 or float(found_skater.velocity.y) > 6.25:
+	if float(found_skater.velocity.y) < 6.38 or float(found_skater.velocity.y) > 6.58:
 		push_error("3D smoke test: enhanced stationary ollie pop is outside the tuned range")
 		quit(1)
 		return
@@ -509,7 +525,7 @@ func _run_test() -> void:
 	found_skater.set("queued_jump_type", "NOLLIE")
 	found_skater.set("coyote_clock", 0.12)
 	found_skater.call("_consume_ground_jump_request")
-	if float(found_skater.velocity.y) < 5.82 or float(found_skater.velocity.y) > 5.98:
+	if float(found_skater.velocity.y) < 6.12 or float(found_skater.velocity.y) > 6.32:
 		push_error("3D smoke test: enhanced stationary nollie pop is outside the controlled range")
 		quit(1)
 		return

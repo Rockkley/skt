@@ -25,6 +25,18 @@ func _initialize() -> void:
 		push_error("TRICK_SYSTEM_SMOKE: combo limits or multiplier failed")
 		quit(1)
 		return
+	var grind_expectations := {
+		Vector2(1.0, 0.0): "50-50 GRIND",
+		Vector2(1.0, 1.0): "CROOKED GRIND",
+		Vector2(1.0, -1.0): "NOSEGRIND",
+		Vector2(-1.0, -1.0): "BLUNTSLIDE"
+	}
+	for direction in grind_expectations.keys():
+		var style := str(system.call("resolve_grind_style_from_sector", direction))
+		if style != str(grind_expectations[direction]):
+			push_error("TRICK_SYSTEM_SMOKE: mobile grind sector mapped incorrectly: " + style)
+			quit(1)
+			return
 	for grind_style in ["NOSEGRIND", "CROOKED GRIND", "BLUNTSLIDE"]:
 		if int(system.call("grind_points", grind_style)) <= 105:
 			push_error("TRICK_SYSTEM_SMOKE: advanced grind scoring failed for " + grind_style)
