@@ -27,6 +27,8 @@ var kenney_model_cache: Dictionary = {}
 var imported_kenney_visuals := 0
 var functional_ramp_count := 0
 var signature_asset_count := 0
+var spectator_count := 0
+var culture_prop_count := 0
 
 func configure(id: int) -> void:
 	level_id = clampi(id, 0, 3)
@@ -37,6 +39,8 @@ func configure(id: int) -> void:
 	imported_kenney_visuals = 0
 	functional_ramp_count = 0
 	signature_asset_count = 0
+	spectator_count = 0
+	culture_prop_count = 0
 	wind_nodes.clear()
 	pulse_lights.clear()
 	bob_nodes.clear()
@@ -57,6 +61,7 @@ func configure(id: int) -> void:
 	_build_finish_gate()
 	_build_route_details()
 	_build_ambient_setpieces()
+	_build_skate_culture_details()
 	_build_neon_landmarks()
 	_build_wet_asphalt_patches()
 
@@ -1003,6 +1008,8 @@ func get_level_diagnostics() -> Dictionary:
 		"pulse_lights": pulse_lights.size(),
 		"themed_details": themed_detail_count,
 		"animated_setpieces": bob_nodes.size() + spin_nodes.size(),
+		"spectators": spectator_count,
+		"culture_props": culture_prop_count,
 		"has_finish_gate": get_node_or_null("Finish arch top") != null
 	}
 
@@ -1345,14 +1352,137 @@ func _build_wet_asphalt_patches() -> void:
 		var patch := MeshInstance3D.new()
 		patch.name = "Wet asphalt reflection patch %02d" % index
 		var plane := PlaneMesh.new()
-		plane.size = Vector2(5.8, 3.2)
+		plane.size = Vector2(8.6, 4.8)
 		patch.mesh = plane
 		var material := ShaderMaterial.new()
 		material.shader = shader
-		material.set_shader_parameter("wetness", 0.82)
-		material.set_shader_parameter("puddle_scale", 8.5)
-		material.set_shader_parameter("ripple_speed", 0.48)
+		material.set_shader_parameter("wetness", 0.96)
+		material.set_shader_parameter("puddle_scale", 6.2)
+		material.set_shader_parameter("ripple_speed", 0.72)
 		patch.material_override = material
 		patch.position = patch_positions[index]
 		patch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(patch)
+
+
+
+func _build_skate_culture_details() -> void:
+	# Venue-specific art direction: readable spot markers, animated spectators
+	# and one additional centreline transfer per park, all compatible with Mobile.
+	var zone_z := [-13.0, -39.0, -66.0, -94.0, -119.0]
+	var zone_names := ["01 / ENTRY", "02 / STREET", "03 / TRANSFER", "04 / MAIN LINE", "05 / OUTRUN"]
+	for index in range(zone_z.size()):
+		var z := zone_z[index]
+		_add_ground_marking("Spot boundary paint", Vector3(38.0, 0.018, 0.095), Vector3(0.0, 0.018, z), accent)
+		_add_detail_label("Spot zone stencil %02d" % index, zone_names[index], Vector3(20.0, 0.055, z - 2.4), 17, accent.albedo_color)
+		var markers: Array[Vector3] = []
+		for side in [-1.0, 1.0]:
+			markers.append(Vector3(side * 18.5, 0.028, z - 1.0))
+			markers.append(Vector3(side * 18.5, 0.028, z + 1.0))
+		_add_instanced_detail_boxes("Spot reflective marker pair %02d" % index, Vector3(0.22, 0.035, 0.12), _mat(Color("f3dfb6"), 0.36, 0.22), markers)
+
+	var edge_color := [Color("f1b46e"), Color("ed6c66"), Color("e8af60"), Color("8eb7c5")][level_id]
+	var led_material := StandardMaterial3D.new()
+	led_material.albedo_color = edge_color
+	led_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	led_material.emission_enabled = true
+	led_material.emission = edge_color
+	led_material.emission_energy_multiplier = 1.35
+	for side in [-1.0, 1.0]:
+		_add_visual_box("Venue perimeter LED ribbon", Vector3(0.075, 0.07, 154.0), Vector3(side * 50.35, 0.16, -60.0), led_material)
+	_add_visual_box("Venue entry light bar", Vector3(24.0, 0.11, 0.12), Vector3(0.0, 3.25, 3.2), led_material)
+	_add_pulse_light(Vector3(-21.0, 3.5, -66.0), edge_color, 0.34)
+	_add_pulse_light(Vector3(21.0, 3.5, -94.0), edge_color, 0.34)
+
+	match level_id:
+		0:
+			_add_ramp("Promenade spine kicker", Vector3(5.6, 0.48, 5.4), Vector3(0.0, 0.24, -82.0), -0.16, accent)
+			_add_static_box("Seaside manual pad extension", Vector3(4.4, 0.34, 5.8), Vector3(0.0, 0.17, -92.0), dark_concrete)
+			_add_visual_box("Seaside pad coping", Vector3(4.55, 0.045, 5.92), Vector3(0.0, 0.35, -92.0), metal)
+			_add_visual_box("Boardwalk event canopy", Vector3(12.0, 0.18, 4.2), Vector3(-33.0, 4.1, -54.0), wood)
+			for x in [-37.8, -28.2]:
+				_add_visual_box("Boardwalk canopy post", Vector3(0.16, 4.0, 0.16), Vector3(x, 2.0, -54.0), metal)
+			_add_detail_label("Coast event sign", "COASTLINE JAM  /  OPEN SESSION", Vector3(-33.0, 3.3, -51.8), 18, Color("fff0d8"))
+			_add_skate_spectator("character-skate-boy", Vector3(-43.8, 0.0, -23.0), -0.25)
+			_add_skate_spectator("character-skate-girl", Vector3(43.8, 0.0, -98.0), PI + 0.25)
+			_add_pulse_light(Vector3(-33.0, 3.5, -54.0), Color("f2b36c"), 0.48)
+		1:
+			_add_ramp("Metro underpass bank", Vector3(5.4, 0.52, 5.6), Vector3(0.0, 0.26, -85.0), -0.17, concrete)
+			_add_ledge(0.0, -96.0, 9.0, 0.46)
+			_add_visual_box("Metro hubba polished edge", Vector3(0.88, 0.045, 9.15), Vector3(0.0, 0.49, -96.0), metal)
+			for z in [-22.0, -24.0, -26.0, -28.0, -30.0]:
+				_add_ground_marking("City crosswalk paint", Vector3(18.0, 0.022, 0.34), Vector3(0.0, 0.018, z), _mat(Color("e9e0cc"), 0.84))
+			_add_visual_box("Metro station canopy", Vector3(10.0, 0.18, 3.4), Vector3(34.0, 4.0, -63.0), dark_concrete)
+			for x in [30.0, 38.0]:
+				_add_visual_box("Metro canopy support", Vector3(0.12, 3.9, 0.12), Vector3(x, 1.95, -63.0), metal)
+			_add_detail_label("Metro wayfinding", "SUBWAY  /  EXIT 04", Vector3(34.0, 3.2, -61.0), 19, Color("fff0d8"))
+			_add_skate_spectator("character-skate-girl", Vector3(-45.0, 0.0, -18.0), 0.0)
+			_add_skate_spectator("character-skate-boy", Vector3(45.0, 0.0, -106.0), PI)
+			_add_pulse_light(Vector3(34.0, 3.2, -63.0), Color("ed6f68"), 0.42)
+		2:
+			_add_ramp("Crane bay spine kicker", Vector3(5.8, 0.60, 5.8), Vector3(0.0, 0.30, -84.0), -0.18, rust)
+			_add_ledge(0.0, -96.0, 8.5, 0.52)
+			_add_visual_box("Freight hubba hazard edge", Vector3(0.91, 0.05, 8.7), Vector3(0.0, 0.55, -96.0), accent)
+			for z in [-28.0, -30.0, -32.0, -34.0, -36.0, -38.0]:
+				_add_ground_marking("Loading bay yellow hatch", Vector3(0.14, 0.018, 4.4), Vector3(-22.0 + float(int(-z) % 4), 0.025, z), accent)
+			_add_visual_box("Freight signal gantry sign", Vector3(9.0, 1.1, 0.20), Vector3(31.0, 5.6, -35.0), dark_concrete)
+			_add_detail_label("Freight signal title", "BAY 17  /  LOAD", Vector3(31.0, 5.55, -34.85), 20, Color("f1c47b"))
+			var cargo_hook := _add_cylinder("Suspended cargo hook", 0.055, 1.8, Vector3(0.0, 8.8, -82.0), rust, 10)
+			_add_visual_box("Cargo hook crossbar", Vector3(0.78, 0.09, 0.12), Vector3(0.0, 7.9, -82.0), rust)
+			_add_bobbing_prop(cargo_hook, 0.34, 0.72, 0.8)
+			_add_skate_spectator("character-skate-boy", Vector3(-46.0, 0.0, -21.0), 0.0)
+			_add_skate_spectator("character-skate-girl", Vector3(46.0, 0.0, -106.0), PI)
+			_add_pulse_light(Vector3(31.0, 5.0, -35.0), Color("f0a848"), 0.56)
+		3:
+			_add_ramp("Ridge crown kicker", Vector3(5.8, 0.62, 5.8), Vector3(0.0, 0.31, -84.0), -0.18, accent)
+			_add_ledge(0.0, -96.0, 9.0, 0.46)
+			_add_rail(5.4, -91.0, -106.0, 0.70, 0.04)
+			for z in range(-20, -121, -20):
+				_add_ground_marking("Downhill speed chevron left", Vector3(0.10, 0.02, 2.4), Vector3(-7.2, 0.024, float(z)), accent)
+				_add_ground_marking("Downhill speed chevron right", Vector3(0.10, 0.02, 2.4), Vector3(7.2, 0.024, float(z)), accent)
+			_add_visual_box("Ridge lookout deck", Vector3(8.0, 0.20, 3.2), Vector3(20.0, 1.1, -74.0), wood)
+			_add_visual_box("Ridge lookout rail", Vector3(8.0, 0.10, 0.10), Vector3(20.0, 2.2, -75.4), metal)
+			_add_detail_label("Ridge lookout title", "HIGHLINE  /  142 M", Vector3(20.0, 2.55, -74.9), 18, Color("f2d4a5"))
+			_add_skate_spectator("character-skate-girl", Vector3(-22.0, 0.0, -20.0), 0.0)
+			_add_skate_spectator("character-skate-boy", Vector3(22.0, 0.0, -108.0), PI)
+
+
+func _add_skate_spectator(asset_name: String, position_value: Vector3, facing_yaw: float) -> void:
+	var packed := _load_kenney_model(asset_name)
+	if packed == null:
+		push_warning("Venue spectator model is unavailable: " + asset_name)
+		return
+	var spectator := packed.instantiate() as Node3D
+	if spectator == null:
+		return
+	spectator.name = "Animated venue spectator"
+	spectator.position = position_value
+	spectator.rotation.y = facing_yaw
+	add_child(spectator)
+	var bounds := _get_imported_model_bounds(spectator)
+	if bounds.size.y <= 0.001:
+		spectator.queue_free()
+		return
+	var scale_factor := 1.62 / bounds.size.y
+	spectator.scale = Vector3.ONE * scale_factor
+	spectator.position += Vector3(
+		-bounds.get_center().x * scale_factor,
+		-bounds.position.y * scale_factor,
+		-bounds.get_center().z * scale_factor
+	)
+	for node in spectator.find_children("*", "VisualInstance3D", true, false):
+		if node is VisualInstance3D:
+			var visual := node as VisualInstance3D
+			visual.visible = true
+			visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			visual.layers = 1
+	var players := spectator.find_children("*", "AnimationPlayer", true, false)
+	if not players.is_empty():
+		var animation_player := players[0] as AnimationPlayer
+		var idle_clip := "idle" if animation_player.has_animation("idle") else "skate-stand"
+		if animation_player.has_animation(idle_clip):
+			animation_player.get_animation(idle_clip).loop_mode = Animation.LOOP_LINEAR
+			animation_player.play(idle_clip, 0.18, 1.0)
+	spectator_count += 1
+	culture_prop_count += 1
+
