@@ -66,6 +66,17 @@ func resolve_grind_style(flip_pressed: bool, shove_pressed: bool) -> String:
 		return "NOSEGRIND"
 	return "50-50 GRIND"
 
+func resolve_grind_style_from_sector(sector: Vector2) -> String:
+	if sector.x < -0.5 and absf(sector.y) > 0.5:
+		return "BLUNTSLIDE"
+	if sector.x > 0.5 and sector.y > 0.5:
+		return "CROOKED GRIND"
+	if sector.x > 0.5 and sector.y < -0.5:
+		return "NOSEGRIND"
+	if sector.x > 0.5 and absf(sector.y) <= 0.1:
+		return "50-50 GRIND"
+	return ""
+
 func grind_points(style_name: String) -> int:
 	match style_name:
 		"NOSEGRIND":
@@ -73,7 +84,7 @@ func grind_points(style_name: String) -> int:
 		"CROOKED GRIND":
 			return 145
 		"BLUNTSLIDE":
-			return 165
+			return 185
 		_:
 			return 105
 

@@ -14,7 +14,7 @@ signal lap_completed(total_score: int, run_number: int)
 
 const GRAVITY := 22.0
 const MAX_SPEED := 11.5
-const OLLIE_IMPULSE := 6.15
+const OLLIE_IMPULSE := 6.48
 const SKATE_STANCE_YAW := 0.488692
 const RECOVERY_SOURCE_TO_TARGET := {
 	"pelvis": "hips",
@@ -538,11 +538,38 @@ func _apply_authored_push_leg_pose() -> void:
 	_set_hero_bone_pose("spine", Vector3(0.27 - drive * 0.08, -SKATE_STANCE_YAW * 0.22, side_sign * 0.07), 0.30)
 
 func _process(_delta: float) -> void:
-	# AnimationPlayers run first; copy their sampled pose to the production rig.
+	# AnimationPlayers run first; the sampled source pose is retargeted to the production rig.
 	if recovery_active:
 		_apply_ground_getup_animation_pose()
 	else:
 		_apply_authored_skate_animation_pose()
+		_apply_air_trick_pose()
+
+func _apply_air_trick_pose() -> void:
+	if not trick_active or not using_imported_hero or not is_instance_valid(hero_skeleton):
+		return
+	var phase := clampf(trick_clock / maxf(trick_duration, 0.01), 0.0, 1.0)
+	var peak := sin(phase * PI)
+	var counter := sin(phase * TAU)
+	var flip_side := signf(trick_flip)
+	var shove_side := signf(trick_shove)
+	var spin_side := signf(trick_spin)
+	var tuck := peak * 0.30
+	var arm_reach := peak * 0.26
+	# Trick silhouettes are distinct from the neutral airborne skate stance.
+	_set_hero_bone_pose("hips", Vector3(0.22 + tuck * 0.28, SKATE_STANCE_YAW * 0.58 + counter * spin_side * 0.16, shove_side * peak * 0.11), 0.78)
+	_set_hero_bone_pose("spine", Vector3(0.26 + tuck * 0.18, -SKATE_STANCE_YAW * 0.22 - counter * spin_side * 0.11, -shove_side * peak * 0.08), 0.76)
+	_set_hero_bone_pose("spine1", Vector3(0.10 + tuck * 0.14, -counter * spin_side * 0.08, 0.0), 0.72)
+	_set_hero_bone_pose("leftarm", Vector3(-0.16 - arm_reach * 0.25, counter * 0.10, -0.48 - arm_reach + flip_side * peak * 0.08), 0.76)
+	_set_hero_bone_pose("rightarm", Vector3(-0.12 + arm_reach * 0.24, -counter * 0.10, 0.48 + arm_reach - flip_side * peak * 0.08), 0.76)
+	_set_hero_bone_pose("leftupleg", Vector3(-0.34 - tuck, -shove_side * peak * 0.10, -0.03), 0.72)
+	_set_hero_bone_pose("rightupleg", Vector3(-0.28 - tuck * 0.82, shove_side * peak * 0.10, 0.03), 0.72)
+	_set_hero_bone_pose("leftleg", Vector3(0.52 + tuck * 0.42, 0.0, 0.0), 0.72)
+	_set_hero_bone_pose("rightleg", Vector3(0.48 + tuck * 0.36, 0.0, 0.0), 0.72)
+	_set_hero_bone_pose("leftfoot", Vector3(-0.18 - peak * 0.10, 0.0, 0.0), 0.68)
+	_set_hero_bone_pose("rightfoot", Vector3(-0.16 - peak * 0.08, 0.0, 0.0), 0.68)
+	_set_hero_bone_pose("head", Vector3(-0.05, -counter * spin_side * 0.16, -shove_side * peak * 0.06), 0.64)
+
 
 func _get_visual_bounds(root_node: Node3D) -> AABB:
 	var combined := AABB()
@@ -1092,19 +1119,28 @@ func _quantize_stick_direction(value: Vector2) -> Vector2:
 func _resolve_air_trick(direction: Vector2) -> Dictionary:
 	return trick_system.call("resolve_direction", _quantize_stick_direction(direction), combo_names.size())
 
+func get_grind_preview(direction: Vector2) -> String:
+	return str(trick_system.call("resolve_grind_style_from_sector", _quantize_stick_direction(direction)))
+
 func handle_joystick_flick(direction: Vector2) -> void:
 	if bailed_state:
 		return
 	var sector := _quantize_stick_direction(direction)
 	if sector == Vector2.ZERO:
 		return
-	if is_on_floor() or coyote_clock > 0.0 or grinding:
+	if grinding:
+		var revised_style := str(trick_system.call("resolve_grind_style_from_sector", sector))
+		if not revised_style.is_empty():
+			current_grind_style = revised_style
+			message_changed.emit(current_grind_style + "  ·  KEEP YOUR LINE")
+		return
+	if is_on_floor() or coyote_clock > 0.0:
 		if absf(sector.x) < 0.1 and sector.y < -0.5:
 			queued_jump_type = "OLLIE"
 		elif absf(sector.x) < 0.1 and sector.y > 0.5:
 			queued_jump_type = "NOLLIE"
-		elif sector.x > 0.5:
-			var grind_style := str(trick_system.call("resolve_grind_style", sector.y > 0.5, sector.y < -0.5))
+		elif sector.x > 0.5 or (sector.x < -0.5 and absf(sector.y) > 0.5):
+			var grind_style := str(trick_system.call("resolve_grind_style_from_sector", sector))
 			_try_grind(grind_style)
 	elif air_time > 0.025:
 		var trick := _resolve_air_trick(sector)
@@ -1217,7 +1253,7 @@ func _physics_process(delta: float) -> void:
 		var keyboard_trick: Dictionary = trick_system.call("resolve_keyboard", Input.is_action_just_pressed("flip"), Input.is_action_just_pressed("shove"), Input.is_action_just_pressed("spin"), combo_names.size())
 		if not keyboard_trick.is_empty():
 			queued_air_trick = keyboard_trick
-		heading_yaw = wrapf(heading_yaw - steer_amount * 0.40 * delta, -TAU, TAU)
+		heading_yaw = wrapf(heading_yaw - steer_amount * 0.52 * delta, -TAU, TAU
 		rotation.y = heading_yaw
 		var air_forward := -global_transform.basis.z.normalized()
 		velocity.x = move_toward(velocity.x, air_forward.x * longitudinal_speed, 4.5 * delta)
@@ -1391,7 +1427,7 @@ func _try_grind(style_name: String = "50-50 GRIND") -> void:
 
 func _process_grind(delta: float) -> void:
 	grind_spark_clock += delta
-	if grind_spark_clock >= 0.16:
+	if grind_spark_clock >= 0.12:
 		grind_spark_clock = 0.0
 		_spawn_grind_sparks()
 	if queued_jump_type != "" or Input.is_action_just_pressed("ollie") or Input.is_action_just_pressed("nollie") or Input.is_action_just_pressed("brake") or movement_input.y < -0.72:
@@ -1452,6 +1488,7 @@ func _land(impact_speed: float) -> void:
 		_play_skate_sfx("landing", clampf(impact_speed / 18.0, 0.22, 0.85))
 		landed.emit(impact_speed)
 		_spawn_landing_dust(impact_speed)
+		_spawn_landing_sparks(impact_speed)
 	air_time = 0.0
 	combo_points = 0
 	combo_names.clear()
@@ -1501,33 +1538,74 @@ func _spawn_wheel_dust() -> void:
 func _spawn_grind_sparks() -> void:
 	var particles := GPUParticles3D.new()
 	particles.name = "Rail grind sparks"
-	particles.amount = 12
-	particles.lifetime = 0.22
+	particles.amount = 18
+	particles.lifetime = 0.26
 	particles.one_shot = true
 	particles.explosiveness = 1.0
 	var process := ParticleProcessMaterial.new()
 	process.direction = Vector3(0.0, 1.0, 0.0)
 	process.spread = 42.0
 	process.initial_velocity_min = 1.2
-	process.initial_velocity_max = 3.8
+	process.initial_velocity_max = 4.6
 	process.gravity = Vector3(0.0, -9.0, 0.0)
-	process.scale_min = 0.018
-	process.scale_max = 0.038
-	process.color = Color(1.0, 0.66, 0.24, 1.0)
+	process.scale_min = 0.022
+	process.scale_max = 0.045
+	var spark_color := Color("ffb45c")
+	match current_grind_style:
+		"NOSEGRIND": spark_color = Color("f0d18a")
+		"CROOKED GRIND": spark_color = Color("75d8c5")
+		"BLUNTSLIDE": spark_color = Color("f07858")
+	process.color = spark_color
 	particles.process_material = process
 	var spark_mesh := SphereMesh.new()
 	spark_mesh.radius = 0.018
 	spark_mesh.height = 0.036
 	var spark_material := StandardMaterial3D.new()
-	spark_material.albedo_color = Color(1.0, 0.70, 0.28)
+	spark_material.albedo_color = spark_color
 	spark_material.emission_enabled = true
-	spark_material.emission = Color(1.0, 0.42, 0.10)
+	spark_material.emission = spark_color
 	spark_material.emission_energy_multiplier = 2.2
 	spark_mesh.material = spark_material
 	particles.draw_pass_1 = spark_mesh
 	get_parent().add_child(particles)
 	particles.global_position = global_position + Vector3(0.0, 0.72, 0.0)
 	var timer := get_tree().create_timer(0.5)
+	timer.timeout.connect(func():
+		if is_instance_valid(particles):
+			particles.queue_free()
+	)
+
+func _spawn_landing_sparks(impact_speed: float) -> void:
+	var particles := GPUParticles3D.new()
+	particles.name = "Skateboard landing sparks"
+	particles.amount = 12 if impact_speed < 9.0 else 20
+	particles.lifetime = 0.19
+	particles.one_shot = true
+	particles.explosiveness = 0.96
+	particles.emitting = true
+	var process := ParticleProcessMaterial.new()
+	process.direction = Vector3(0.0, 0.58, 0.0)
+	process.spread = 74.0
+	process.initial_velocity_min = 0.7
+	process.initial_velocity_max = 2.1
+	process.gravity = Vector3(0.0, -8.0, 0.0)
+	process.scale_min = 0.012
+	process.scale_max = 0.028
+	process.color = Color("f0bb78")
+	particles.process_material = process
+	var mesh := SphereMesh.new()
+	mesh.radius = 0.018
+	mesh.height = 0.036
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color("f4c57f")
+	material.emission_enabled = true
+	material.emission = Color("ef9c4c")
+	material.emission_energy_multiplier = 1.5
+	mesh.material = material
+	particles.draw_pass_1 = mesh
+	get_parent().add_child(particles)
+	particles.global_position = global_position + Vector3(0.0, 0.15, 0.0)
+	var timer := get_tree().create_timer(0.45)
 	timer.timeout.connect(func():
 		if is_instance_valid(particles):
 			particles.queue_free()
@@ -1658,6 +1736,27 @@ func _update_pose(delta: float, grounded: bool) -> void:
 		board.position.y = lerpf(board.position.y, target_deck_height + pop_snap * 0.045, 1.0 - exp(-12.0 * delta))
 		skater_visual.rotation.y = lerp_angle(skater_visual.rotation.y, SKATE_STANCE_YAW + steering_yaw * 0.25, 1.0 - exp(-7.0 * delta))
 		skater_visual.rotation.z = lerpf(skater_visual.rotation.z, -steer_amount * 0.045, blend)
+	if grinding:
+		var grind_phase := sin(anim_clock * 7.2) * 0.035
+		match current_grind_style:
+			"NOSEGRIND":
+				board.rotation = Vector3(0.10 + grind_phase, 0.0, -0.10)
+				board.position.y = 0.145
+				if is_instance_valid(skater_visual):
+					skater_visual.rotation.z = lerpf(skater_visual.rotation.z, -0.055, 0.18)
+			"CROOKED GRIND":
+				board.rotation = Vector3(0.04, 0.22 + grind_phase, -0.12)
+				board.position.y = 0.145
+				if is_instance_valid(skater_visual):
+					skater_visual.rotation.z = lerpf(skater_visual.rotation.z, 0.07, 0.18)
+			"BLUNTSLIDE":
+				board.rotation = Vector3(0.16, 0.0, 0.34 + grind_phase)
+				board.position.y = 0.14
+				if is_instance_valid(skater_visual):
+					skater_visual.rotation.z = lerpf(skater_visual.rotation.z, -0.12, 0.18)
+			_:
+				board.rotation = Vector3(0.0, 0.0, grind_phase)
+				board.position.y = 0.16
 	if grounded and absf(longitudinal_speed) > 0.6:
 		board.rotation.x = lerpf(board.rotation.x, -0.025, 1.0 - exp(-8.0 * delta))
 	if using_imported_hero:

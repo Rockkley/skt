@@ -52,6 +52,10 @@ func _process(delta: float) -> void:
 		_toggle_pause()
 	session_time += delta
 	if is_instance_valid(menu_hero):
+		if is_instance_valid(camera) and not is_instance_valid(skater):
+			var orbit_phase := session_time * 0.055
+			camera.position = Vector3(27.0 + sin(orbit_phase) * 2.6, 18.0 + sin(orbit_phase * 0.7) * 0.45, 26.0 + cos(orbit_phase) * 2.6)
+			camera.look_at(Vector3(0.0, 0.9, -50.0), Vector3.UP)
 		menu_hero_clock += delta
 		if menu_hero_clock >= 0.14:
 			menu_hero_clock = fmod(menu_hero_clock, 0.14)
@@ -118,14 +122,14 @@ func _process(delta: float) -> void:
 		camera.rotation.z = lerpf(camera.rotation.z, desired_bank, 1.0 - exp(-5.5 * delta))
 		var trick_intensity: float = 1.0 if skater.trick_active else 0.0
 		var big_air_bonus := clampf(skater.air_time * 1.6, 0.0, 1.0) if airborne else 0.0
-		var desired_fov := 67.0 + speed_ratio * 4.5 + big_air_bonus * 2.2 + trick_intensity * 1.8
+		var desired_fov := 66.0 + speed_ratio * 8.0 + big_air_bonus * 3.2 + trick_intensity * 2.8
 		# Use the same stable critically damped step for FOV; avoid overshoot on
 		# the first rendered frame after a shader/import stall.
 		var fov_omega := 8.0
 		var fov_displacement := camera.fov - desired_fov
 		var fov_decay := exp(-fov_omega * delta)
 		var fov_temp := (camera_fov_velocity + fov_displacement * fov_omega) * delta
-		camera.fov = clampf(desired_fov + (fov_displacement + fov_temp) * fov_decay, 62.0, 76.0)
+		camera.fov = clampf(desired_fov + (fov_displacement + fov_temp) * fov_decay, 62.0, 80.0)
 		camera_fov_velocity = (camera_fov_velocity - fov_temp * fov_omega) * fov_decay
 		if is_instance_valid(speed_label):
 			speed_label.text = "%02d KM/H" % int(speed * 3.6)
@@ -195,13 +199,14 @@ func _build_lighting(level_id: int) -> void:
 	environment.background_mode = Environment.BG_SKY
 	environment.sky = sky
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	environment.ambient_light_energy = 0.76
+	environment.ambient_light_energy = 0.88
 	environment.reflected_light_source = Environment.REFLECTION_SOURCE_BG
 	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	environment.tonemap_exposure = 1.02
 	environment.glow_enabled = true
-	environment.glow_intensity = 0.20
-	environment.glow_strength = 0.50
+	environment.glow_intensity = 0.36
+	environment.glow_strength = 0.62
+	environment.glow_bloom = 0.08
 	environment.fog_enabled = true
 	environment.fog_mode = Environment.FOG_MODE_DEPTH
 	environment.fog_light_color = Color("9eacb3")
@@ -209,8 +214,8 @@ func _build_lighting(level_id: int) -> void:
 	environment.fog_depth_end = 220.0
 	environment.adjustment_enabled = true
 	environment.adjustment_brightness = 1.02
-	environment.adjustment_contrast = 1.08
-	environment.adjustment_saturation = 1.10
+	environment.adjustment_contrast = 1.12
+	environment.adjustment_saturation = 1.16
 	world_environment = WorldEnvironment.new()
 	world_environment.environment = environment
 	add_child(world_environment)
@@ -220,9 +225,9 @@ func _build_lighting(level_id: int) -> void:
 	sun.light_color = [Color("ffe2c0"), Color("ffd2aa"), Color("d6dce5"), Color("ffe0b8")][level_id]
 	sun.light_energy = 1.15 if level_id != 1 else 0.68
 	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 76.0
-	sun.shadow_bias = 0.055
-	sun.shadow_normal_bias = 1.2
+	sun.directional_shadow_max_distance = 56.0
+	sun.shadow_bias = 0.038
+	sun.shadow_normal_bias = 0.95
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	add_child(sun)
 
@@ -778,10 +783,14 @@ func _on_joystick_flicked(direction: Vector2) -> void:
 	if is_instance_valid(skater) and skater.has_method("handle_joystick_flick"):
 		skater.call("handle_joystick_flick", direction)
 		Input.vibrate_handheld(18, 0.18)
-	if is_instance_valid(trick_joystick) and is_instance_valid(skater) and not skater.is_on_floor():
-		var trick: Dictionary = skater.call("_resolve_air_trick", direction)
-		if trick_joystick.has_method("set_preview"):
+	if is_instance_valid(trick_joystick) and is_instance_valid(skater) and trick_joystick.has_method("set_preview"):
+		if not skater.is_on_floor():
+			var trick: Dictionary = skater.call("_resolve_air_trick", direction)
 			trick_joystick.call("set_preview", str(trick.get("name", "")))
+		else:
+			var grind_preview := str(skater.call("get_grind_preview", direction))
+			if not grind_preview.is_empty():
+				trick_joystick.call("set_preview", grind_preview)
 
 func _on_score_changed(total: int, trick: String, points: int) -> void:
 	score = total
