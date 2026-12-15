@@ -1411,14 +1411,15 @@ func _build_panorama() -> void:
 	lit_windows.emission_energy_multiplier = 0.42
 	var far_material := _mat(Color("56616a"), 1.0)
 	for side in [-1.0, 1.0]:
+		var side_value: float = float(side)
 		for index in range(8):
 			var z := -10.0 - float(index) * 18.0
 			var width := 7.0 + float(index % 3) * 2.0
 			var height := 9.0 + float((index * 7 + level_id * 5) % 13)
 			var depth := 5.0 + float(index % 2) * 2.0
-			var x := side * (61.0 + float(index % 2) * 5.0)
+			var x: float = side_value * (61.0 + float(index % 2) * 5.0)
 			_add_panorama_box("District backdrop building %02d" % index, Vector3(width, height, depth), Vector3(x, height * 0.5 - 0.05, z), skyline_material)
-			var face_x := x - side * (width * 0.5 + 0.025)
+			var face_x: float = x - side_value * (width * 0.5 + 0.025)
 			for floor_index in range(2, mini(5, int(height / 3.2))):
 				var window_z := z
 				_add_panorama_box("Backdrop lit window", Vector3(0.055, 0.20, depth * 0.58), Vector3(face_x, float(floor_index) * 2.5, window_z), lit_windows)
@@ -1533,7 +1534,7 @@ func _add_access_stair_set(set_name: String, center_x: float, entry_z: float, wi
 		rail.material_override = metal
 		rail.position = Vector3(side * (width * 0.5 + 0.18), total_rise * 0.5 + 0.84, entry_z - total_depth * 0.5)
 		rail.rotation.x = rail_angle
-		trail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		rail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		stair_root.add_child(rail)
 		for post_index in [0, 3, step_count - 1]:
 			var post := MeshInstance3D.new()
