@@ -1,0 +1,102 @@
+name: NEON PUSH REBUILT Android
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "neon_push_rebuilt/**"
+      - ".github/workflows/neon-push-rebuilt.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  android:
+    name: Test and export new procedural skate game
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Android SDK packages
+        run: |
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
+          if [ -z "$SDKMANAGER" ]; then echo "sdkmanager was not found"; exit 1; fi
+          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" "platform-tools" "platforms;android-36" "build-tools;36.1.0" "ndk;29.0.14206865" "cmake;3.22.1"
+
+      - name: Install Godot 4.8 and export templates
+        run: |
+          set -euo pipefail
+          curl -fL "https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip" -o godot.zip
+          unzip -q godot.zip -d godot-bin
+          GODOT_BIN="$(find "$PWD/godot-bin" -type f -name 'Godot_v4.8-stable_linux.x86_64' -print -quit)"
+          test -n "$GODOT_BIN"
+          chmod +x "$GODOT_BIN"
+          echo "GODOT_BIN=$GODOT_BIN" >> "$GITHUB_ENV"
+          curl -fL "https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_export_templates.tpz" -o templates.tpz
+          mkdir templates-unpacked
+          unzip -q templates.tpz -d templates-unpacked
+          TEMPLATE_DIR="$HOME/.local/share/godot/export_templates/4.8.stable"
+          mkdir -p "$TEMPLATE_DIR"
+          cp -a templates-unpacked/templates/. "$TEMPLATE_DIR/"
+          test -s "$TEMPLATE_DIR/android_debug.apk"
+
+      - name: Configure Android signing
+        run: |
+          mkdir -p "$HOME/.android" "$HOME/.config/godot"
+          keytool -genkeypair -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          cat > "$HOME/.config/godot/editor_settings-4.tres" <<EOF2
+          [gd_resource type="EditorSettings" format=3]
+          [resource]
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          export/android/java_sdk_path = "$JAVA_HOME"
+          export/android/debug_keystore = "$HOME/.android/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_password = "android"
+          EOF2
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_PATH=$HOME/.android/debug.keystore" >> "$GITHUB_ENV"
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey" >> "$GITHUB_ENV"
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android" >> "$GITHUB_ENV"
+
+      - name: Import and validate clean project
+        run: |
+          "$GODOT_BIN" --headless --editor --path neon_push_rebuilt --quit --import
+
+      - name: Parse all new game scripts
+        run: |
+          timeout 30s "$GODOT_BIN" --headless --path neon_push_rebuilt --script res://tests/rebuild_smoke.gd
+
+      - name: Export Android APK
+        run: |
+          mkdir -p neon_push_rebuilt/build
+          "$GODOT_BIN" --headless --path neon_push_rebuilt --export-debug "Android" build/neon_push_rebuilt.apk
+          test -s neon_push_rebuilt/build/neon_push_rebuilt.apk
+          ls -lh neon_push_rebuilt/build/neon_push_rebuilt.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: neon-push-rebuilt-apk
+          path: neon_push_rebuilt/build/neon_push_rebuilt.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish APK release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="neon-push-rebuilt-${GITHUB_SHA::7}"
+          gh release create "$TAG" neon_push_rebuilt/build/neon_push_rebuilt.apk \
+            --title "NEON PUSH REBUILT Android ${GITHUB_SHA::7}" \
+            --notes "New procedural Godot 4.8 skate arcade. This is a clean project, separate from the legacy game."
