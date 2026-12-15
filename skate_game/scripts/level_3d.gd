@@ -1372,7 +1372,7 @@ func _build_skate_culture_details() -> void:
 	var zone_z := [-13.0, -39.0, -66.0, -94.0, -119.0]
 	var zone_names := ["01 / ENTRY", "02 / STREET", "03 / TRANSFER", "04 / MAIN LINE", "05 / OUTRUN"]
 	for index in range(zone_z.size()):
-		var z := zone_z[index]
+		var z: float = float(zone_z[index])
 		_add_ground_marking("Spot boundary paint", Vector3(38.0, 0.018, 0.095), Vector3(0.0, 0.018, z), accent)
 		_add_detail_label("Spot zone stencil %02d" % index, zone_names[index], Vector3(20.0, 0.055, z - 2.4), 17, accent.albedo_color)
 		var markers: Array[Vector3] = []
@@ -1381,7 +1381,7 @@ func _build_skate_culture_details() -> void:
 			markers.append(Vector3(side * 18.5, 0.028, z + 1.0))
 		_add_instanced_detail_boxes("Spot reflective marker pair %02d" % index, Vector3(0.22, 0.035, 0.12), _mat(Color("f3dfb6"), 0.36, 0.22), markers)
 
-	var edge_color := [Color("f1b46e"), Color("ed6c66"), Color("e8af60"), Color("8eb7c5")][level_id]
+	var edge_color: Color = [Color("f1b46e"), Color("ed6c66"), Color("e8af60"), Color("8eb7c5")][level_id]
 	var led_material := StandardMaterial3D.new()
 	led_material.albedo_color = edge_color
 	led_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
