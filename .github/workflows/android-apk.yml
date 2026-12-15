@@ -2,7 +2,7 @@ name: Build Android APK
 
 on:
   push:
-    branches: ["feature/**"]
+    branches: ["main", "feature/**"]
     paths:
       - "skate_game/**"
       - ".github/workflows/android-apk.yml"

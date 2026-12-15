@@ -296,6 +296,7 @@ func _show_menu() -> void:
 
 	# Brand block.
 	var crown := Label.new()
+	crown.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	crown.position = Vector2(54, 28)
 	crown.size = Vector2(460, 26)
 	crown.text = "♛"
@@ -303,6 +304,7 @@ func _show_menu() -> void:
 	crown.add_theme_color_override("font_color", Color("ffc76d"))
 	root.add_child(crown)
 	var title := Label.new()
+	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	title.position = Vector2(48, 47)
 	title.size = Vector2(540, 148)
 	title.text = "NEON\nPUSH"
@@ -313,6 +315,7 @@ func _show_menu() -> void:
 	title.add_theme_constant_override("shadow_offset_y", 6)
 	root.add_child(title)
 	var subtitle := Label.new()
+	subtitle.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	subtitle.position = Vector2(62, 190)
 	subtitle.size = Vector2(430, 32)
 	subtitle.text = "SKATE ARCADE  /  STREET CULTURE"
@@ -335,6 +338,7 @@ func _show_menu() -> void:
 	root.add_child(menu_hero)
 
 	var tagline := Label.new()
+	tagline.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tagline.position = Vector2(54.0, 805.0)
 	tagline.size = Vector2(500.0, 34.0)
 	tagline.text = "BUILD SPEED.  POP HIGHER.  OWN THE SPOT."
@@ -342,6 +346,7 @@ func _show_menu() -> void:
 	tagline.add_theme_color_override("font_color", Color("f5d7c9"))
 	root.add_child(tagline)
 	var score_caption := Label.new()
+	score_caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	score_caption.position = Vector2(54.0, 850.0)
 	score_caption.size = Vector2(240.0, 24.0)
 	score_caption.text = "PERSONAL BEST"
@@ -349,6 +354,7 @@ func _show_menu() -> void:
 	score_caption.add_theme_color_override("font_color", Color("c3a9b8"))
 	root.add_child(score_caption)
 	var score_value := Label.new()
+	score_value.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	score_value.position = Vector2(54.0, 868.0)
 	score_value.size = Vector2(260.0, 32.0)
 	score_value.text = "%07d" % score
@@ -379,6 +385,7 @@ func _show_menu() -> void:
 		nav_x += 151.0
 
 	var section := Label.new()
+	section.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	section.position = Vector2(668.0, 112.0)
 	section.size = Vector2(720.0, 48.0)
 	section.text = "SELECT YOUR SPOT"
@@ -386,6 +393,7 @@ func _show_menu() -> void:
 	section.add_theme_color_override("font_color", Color("fff0e9"))
 	root.add_child(section)
 	var section_subtitle := Label.new()
+	section_subtitle.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	section_subtitle.position = Vector2(670.0, 151.0)
 	section_subtitle.size = Vector2(740.0, 28.0)
 	section_subtitle.text = "FOUR LOCATIONS  /  TWENTY SKATE LINES  /  NO LIMITS"
@@ -601,6 +609,7 @@ func _build_hud() -> void:
 	hud_layer.add_child(root)
 
 	var top_panel := PanelContainer.new()
+	top_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top_panel.position = Vector2(20, 50)
 	top_panel.size = Vector2(340, 102)
 	var style := StyleBoxFlat.new()
@@ -634,6 +643,7 @@ func _build_hud() -> void:
 	top.add_child(lap_label)
 
 	speed_label = Label.new()
+	speed_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	speed_label.position = Vector2(20, 164)
 	speed_label.size = Vector2(190, 38)
 	speed_label.add_theme_font_size_override("font_size", 22)
@@ -641,17 +651,20 @@ func _build_hud() -> void:
 	root.add_child(speed_label)
 
 	var speed_meter_bg := ColorRect.new()
+	speed_meter_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	speed_meter_bg.position = Vector2(20, 204)
 	speed_meter_bg.size = Vector2(176, 7)
 	speed_meter_bg.color = Color(0.06, 0.09, 0.10, 0.72)
 	root.add_child(speed_meter_bg)
 	speed_meter = ColorRect.new()
+	speed_meter.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	speed_meter.position = Vector2(20, 204)
 	speed_meter.size = Vector2.ZERO
 	speed_meter.color = Color("e8b16d")
 	root.add_child(speed_meter)
 
 	var session_hint := Label.new()
+	session_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	session_hint.position = Vector2(20, 214)
 	session_hint.size = Vector2(290, 24)
 	session_hint.text = "CARVE  ·  POP  ·  COMBO"
@@ -660,6 +673,7 @@ func _build_hud() -> void:
 	root.add_child(session_hint)
 
 	combo_label = Label.new()
+	combo_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	combo_label.position = Vector2(20, 238)
 	combo_label.size = Vector2(220, 24)
 	combo_label.text = "COMBO  x1.0"
@@ -668,6 +682,7 @@ func _build_hud() -> void:
 	root.add_child(combo_label)
 
 	state_label = Label.new()
+	state_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	state_label.anchor_left = 1.0
 	state_label.anchor_right = 1.0
 	state_label.position = Vector2(-218, 74)
@@ -679,6 +694,7 @@ func _build_hud() -> void:
 	root.add_child(state_label)
 
 	trick_label = Label.new()
+	trick_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	trick_label.anchor_left = 0.28
 	trick_label.anchor_right = 0.72
 	trick_label.anchor_top = 0.09
@@ -742,6 +758,7 @@ func _build_hud() -> void:
 	root.add_child(trick_joystick)
 
 	var stick_hint := Label.new()
+	stick_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stick_hint.anchor_left = 0.35
 	stick_hint.anchor_right = 0.65
 	stick_hint.anchor_top = 1.0

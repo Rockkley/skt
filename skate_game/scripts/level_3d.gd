@@ -64,6 +64,8 @@ func configure(id: int) -> void:
 	_build_skate_culture_details()
 	_build_neon_landmarks()
 	_build_wet_asphalt_patches()
+	_build_stair_features()
+	_build_panorama()
 
 func _load_kenney_model(asset_name: String) -> PackedScene:
 	if kenney_model_cache.has(asset_name):
@@ -306,46 +308,67 @@ func get_rail_near(position_value: Vector3, max_distance: float = 1.25) -> Dicti
 	return best
 
 func _add_ramp(name_value: String, size: Vector3, position_value: Vector3, pitch: float, material: Material) -> void:
+	# The course runs +Z to -Z: the rider must meet the low edge and climb the
+	# inclined face, never a vertical end wall.
+	var ramp_height := maxf(size.y, minf(size.z * 0.26, 1.40))
+	var half_width := size.x * 0.5
+	var half_depth := size.z * 0.5
+	var half_height := ramp_height * 0.5
 	var body := StaticBody3D.new()
 	body.name = name_value
-	body.position = position_value
+	body.position = Vector3(position_value.x, position_value.y + (ramp_height - size.y) * 0.5, position_value.z)
 	body.collision_layer = 1
 	body.collision_mask = 1
+	body.set_meta("ramp_entry_from_positive_z", true)
+	body.set_meta("ramp_height", ramp_height)
 	add_child(body)
-	var half_width := size.x * 0.5
-	var half_height := size.y * 0.5
-	var half_depth := size.z * 0.5
-	var high_z := -half_depth if pitch > 0.0 else half_depth
-	# Six vertices form a solid wedge: a flat ground footprint and one
-	# continuous inclined riding surface. This replaces the old solid box,
-	# which behaved like a wall when the skater approached it from the side.
 	var wedge := ConvexPolygonShape3D.new()
 	wedge.points = PackedVector3Array([
 		Vector3(-half_width, -half_height, -half_depth),
-		Vector3( half_width, -half_height, -half_depth),
-		Vector3(-half_width, -half_height,  half_depth),
-		Vector3( half_width, -half_height,  half_depth),
-		Vector3(-half_width,  half_height, high_z),
-		Vector3( half_width,  half_height, high_z)
+		Vector3(half_width, -half_height, -half_depth),
+		Vector3(-half_width, -half_height, half_depth),
+		Vector3(half_width, -half_height, half_depth),
+		Vector3(-half_width, half_height, -half_depth),
+		Vector3(half_width, half_height, -half_depth)
 	])
 	var collider := CollisionShape3D.new()
 	collider.name = "Inclined wedge collision"
 	collider.shape = wedge
 	body.add_child(collider)
-	var imported := _add_kenney_visual(
-		body, _ramp_asset_for_name(name_value), "Imported skate transition",
-		size, Vector3(0.0, -half_height, 0.0)
-	)
-	if imported == null:
-		# The fallback is visual only; the collision remains the same wedge.
-		var fallback := MeshInstance3D.new()
-		fallback.name = "Ramp visual fallback"
-		var fallback_mesh := BoxMesh.new()
-		fallback_mesh.size = size
-		fallback.mesh = fallback_mesh
-		fallback.material_override = material
-		fallback.position = Vector3(0.0, -half_height, 0.0)
-		body.add_child(fallback)
+	var low_left := Vector3(-half_width, -half_height, half_depth)
+	var low_right := Vector3(half_width, -half_height, half_depth)
+	var high_left := Vector3(-half_width, half_height, -half_depth)
+	var high_right := Vector3(half_width, half_height, -half_depth)
+	var base_left := Vector3(-half_width, -half_height, -half_depth)
+	var base_right := Vector3(half_width, -half_height, -half_depth)
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var triangles: Array[PackedVector3Array] = [
+		PackedVector3Array([low_left, low_right, high_right, low_left, high_right, high_left]),
+		PackedVector3Array([low_left, base_right, base_left, low_left, low_right, base_right]),
+		PackedVector3Array([low_left, high_left, base_left]),
+		PackedVector3Array([low_right, base_right, high_right]),
+		PackedVector3Array([base_left, high_left, high_right, base_left, high_right, base_right])
+	]
+	for triangle in triangles:
+		for vertex in triangle:
+			surface.add_vertex(vertex)
+	surface.generate_normals()
+	var ramp_visual := MeshInstance3D.new()
+	ramp_visual.name = "Ramp riding surface"
+	ramp_visual.mesh = surface.commit()
+	ramp_visual.material_override = material
+	ramp_visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	body.add_child(ramp_visual)
+	var coping := MeshInstance3D.new()
+	coping.name = "Ramp coping"
+	var coping_mesh := BoxMesh.new()
+	coping_mesh.size = Vector3(size.x + 0.05, 0.045, 0.09)
+	coping.mesh = coping_mesh
+	coping.material_override = metal
+	coping.position = Vector3(0.0, half_height - 0.018, -half_depth + 0.025)
+	coping.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	body.add_child(coping)
 	functional_ramp_count += 1
 
 func _add_ledge(x: float, z: float, length: float, height: float = 0.48) -> void:
@@ -1365,6 +1388,162 @@ func _build_wet_asphalt_patches() -> void:
 		add_child(patch)
 
 
+
+func _add_panorama_box(node_name: String, size: Vector3, position_value: Vector3, material: Material) -> MeshInstance3D:
+	var instance := MeshInstance3D.new()
+	instance.name = node_name
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	instance.mesh = mesh
+	instance.material_override = material
+	instance.position = position_value
+	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(instance)
+	return instance
+
+func _build_panorama() -> void:
+	# District-specific skyline layers make the level read as a location, not a grey test plane.
+	var skyline_material := _mat([Color("33434d"), Color("293640"), Color("343b3d"), Color("43505a")][level_id], 0.96)
+	var lit_windows := _mat([Color("e9b47b"), Color("eaa0a0"), Color("efba78"), Color("d7d8b3")][level_id], 0.48)
+	lit_windows.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	lit_windows.emission_enabled = true
+	lit_windows.emission = lit_windows.albedo_color
+	lit_windows.emission_energy_multiplier = 0.42
+	var far_material := _mat(Color("56616a"), 1.0)
+	for side in [-1.0, 1.0]:
+		for index in range(8):
+			var z := -10.0 - float(index) * 18.0
+			var width := 7.0 + float(index % 3) * 2.0
+			var height := 9.0 + float((index * 7 + level_id * 5) % 13)
+			var depth := 5.0 + float(index % 2) * 2.0
+			var x := side * (61.0 + float(index % 2) * 5.0)
+			_add_panorama_box("District backdrop building %02d" % index, Vector3(width, height, depth), Vector3(x, height * 0.5 - 0.05, z), skyline_material)
+			var face_x := x - side * (width * 0.5 + 0.025)
+			for floor_index in range(2, mini(5, int(height / 3.2))):
+				var window_z := z - depth * 0.5 - 0.035
+				_add_panorama_box("Backdrop lit window", Vector3(0.055, 0.20, depth * 0.58), Vector3(face_x, float(floor_index) * 2.5, window_z), lit_windows)
+	for index in range(15):
+		var x := -92.0 + float(index) * 13.0
+		var height := 12.0 + float((index * 11 + level_id * 3) % 18)
+		_add_panorama_box("Far skyline silhouette", Vector3(9.0, height, 4.0), Vector3(x, height * 0.5 - 0.2, -174.0), far_material)
+	match level_id:
+		0:
+			var water := MeshInstance3D.new()
+			water.name = "Coastal ocean panorama"
+			var water_mesh := PlaneMesh.new()
+			water_mesh.size = Vector2(125.0, 190.0)
+			water.mesh = water_mesh
+			water.position = Vector3(-126.0, -0.045, -64.0)
+			water.material_override = _mat(Color("315b68"), 0.26, 0.42)
+			water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(water)
+			for index in range(7):
+				_add_panorama_box("Coastal pier silhouette", Vector3(0.16, 4.0 + float(index % 3), 0.16), Vector3(-82.0 - float(index) * 5.0, 2.0, -20.0 - float(index) * 20.0), wood)
+		1:
+			for index in range(5):
+				_add_panorama_box("City rooftop water tank", Vector3(2.5, 1.4, 2.5), Vector3(66.0 + float(index % 2) * 7.0, 12.0 + float(index % 3), -26.0 - float(index) * 27.0), metal)
+		2:
+			for index in range(5):
+				var container_color := _mat([Color("a95b43"), Color("455d68"), Color("b37b45")][index % 3], 0.9)
+				_add_panorama_box("Distant freight container", Vector3(8.0, 2.8, 5.0), Vector3(-70.0 + float(index % 2) * 12.0, 1.4, -31.0 - float(index) * 27.0), container_color)
+		3:
+			var mountain_material := _mat(Color("65776e"), 1.0)
+			for index in range(6):
+				var mountain := MeshInstance3D.new()
+				mountain.name = "Distant ridge peak"
+				var peak_mesh := CylinderMesh.new()
+				peak_mesh.top_radius = 0.15
+				peak_mesh.bottom_radius = 16.0 + float(index % 3) * 4.0
+				peak_mesh.height = 25.0 + float(index % 2) * 9.0
+				peak_mesh.radial_segments = 7
+				mountain.mesh = peak_mesh
+				mountain.material_override = mountain_material
+				mountain.position = Vector3(-94.0 + float(index) * 36.0, peak_mesh.height * 0.5 - 1.0, -118.0 - float(index % 2) * 24.0)
+				mountain.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				add_child(mountain)
+
+func _build_stair_features() -> void:
+	match level_id:
+		0: _add_stair_set("Boardwalk access stairs", -38.0, -42.0, 5.0, 8, 0.16, 0.43)
+		1: _add_stair_set("Metro access stairs", 38.0, -48.0, 5.0, 9, 0.17, 0.42)
+		2: _add_stair_set("Freight loading stairs", -38.0, -63.0, 5.2, 8, 0.19, 0.45)
+		3: _add_stair_set("Ridge overlook stairs", 36.0, -78.0, 5.0, 10, 0.16, 0.46)
+
+func _add_stair_set(set_name: String, center_x: float, entry_z: float, width: float, step_count: int, step_height: float, tread_depth: float) -> void:
+	var stair_root := Node3D.new()
+	stair_root.name = set_name
+	stair_root.position = Vector3(center_x, 0.0, 0.0)
+	stair_root.set_meta("step_count", step_count)
+	add_child(stair_root)
+	for index in range(step_count):
+		var rise := float(index + 1) * step_height
+		var step := StaticBody3D.new()
+		step.name = "Step %02d" % (index + 1)
+		step.position = Vector3(0.0, rise * 0.5, entry_z - (float(index) + 0.5) * tread_depth)
+		step.collision_layer = 1
+		step.collision_mask = 1
+		stair_root.add_child(step)
+		var step_mesh := BoxMesh.new()
+		step_mesh.size = Vector3(width, rise, tread_depth + 0.025)
+		var visual := MeshInstance3D.new()
+		visual.name = "Concrete tread"
+		visual.mesh = step_mesh
+		visual.material_override = concrete
+		visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		step.add_child(visual)
+		var shape := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = step_mesh.size
+		shape.shape = box
+		step.add_child(shape)
+		var nosing := MeshInstance3D.new()
+		var nosing_mesh := BoxMesh.new()
+		nosing_mesh.size = Vector3(width + 0.04, 0.035, 0.055)
+		nosing.mesh = nosing_mesh
+		nosing.material_override = metal
+		nosing.position = Vector3(0.0, rise * 0.5 + 0.018, -tread_depth * 0.5)
+		nosing.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		step.add_child(nosing)
+	var total_depth := float(step_count) * tread_depth
+	var total_rise := float(step_count) * step_height
+	var landing := StaticBody3D.new()
+	landing.name = "Upper landing"
+	landing.position = Vector3(0.0, total_rise + 0.10, entry_z - total_depth - 0.52)
+	landing.collision_layer = 1
+	landing.collision_mask = 1
+	stair_root.add_child(landing)
+	var landing_mesh := BoxMesh.new()
+	landing_mesh.size = Vector3(width, 0.20, 1.05)
+	var landing_visual := MeshInstance3D.new()
+	landing_visual.mesh = landing_mesh
+	landing_visual.material_override = dark_concrete
+	landing.add_child(landing_visual)
+	var landing_shape := CollisionShape3D.new()
+	var landing_box := BoxShape3D.new()
+	landing_box.size = landing_mesh.size
+	landing_shape.shape = landing_box
+	landing.add_child(landing_shape)
+	var rail_length := sqrt(total_depth * total_depth + total_rise * total_rise)
+	var rail_angle := -atan2(total_rise, total_depth)
+	for side in [-1.0, 1.0]:
+		var rail := MeshInstance3D.new()
+		var rail_mesh := BoxMesh.new()
+		rail_mesh.size = Vector3(0.085, 0.085, rail_length)
+		rail.mesh = rail_mesh
+		rail.material_override = metal
+		rail.position = Vector3(side * (width * 0.5 + 0.18), total_rise * 0.5 + 0.84, entry_z - total_depth * 0.5)
+		rail.rotation.x = rail_angle
+		trail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		stair_root.add_child(rail)
+		for post_index in [0, 3, step_count - 1]:
+			var post := MeshInstance3D.new()
+			var post_mesh := BoxMesh.new()
+			post_mesh.size = Vector3(0.075, 0.90, 0.075)
+			post.mesh = post_mesh
+			post.material_override = metal
+			post.position = Vector3(side * (width * 0.5 + 0.18), float(post_index) * step_height + 0.45, entry_z - (float(post_index) + 0.5) * tread_depth)
+			post.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			stair_root.add_child(post)
 
 func _build_skate_culture_details() -> void:
 	# Venue-specific art direction: readable spot markers, animated spectators

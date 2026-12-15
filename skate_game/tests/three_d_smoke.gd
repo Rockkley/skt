@@ -721,80 +721,35 @@ func _run_test() -> void:
 	found_skater.set("trick_active", false)
 
 	found_skater.call("_trigger_bail", "SMOKE TEST FALL", Vector3(0.0, 0.0, -8.0))
-	var simulator: PhysicalBoneSimulator3D
-	var physical_nodes: Array[Node] = []
-	# Wait for the skater script to finish mapping bones and actually start simulation.
-	var ragdoll_ready := false
-	for wait_frame in range(40):
-		await process_frame
-		simulator = found_skater.get("ragdoll_simulator") as PhysicalBoneSimulator3D
-		ragdoll_ready = bool(found_skater.get("ragdoll_ready"))
-		if ragdoll_ready:
-			break
-	if simulator == null or not simulator.is_inside_tree():
-		push_error("3D smoke test: PhysicalBoneSimulator3D was not created")
+	await process_frame
+	if visual_root.get_parent() != found_skater:
+		push_error("3D smoke test: wipeout detached the skinned hero from the player root")
 		quit(1)
 		return
-	if not ragdoll_ready or not simulator.active:
-		push_error("3D smoke test: ragdoll coroutine did not finish or physics simulation stayed inactive")
+	if found_skater.get("ragdoll_simulator") != null or found_skater.get("ragdoll_instance") != null:
+		push_error("3D smoke test: gameplay wipeout unexpectedly created a loose ragdoll")
 		quit(1)
 		return
-	physical_nodes = simulator.find_children("*", "PhysicalBone3D", true, false)
-	var mapped_count := 0
-	var mapped_ragdoll_names: Dictionary = {}
-	for physical_node in physical_nodes:
-		var physical := physical_node as PhysicalBone3D
-		if physical.get_bone_id() >= 0:
-			mapped_count += 1
-			var normalized_name := str(found_skater.call("_canonical_bone_name", str(physical.get("bone_name"))))
-			mapped_ragdoll_names[normalized_name] = physical
-	var active_physical_bones: Array = found_skater.get("ragdoll_physical_bones")
-	var required_ragdoll_names: Array = [
-		"hips", "spine", "spine1", "spine2", "head",
-		"leftupleg", "rightupleg", "leftleg", "rightleg", "leftfoot", "rightfoot",
-		"leftarm", "rightarm", "leftforearm", "rightforearm"
-	]
-	if physical_nodes.size() != required_ragdoll_names.size() or mapped_count != required_ragdoll_names.size() or active_physical_bones.size() != required_ragdoll_names.size():
-		push_error("3D smoke test: ragdoll must contain exactly the 15 major anatomical bodies; nodes=" + str(physical_nodes.size()) + " mapped=" + str(mapped_count) + " active=" + str(active_physical_bones.size()))
+	if not bool(found_skater.get("bailed_state")) or not bool(found_skater.get("skater_visual").visible):
+		push_error("3D smoke test: stable wipeout did not preserve the visible intact skater")
 		quit(1)
 		return
-	for required_name in required_ragdoll_names:
-		if not mapped_ragdoll_names.has(required_name):
-			push_error("3D smoke test: ragdoll is missing required anatomical bone: " + str(required_name))
-			quit(1)
-			return
-	for spine_name in ["spine", "spine1", "spine2"]:
-		var spine_body := mapped_ragdoll_names[spine_name] as PhysicalBone3D
-		if spine_body.get_joint_type() != PhysicalBone3D.JOINT_TYPE_CONE:
-			push_error("3D smoke test: spine segment is not constrained by a cone joint: " + spine_name)
-			quit(1)
-			return
-		var spine_swing := float(spine_body.get("joint_constraints/swing_span"))
-		var spine_twist := float(spine_body.get("joint_constraints/twist_span"))
-		if spine_swing < 15.0 or spine_swing > 28.0 or spine_twist < 10.0 or spine_twist > 22.0:
-			push_error("3D smoke test: spine joint limits are too loose or invalid: " + spine_name + " swing=" + str(spine_swing) + " twist=" + str(spine_twist))
-			quit(1)
-			return
-	var ragdoll_root := found_skater.get("ragdoll_instance") as Node3D
-	if ragdoll_root == null or visual_root.get_parent() != ragdoll_root:
-		push_error("3D smoke test: original skinned mesh is not attached to ragdoll")
+	if authored_player.current_animation != "fall":
+		push_error("3D smoke test: authored fall animation did not remain on the skinned character")
 		quit(1)
 		return
-
-	# Let deferred momentum transfer reach the ragdoll before removing it.
-	await physics_frame
 	found_skater.call("_respawn")
 	await physics_frame
 	if visual_root.get_parent() != found_skater:
-		push_error("3D smoke test: skater mesh did not return to board")
+		push_error("3D smoke test: skater mesh did not remain attached after respawn")
 		quit(1)
 		return
 	if bool(found_skater.get("bailed_state")):
-		push_error("3D smoke test: skater stayed in ragdoll state after respawn")
+		push_error("3D smoke test: skater stayed in wipeout state after respawn")
 		quit(1)
 		return
 	if not bool(found_skater.get("recovery_animation_ready")) or not bool(found_skater.get("recovery_active")):
-		push_error("3D smoke test: authored ground-get-up recovery did not start after ragdoll respawn")
+		push_error("3D smoke test: authored ground-get-up recovery did not start after wipeout respawn")
 		quit(1)
 		return
 	var recovery_player := found_skater.get("recovery_animation_player") as AnimationPlayer

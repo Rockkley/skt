@@ -152,8 +152,8 @@ func _ready() -> void:
 		skater_visual_home_transform = skater_visual.transform
 	_build_contact_shadow()
 	_build_rolling_audio()
-	floor_snap_length = 0.28
-	floor_max_angle = deg_to_rad(48.0)
+	floor_snap_length = 0.48
+	floor_max_angle = deg_to_rad(52.0)
 	motion_mode = CharacterBody3D.MOTION_MODE_GROUNDED
 
 func _setup_input() -> void:
@@ -1236,7 +1236,7 @@ func _physics_process(delta: float) -> void:
 		_update_longitudinal_speed(delta, throttle_input, brake_input, true)
 
 		var travel_sign := -1.0 if longitudinal_speed < -0.45 else 1.0
-		var turn_rate := lerpf(0.28, 0.78, speed_ratio)
+		var turn_rate := lerpf(0.55, 1.35, speed_ratio)
 		heading_yaw = wrapf(heading_yaw - steer_amount * turn_rate * travel_sign * delta, -TAU, TAU)
 		rotation.y = heading_yaw
 		var forward_direction := -global_transform.basis.z.normalized()
@@ -1795,17 +1795,24 @@ func _trigger_bail(reason: String, impact_velocity: Vector3 = Vector3.ZERO) -> v
 	collision_mask = 0
 	bail_clock = 2.45
 	_spawn_flying_board(inherited_velocity)
-	if using_imported_hero and is_instance_valid(hero_skeleton):
-		if authored_animation_ready:
-			_play_authored_skate_animation("fall", 0.035, 1.0)
-			_start_authored_fall_then_ragdoll.call_deferred(inherited_velocity)
-		else:
-			_spawn_skeletal_ragdoll(inherited_velocity)
-	else:
-		_spawn_fallback_ragdoll(inherited_velocity)
+	_play_stable_wipeout()
 	combo_points = 0
 	combo_names.clear()
 
+
+func _play_stable_wipeout() -> void:
+	# Keep the production skinned mesh intact. A free physical-bone takeover
+	# makes limbs stretch apart on mobile during collision spikes.
+	if not is_instance_valid(skater_visual):
+		return
+	skater_visual.visible = true
+	if using_imported_hero and authored_animation_ready and is_instance_valid(authored_animation_player):
+		if authored_animation_player.has_animation("fall"):
+			authored_animation_player.get_animation("fall").loop_mode = Animation.LOOP_NONE
+			_play_authored_skate_animation("fall", 0.04, 1.0)
+			return
+	skater_visual.position.y -= 0.24
+	skater_visual.rotation = Vector3(0.0, SKATE_STANCE_YAW, 1.20)
 
 func _start_authored_fall_then_ragdoll(inherited_velocity: Vector3) -> void:
 	# Let the authored fall motion establish the impact silhouette before the
