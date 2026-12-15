@@ -1420,7 +1420,7 @@ func _build_panorama() -> void:
 			_add_panorama_box("District backdrop building %02d" % index, Vector3(width, height, depth), Vector3(x, height * 0.5 - 0.05, z), skyline_material)
 			var face_x := x - side * (width * 0.5 + 0.025)
 			for floor_index in range(2, mini(5, int(height / 3.2))):
-				var window_z := z - depth * 0.5 - 0.035
+				var window_z := z
 				_add_panorama_box("Backdrop lit window", Vector3(0.055, 0.20, depth * 0.58), Vector3(face_x, float(floor_index) * 2.5, window_z), lit_windows)
 	for index in range(15):
 		var x := -92.0 + float(index) * 13.0

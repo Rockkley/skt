@@ -272,22 +272,28 @@ func _show_menu() -> void:
 
 	menu_layer = CanvasLayer.new()
 	menu_layer.layer = 20
+	menu_layer.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(menu_layer)
 	var root := Control.new()
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.process_mode = Node.PROCESS_MODE_ALWAYS
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	menu_layer.add_child(root)
 
 	# Cinematic tint and edge vignette keep the 3D scene readable beneath UI.
 	var tint := ColorRect.new()
+	tint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tint.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	tint.color = Color(0.025, 0.018, 0.045, 0.48)
 	root.add_child(tint)
 	var left_shade := ColorRect.new()
+	left_shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	left_shade.anchor_right = 0.43
 	left_shade.anchor_bottom = 1.0
 	left_shade.color = Color(0.012, 0.010, 0.026, 0.72)
 	root.add_child(left_shade)
 	var top_line := ColorRect.new()
+	top_line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top_line.position = Vector2(0.0, 92.0)
 	top_line.anchor_right = 1.0
 	top_line.offset_bottom = 1.0
@@ -405,6 +411,8 @@ func _show_menu() -> void:
 		_build_menu_level_card(root, i, Vector2(670.0, 198.0 + float(i) * 145.0), Vector2(850.0, 126.0))
 
 	var play_button := Button.new()
+	play_button.mouse_filter = Control.MOUSE_FILTER_STOP
+	play_button.process_mode = Node.PROCESS_MODE_ALWAYS
 	play_button.position = Vector2(1240.0, 806.0)
 	play_button.size = Vector2(286.0, 78.0)
 	play_button.text = "▶   DROP IN"
@@ -479,6 +487,8 @@ func _build_menu_level_card(root: Control, index: int, position_value: Vector2, 
 
 	var hit := Button.new()
 	hit.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	hit.mouse_filter = Control.MOUSE_FILTER_STOP
+	hit.process_mode = Node.PROCESS_MODE_ALWAYS
 	hit.flat = true
 	hit.focus_mode = Control.FOCUS_NONE
 	hit.pressed.connect(_select_menu_level.bind(index))
@@ -603,9 +613,12 @@ func _resume_game() -> void:
 func _build_hud() -> void:
 	hud_layer = CanvasLayer.new()
 	hud_layer.layer = 10
+	hud_layer.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(hud_layer)
 	var root := Control.new()
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.process_mode = Node.PROCESS_MODE_ALWAYS
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud_layer.add_child(root)
 
 	var top_panel := PanelContainer.new()
@@ -685,7 +698,7 @@ func _build_hud() -> void:
 	state_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	state_label.anchor_left = 1.0
 	state_label.anchor_right = 1.0
-	state_label.position = Vector2(-218, 74)
+	state_label.position = Vector2(-218, 112)
 	state_label.size = Vector2(110, 22)
 	state_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	state_label.text = "RIDE"
@@ -706,32 +719,44 @@ func _build_hud() -> void:
 	root.add_child(trick_label)
 
 	var pause_button := Button.new()
+	pause_button.name = "PauseButton"
 	pause_button.text = "Ⅱ"
-	pause_button.position = Vector2(0, 50)
 	pause_button.anchor_left = 1.0
 	pause_button.anchor_right = 1.0
-	pause_button.offset_left = -214
-	pause_button.offset_right = -126
-	pause_button.offset_bottom = 42
+	pause_button.offset_left = -306.0
+	pause_button.offset_right = -164.0
+	pause_button.offset_top = 22.0
+	pause_button.offset_bottom = 96.0
 	pause_button.focus_mode = Control.FOCUS_NONE
+	pause_button.mouse_filter = Control.MOUSE_FILTER_STOP
+	pause_button.process_mode = Node.PROCESS_MODE_ALWAYS
+	pause_button.z_index = 100
+	pause_button.add_theme_font_size_override("font_size", 24)
 	pause_button.pressed.connect(_toggle_pause)
 	root.add_child(pause_button)
 
 	var menu_button := Button.new()
+	menu_button.name = "MenuButton"
 	menu_button.text = "MENU"
-	menu_button.position = Vector2(0, 50)
 	menu_button.anchor_left = 1.0
 	menu_button.anchor_right = 1.0
-	menu_button.offset_left = -112
-	menu_button.offset_right = -20
-	menu_button.offset_bottom = 42
+	menu_button.offset_left = -150.0
+	menu_button.offset_right = -14.0
+	menu_button.offset_top = 22.0
+	menu_button.offset_bottom = 96.0
 	menu_button.focus_mode = Control.FOCUS_NONE
+	menu_button.mouse_filter = Control.MOUSE_FILTER_STOP
+	menu_button.process_mode = Node.PROCESS_MODE_ALWAYS
+	menu_button.z_index = 100
+	menu_button.add_theme_font_size_override("font_size", 16)
 	menu_button.pressed.connect(_show_menu)
 	root.add_child(menu_button)
 
 	# Two large multitouch sticks: left owns motion; right owns skate actions.
 	movement_joystick = MovementJoystick.new()
 	movement_joystick.name = "MovementJoystick"
+	movement_joystick.mouse_filter = Control.MOUSE_FILTER_STOP
+	movement_joystick.process_mode = Node.PROCESS_MODE_ALWAYS
 	movement_joystick.anchor_left = 0.0
 	movement_joystick.anchor_right = 0.0
 	movement_joystick.anchor_top = 1.0
@@ -745,6 +770,8 @@ func _build_hud() -> void:
 
 	trick_joystick = TrickJoystick.new()
 	trick_joystick.name = "TrickJoystick"
+	trick_joystick.mouse_filter = Control.MOUSE_FILTER_STOP
+	trick_joystick.process_mode = Node.PROCESS_MODE_ALWAYS
 	trick_joystick.anchor_left = 1.0
 	trick_joystick.anchor_right = 1.0
 	trick_joystick.anchor_top = 1.0

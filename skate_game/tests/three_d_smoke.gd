@@ -229,6 +229,48 @@ func _run_test() -> void:
 		push_error("3D smoke test: generated skate spot is incomplete")
 		quit(1)
 		return
+	var ramp := found_level.get_node_or_null("Promenade spine kicker") as StaticBody3D
+	if ramp == null or not bool(ramp.get_meta("ramp_entry_from_positive_z", false)):
+		push_error("3D smoke test: ramp does not expose the intended +Z approach")
+		quit(1)
+		return
+	var ramp_collision := ramp.get_node_or_null("Inclined wedge collision") as CollisionShape3D
+	var ramp_visual := ramp.get_node_or_null("Ramp riding surface") as MeshInstance3D
+	if ramp_collision == null or not ramp_collision.shape is ConvexPolygonShape3D or ramp_visual == null or ramp_visual.mesh == null:
+		push_error("3D smoke test: ramp collision and visible riding surface do not match")
+		quit(1)
+		return
+	if float(ramp.get_meta("ramp_height", 0.0)) < 1.0:
+		push_error("3D smoke test: launch ramp remains too shallow")
+		quit(1)
+		return
+	var stairs := found_level.get_node_or_null("Boardwalk access stairs") as Node3D
+	if stairs == null or int(stairs.get_meta("step_count", 0)) < 8 or stairs.get_child_count() < 9:
+		push_error("3D smoke test: collidable stair set is missing")
+		quit(1)
+		return
+	var backdrop := found_level.find_children("District backdrop building*", "MeshInstance3D", true, false)
+	var distant_skyline := found_level.find_children("Far skyline silhouette*", "MeshInstance3D", true, false)
+	if backdrop.size() < 12 or distant_skyline.size() < 12:
+		push_error("3D smoke test: venue panorama is incomplete")
+		quit(1)
+		return
+	var board_trail := found_skater.get_node_or_null("BoardTrail3D") as GPUParticles3D
+	if board_trail == null or board_trail.visible or board_trail.emitting:
+		push_error("3D smoke test: unwanted trailing ribbon is still active")
+		quit(1)
+		return
+	for button_name in ["PauseButton", "MenuButton"]:
+		var touch_button := main.find_child(button_name, true, false) as Button
+		if touch_button == null or touch_button.mouse_filter != Control.MOUSE_FILTER_STOP or touch_button.process_mode != Node.PROCESS_MODE_ALWAYS:
+			push_error("3D smoke test: top-right touch button is missing or blocked: " + button_name)
+			quit(1)
+			return
+		if touch_button.offset_right - touch_button.offset_left < 130.0 or touch_button.offset_bottom - touch_button.offset_top < 68.0:
+			push_error("3D smoke test: top-right touch button is too small: " + button_name)
+			quit(1)
+			return
+
 	if found_level.get_node_or_null("Promenade spine kicker") == null or int(found_level.get("spectator_count")) < 2:
 		push_error("3D smoke test: updated venue obstacle line or animated spectators are missing")
 		quit(1)
@@ -779,5 +821,5 @@ func _run_test() -> void:
 		quit(1)
 		return
 
-	print("3D smoke test passed: imported skate clips, ground recovery, board, camera and full skinned ragdoll/respawn")
+	print("3D smoke test passed: ramps, panorama, stairs, touch controls, stable wipeout and recovery")
 	quit(0)
