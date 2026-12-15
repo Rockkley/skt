@@ -1129,10 +1129,15 @@ func handle_joystick_flick(direction: Vector2) -> void:
 	if sector == Vector2.ZERO:
 		return
 	if grinding:
-		var revised_style := str(trick_system.call("resolve_grind_style_from_sector", sector))
-		if not revised_style.is_empty():
-			current_grind_style = revised_style
-			message_changed.emit(current_grind_style + "  ·  KEEP YOUR LINE")
+		if absf(sector.x) < 0.1 and sector.y < -0.5:
+			queued_jump_type = "OLLIE"
+		elif absf(sector.x) < 0.1 and sector.y > 0.5:
+			queued_jump_type = "NOLLIE"
+		else:
+			var revised_style := str(trick_system.call("resolve_grind_style_from_sector", sector))
+			if not revised_style.is_empty():
+				current_grind_style = revised_style
+				message_changed.emit(current_grind_style + "  ·  KEEP YOUR LINE")
 		return
 	if is_on_floor() or coyote_clock > 0.0:
 		if absf(sector.x) < 0.1 and sector.y < -0.5:

@@ -544,6 +544,14 @@ func _run_test() -> void:
 		quit(1)
 		return
 	found_skater.set("queued_jump_type", "")
+	found_skater.set("grinding", true)
+	found_skater.call("handle_joystick_flick", Vector2(0.0, -1.0))
+	if str(found_skater.get("queued_jump_type")) != "OLLIE":
+		push_error("3D smoke test: ollie flick no longer exits a grind")
+		quit(1)
+		return
+	found_skater.set("queued_jump_type", "")
+	found_skater.set("grinding", false)
 	found_skater.set("coyote_clock", 0.0)
 	found_skater.set("velocity", Vector3(0.0, 4.5, -8.0))
 	found_skater.call("move_and_slide")
