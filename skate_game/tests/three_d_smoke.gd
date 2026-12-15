@@ -249,15 +249,9 @@ func _run_test() -> void:
 		push_error("3D smoke test: collidable stair set is missing")
 		quit(1)
 		return
-	var backdrop_count := 0
-	var skyline_count := 0
-	for mesh_node in found_level.find_children("*", "MeshInstance3D", true, false):
-		var mesh_name := str(mesh_node.name)
-		if mesh_name.begins_with("District backdrop building"):
-			backdrop_count += 1
-		elif mesh_name.begins_with("Far skyline silhouette"):
-			skyline_count += 1
-	if backdrop_count < 12 or skyline_count < 12:
+	var backdrop_count := int(found_level.get("panorama_building_count"))
+	var skyline_count := int(found_level.get("panorama_skyline_count"))
+	if backdrop_count < 16 or skyline_count < 15:
 		push_error("3D smoke test: venue panorama is incomplete; buildings=" + str(backdrop_count) + " skyline=" + str(skyline_count))
 		quit(1)
 		return

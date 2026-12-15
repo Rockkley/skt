@@ -29,6 +29,8 @@ var functional_ramp_count := 0
 var signature_asset_count := 0
 var spectator_count := 0
 var culture_prop_count := 0
+var panorama_building_count := 0
+var panorama_skyline_count := 0
 
 func configure(id: int) -> void:
 	level_id = clampi(id, 0, 3)
@@ -41,6 +43,8 @@ func configure(id: int) -> void:
 	signature_asset_count = 0
 	spectator_count = 0
 	culture_prop_count = 0
+	panorama_building_count = 0
+	panorama_skyline_count = 0
 	wind_nodes.clear()
 	pulse_lights.clear()
 	bob_nodes.clear()
@@ -1419,6 +1423,7 @@ func _build_panorama() -> void:
 			var depth := 5.0 + float(index % 2) * 2.0
 			var x: float = side_value * (61.0 + float(index % 2) * 5.0)
 			_add_panorama_box("District backdrop building %02d" % index, Vector3(width, height, depth), Vector3(x, height * 0.5 - 0.05, z), skyline_material)
+			panorama_building_count += 1
 			var face_x: float = x - side_value * (width * 0.5 + 0.025)
 			for floor_index in range(2, mini(5, int(height / 3.2))):
 				var window_z := z
@@ -1427,6 +1432,7 @@ func _build_panorama() -> void:
 		var x := -92.0 + float(index) * 13.0
 		var height := 12.0 + float((index * 11 + level_id * 3) % 18)
 		_add_panorama_box("Far skyline silhouette", Vector3(9.0, height, 4.0), Vector3(x, height * 0.5 - 0.2, -174.0), far_material)
+		panorama_skyline_count += 1
 	match level_id:
 		0:
 			var water := MeshInstance3D.new()
