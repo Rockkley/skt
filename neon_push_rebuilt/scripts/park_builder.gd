@@ -21,7 +21,7 @@ func build(parent: Node3D, venue_id: int) -> Node3D:
 	level_root.set_meta("venue_id", selected)
 	level_root.set_meta("venue_name", VENUE_NAMES[selected])
 	parent.add_child(level_root)
-	rails_clear()
+	trails_clear()
 	_build_materials(selected)
 	_build_ground()
 	_build_course(selected)
@@ -259,15 +259,17 @@ func _build_backdrop(venue_id: int) -> void:
 	window_material.emission = Color("#e7bf85")
 	window_material.emission_energy_multiplier = 0.65
 	for side in [-1.0, 1.0]:
+		var side_value: float = float(side)
 		for index in range(9):
-			var x := side * (27.0 + float(index % 3) * 4.0)
+			var x: float = side_value * (27.0 + float(index % 3) * 4.0)
 			var z := -12.0 - float(index) * 16.0
 			var height := 12.0 + float((index * 7 + venue_id * 5) % 16)
 			var width := 6.0 + float(index % 2) * 2.0
 			_visual_box(level_root, "Panorama building", Vector3(width, height, 7.0), Vector3(x, height * 0.5 - 0.12, z), building_material, false)
 			for floor_index in range(2, mini(6, int(height / 3.0))):
 				for column in range(2):
-					var window_x := x + (-1.0 if column == 0 else 1.0) * width * 0.22
+					var column_side: float = -1.0 if column == 0 else 1.0
+					var window_x: float = x + column_side * width * 0.22
 					_visual_box(level_root, "Lit skyline window", Vector3(0.42, 0.22, 0.035), Vector3(window_x, float(floor_index) * 2.45, z - 3.53), window_material, false)
 	if venue_id == 0:
 		_add_underpass_details()
