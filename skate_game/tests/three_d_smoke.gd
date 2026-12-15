@@ -249,10 +249,16 @@ func _run_test() -> void:
 		push_error("3D smoke test: collidable stair set is missing")
 		quit(1)
 		return
-	var backdrop := found_level.find_children("District backdrop building*", "MeshInstance3D", true, false)
-	var distant_skyline := found_level.find_children("Far skyline silhouette*", "MeshInstance3D", true, false)
-	if backdrop.size() < 12 or distant_skyline.size() < 12:
-		push_error("3D smoke test: venue panorama is incomplete")
+	var backdrop_count := 0
+	var skyline_count := 0
+	for mesh_node in found_level.find_children("*", "MeshInstance3D", true, false):
+		var mesh_name := str(mesh_node.name)
+		if mesh_name.begins_with("District backdrop building"):
+			backdrop_count += 1
+		elif mesh_name.begins_with("Far skyline silhouette"):
+			skyline_count += 1
+	if backdrop_count < 12 or skyline_count < 12:
+		push_error("3D smoke test: venue panorama is incomplete; buildings=" + str(backdrop_count) + " skyline=" + str(skyline_count))
 		quit(1)
 		return
 	var board_trail := found_skater.get_node_or_null("BoardTrail3D") as GPUParticles3D
