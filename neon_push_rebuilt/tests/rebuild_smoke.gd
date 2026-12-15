@@ -63,15 +63,15 @@ func _run_rebuild_tests() -> void:
 		quit(1)
 		return
 
-	skater.call("set_control", "push", true)
+	main.call("_on_control_changed", "push", true)
 	for frame_index in range(40):
 		await physics_frame
 	var speed := float(skater.get("longitudinal_speed"))
 	if speed < 1.0:
-		push_error("REBUILD_TEST: touch/keyboard acceleration does not move the skater; speed=" + str(speed))
+		push_error("REBUILD_TEST: touch HUD acceleration does not move the skater; speed=" + str(speed) + " grounded=" + str(skater.is_on_floor()))
 		quit(1)
 		return
-	skater.call("set_control", "push", false)
+	main.call("_on_control_changed", "push", false)
 	skater.call("request_action", "ollie")
 	await physics_frame
 	if float(skater.velocity.y) < 5.0:
