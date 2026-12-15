@@ -289,11 +289,13 @@ func _physics_process(delta: float) -> void:
 		longitudinal_speed = move_toward(longitudinal_speed, -3.1, 13.0 * delta)
 	else:
 		longitudinal_speed = move_toward(longitudinal_speed, 0.0, 0.55 * delta)
-	var lateral_damping := 4.2 if was_grounded else 1.25
-	var desired_horizontal := forward * longitudinal_speed
-	horizontal = horizontal.lerp(desired_horizontal, clampf(lateral_damping * delta, 0.0, 1.0))
-	velocity.x = horizontal.x
-	velocity.z = horizontal.z
+	var side_vector: Vector3 = global_transform.basis.x
+	var side_speed := horizontal.dot(side_vector)
+	var lateral_damping := 7.0 if was_grounded else 1.8
+	side_speed = move_toward(side_speed, 0.0, lateral_damping * delta)
+	var desired_horizontal: Vector3 = forward * longitudinal_speed + side_vector * side_speed
+	velocity.x = desired_horizontal.x
+	velocity.z = desired_horizontal.z
 	velocity.y -= GRAVITY * delta
 	if was_grounded and velocity.y < 0.0:
 		velocity.y = -0.25
