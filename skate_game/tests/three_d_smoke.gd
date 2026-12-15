@@ -256,8 +256,14 @@ func _run_test() -> void:
 		quit(1)
 		return
 	var board_trail := found_skater.get_node_or_null("BoardTrail3D") as GPUParticles3D
-	if board_trail == null or board_trail.visible or board_trail.emitting:
+	if board_trail == null:
+		push_error("3D smoke test: BoardTrail3D node is missing")
+		quit(1)
+		return
+	print("TRAIL_DIAGNOSTIC visible=", board_trail.visible, " visible_in_tree=", board_trail.is_visible_in_tree(), " emitting=", board_trail.emitting, " script=", board_trail.get_script(), " parent_visible=", board_trail.get_parent().is_visible_in_tree())
+	if board_trail.visible or board_trail.emitting:
 		push_error("3D smoke test: unwanted trailing ribbon is still active")
+
 		quit(1)
 		return
 	for button_name in ["PauseButton", "MenuButton"]:
