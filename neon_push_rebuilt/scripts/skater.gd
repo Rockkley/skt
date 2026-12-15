@@ -27,6 +27,7 @@ var push_clock := 0.0
 var grind_clock := 0.0
 var grinding := false
 var grind_rail: StaticBody3D
+var grind_direction := Vector3.ZERO
 var manual_clock := 0.0
 var bail_clock := 0.0
 var bailed_state := false
@@ -253,6 +254,13 @@ func _physics_process(delta: float) -> void:
 		return
 
 	var was_grounded := is_on_floor()
+	if grinding and jump_queued:
+		jump_queued = false
+		grinding = false
+		velocity.y = 5.3
+		air_time = 0.0
+		grind_direction = Vector3.ZERO
+		state_changed.emit("GRIND POP")
 	if was_grounded:
 		air_time = 0.0
 		if jump_queued:
@@ -385,12 +393,9 @@ func _try_start_grind() -> void:
 	var rail_start: Vector3 = grind_rail.get_meta("rail_start")
 	var rail_end: Vector3 = grind_rail.get_meta("rail_end")
 	var rail_direction := (rail_end - rail_start).normalized()
-	var travel_direction := -1.0 if velocity.dot(rail_direction) < 0.0 else 1.0
-	if travel_direction < 0.0:
-		rail_direction = -rail_direction
-	var rail_position: Vector3 = grind_rail.global_position
+	grind_direction = rail_direction if velocity.dot(rail_direction) >= 0.0 else -rail_direction
 	global_position.y = float(grind_rail.get_meta("rail_height")) - 0.13
-	velocity = rail_direction * maxf(absf(longitudinal_speed), 4.4)
+	velocity = grind_direction * maxf(absf(longitudinal_speed), 4.4)
 	longitudinal_speed = velocity.dot(-global_transform.basis.z)
 	grind_clock = 0.0
 	state_changed.emit("50-50 GRIND")
@@ -408,9 +413,7 @@ func _process_grind(delta: float) -> void:
 		return
 	var start_point: Vector3 = grind_rail.get_meta("rail_start")
 	var end_point: Vector3 = grind_rail.get_meta("rail_end")
-	var direction := (end_point - start_point).normalized()
-	if velocity.dot(direction) < 0.0:
-		direction = -direction
+	var direction := grind_direction
 	var speed := maxf(absf(longitudinal_speed), 4.0)
 	velocity = direction * speed
 	global_position += velocity * delta
@@ -419,9 +422,13 @@ func _process_grind(delta: float) -> void:
 	if grind_clock >= 0.45:
 		grind_clock = 0.0
 		_add_score(90, "50-50 GRIND")
-	var progress := (global_position - start_point).dot((end_point - start_point).normalized())
-	if progress >= start_point.distance_to(end_point) - 0.25 or progress < 0.0:
+	var original_direction := (end_point - start_point).normalized()
+	var progress := (global_position - start_point).dot(original_direction)
+	var rail_length := start_point.distance_to(end_point)
+	var reached_end := progress >= rail_length - 0.25 if direction.dot(original_direction) > 0.0 else progress <= 0.25
+	if reached_end:
 		grinding = false
+		grind_direction = Vector3.ZERO
 		velocity.y = 0.65
 		state_changed.emit("GRIND EXIT")
 
@@ -437,6 +444,7 @@ func _trigger_bail(reason: String) -> void:
 	state_changed.emit(reason + "  /  WIPEOUT")
 	bail_clock = 1.45
 	grinding = false
+	grind_direction = Vector3.ZERO
 	jump_queued = false
 	velocity = Vector3.ZERO
 	if is_instance_valid(skater_visual):
@@ -457,6 +465,7 @@ func _respawn() -> void:
 	trick_kind = ""
 	trick_clock = 0.0
 	grinding = false
+	grind_direction = Vector3.ZERO
 	grind_rail = null
 	skater_visual.rotation = Vector3.ZERO
 	board_pivot.rotation = Vector3.ZERO

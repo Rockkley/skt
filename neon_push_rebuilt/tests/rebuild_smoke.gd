@@ -78,7 +78,7 @@ func _run_rebuild_tests() -> void:
 		push_error("REBUILD_TEST: ollie action did not apply an upward impulse")
 		quit(1)
 		return
-	for frame_index in range(3):
+	for frame_index in range(8):
 		await physics_frame
 	skater.call("request_action", "kickflip")
 	await physics_frame

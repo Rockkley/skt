@@ -90,7 +90,7 @@ func _build_menu() -> void:
 	wash.color = Color(0.025, 0.045, 0.065, 0.42)
 	wash.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	menu_root.add_child(wash)
-	var panel := PanelContainer.new()
+	var panel := Panel.new()
 	panel.position = Vector2(52.0, 74.0)
 	panel.size = Vector2(575.0, 568.0)
 	var panel_style := StyleBoxFlat.new()
@@ -194,7 +194,7 @@ func _build_pause() -> void:
 	dim.color = Color(0.015, 0.025, 0.04, 0.78)
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	pause_root.add_child(dim)
-	var panel := PanelContainer.new()
+	var panel := Panel.new()
 	panel.position = Vector2(420, 158)
 	panel.size = Vector2(440, 396)
 	var panel_style := StyleBoxFlat.new()

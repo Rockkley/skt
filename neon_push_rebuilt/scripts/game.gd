@@ -6,10 +6,10 @@ const GameUIScript = preload("res://scripts/game_ui.gd")
 
 var camera: Camera3D
 var environment_node: WorldEnvironment
-var park_builder: RefCounted
+var park_builder
 var park_root: Node3D
-var skater: CharacterBody3D
-var game_ui: CanvasLayer
+var skater
+var game_ui
 var active_venue := 0
 var mobile_controls: Dictionary = {
 	"push": false,
@@ -30,12 +30,12 @@ func _ready() -> void:
 	game_ui = GameUIScript.new()
 	game_ui.name = "Game UI"
 	add_child(game_ui)
-	game_ui.control_changed.connect(_on_control_changed)
-	game_ui.action_requested.connect(_on_action_requested)
-	game_ui.venue_started.connect(_start_venue)
-	game_ui.pause_changed.connect(_on_pause_changed)
-	game_ui.restart_requested.connect(_restart_spot)
-	game_ui.menu_requested.connect(_return_to_menu)
+	game_ui.connect("control_changed", Callable(self, "_on_control_changed"))
+	game_ui.connect("action_requested", Callable(self, "_on_action_requested"))
+	game_ui.connect("venue_started", Callable(self, "_start_venue"))
+	game_ui.connect("pause_changed", Callable(self, "_on_pause_changed"))
+	game_ui.connect("restart_requested", Callable(self, "_restart_spot"))
+	game_ui.connect("menu_requested", Callable(self, "_return_to_menu"))
 
 func _setup_environment() -> void:
 	environment_node = WorldEnvironment.new()
@@ -90,7 +90,7 @@ func _setup_camera() -> void:
 
 func _build_menu_park() -> void:
 	park_builder = ParkBuilderScript.new()
-	park_root = park_builder.build(self, active_venue)
+	park_root = park_builder.call("build", self, active_venue) as Node3D
 	camera.global_position = Vector3(20.0, 16.0, 27.0)
 	camera.look_at(Vector3(0.0, 0.0, -47.0), Vector3.UP)
 
@@ -110,14 +110,14 @@ func _start_venue(venue_id: int) -> void:
 	skater.name = "Skater"
 	add_child(skater)
 	skater.global_position = Vector3(0.0, 0.10, 8.0)
-	skater.score_changed.connect(_on_score_changed)
-	skater.state_changed.connect(_on_state_changed)
-	skater.bailed.connect(_on_bailed)
+	skater.connect("score_changed", Callable(self, "_on_score_changed"))
+	skater.connect("state_changed", Callable(self, "_on_state_changed"))
+	skater.connect("bailed", Callable(self, "_on_bailed"))
 	game_active = true
 	mobile_controls = {"push": false, "brake": false, "left": false, "right": false, "manual": false}
-	game_ui.show_game(active_venue)
-	game_ui.set_score(0)
-	game_ui.set_message("BUILD SPEED  /  FIND YOUR LINE")
+	game_ui.call("show_game", active_venue)
+	game_ui.call("set_score", 0)
+	game_ui.call("set_message", "BUILD SPEED  /  FIND YOUR LINE")
 	camera.global_position = skater.global_position + Vector3(0.0, 4.3, 8.5)
 	camera.look_at(skater.global_position + Vector3(0.0, 1.2, -4.0), Vector3.UP)
 	camera_velocity = Vector3.ZERO
@@ -135,7 +135,7 @@ func _process(delta: float) -> void:
 	camera.look_at(target, Vector3.UP)
 	var speed_ratio := clampf(float(skater.get("longitudinal_speed")) / 13.2, 0.0, 1.0)
 	camera.fov = lerpf(camera.fov, 68.0 + speed_ratio * 7.0, blend)
-	game_ui.set_speed(absf(float(skater.get("longitudinal_speed"))))
+	game_ui.call("set_speed", absf(float(skater.get("longitudinal_speed"))))
 
 func _apply_keyboard_controls() -> void:
 	if not is_instance_valid(skater):
@@ -161,13 +161,13 @@ func _on_action_requested(action: String) -> void:
 	skater.call("request_action", action)
 
 func _on_score_changed(total: int, label: String, points: int) -> void:
-	game_ui.set_score(total, label, points)
+	game_ui.call("set_score", total, label, points)
 
 func _on_state_changed(label: String) -> void:
-	game_ui.set_message(label)
+	game_ui.call("set_message", label)
 
 func _on_bailed() -> void:
-	game_ui.set_message("WIPEOUT  /  BACK ON THE BOARD")
+	game_ui.call("set_message", "WIPEOUT  /  BACK ON THE BOARD")
 
 func _on_pause_changed(paused: bool) -> void:
 	get_tree().paused = paused
@@ -188,7 +188,7 @@ func _return_to_menu() -> void:
 		park_root.queue_free()
 	active_venue = 0
 	_build_menu_park()
-	game_ui.show_menu()
+	game_ui.call("show_menu")
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
