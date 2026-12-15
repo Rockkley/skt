@@ -772,7 +772,8 @@ func _run_test() -> void:
 		push_error("3D smoke test: gameplay wipeout unexpectedly created a loose ragdoll")
 		quit(1)
 		return
-	if not bool(found_skater.get("bailed_state")) or not bool(found_skater.get("skater_visual").visible):
+	var visible_skater := found_skater.get("skater_visual") as Node3D
+	if not bool(found_skater.get("bailed_state")) or visible_skater == null or not visible_skater.visible:
 		push_error("3D smoke test: stable wipeout did not preserve the visible intact skater")
 		quit(1)
 		return

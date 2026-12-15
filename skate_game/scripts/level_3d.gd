@@ -1464,12 +1464,12 @@ func _build_panorama() -> void:
 
 func _build_stair_features() -> void:
 	match level_id:
-		0: _add_stair_set("Boardwalk access stairs", -38.0, -42.0, 5.0, 8, 0.16, 0.43)
-		1: _add_stair_set("Metro access stairs", 38.0, -48.0, 5.0, 9, 0.17, 0.42)
-		2: _add_stair_set("Freight loading stairs", -38.0, -63.0, 5.2, 8, 0.19, 0.45)
-		3: _add_stair_set("Ridge overlook stairs", 36.0, -78.0, 5.0, 10, 0.16, 0.46)
+		0: _add_access_stair_set("Boardwalk access stairs", -38.0, -42.0, 5.0, 8, 0.16, 0.43)
+		1: _add_access_stair_set("Metro access stairs", 38.0, -48.0, 5.0, 9, 0.17, 0.42)
+		2: _add_access_stair_set("Freight loading stairs", -38.0, -63.0, 5.2, 8, 0.19, 0.45)
+		3: _add_access_stair_set("Ridge overlook stairs", 36.0, -78.0, 5.0, 10, 0.16, 0.46)
 
-func _add_stair_set(set_name: String, center_x: float, entry_z: float, width: float, step_count: int, step_height: float, tread_depth: float) -> void:
+func _add_access_stair_set(set_name: String, center_x: float, entry_z: float, width: float, step_count: int, step_height: float, tread_depth: float) -> void:
 	var stair_root := Node3D.new()
 	stair_root.name = set_name
 	stair_root.position = Vector3(center_x, 0.0, 0.0)
