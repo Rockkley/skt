@@ -126,12 +126,12 @@ func _process(delta: float) -> void:
 	if not game_active or not is_instance_valid(skater):
 		return
 	_apply_keyboard_controls()
-	var desired_offset := skater.global_transform.basis * camera_target_offset
-	var desired_position := skater.global_position + desired_offset
+	var desired_offset: Vector3 = skater.global_transform.basis * camera_target_offset
+	var desired_position: Vector3 = skater.global_position + desired_offset
 	var blend := 1.0 - exp(-5.0 * delta)
 	camera.global_position = camera.global_position.lerp(desired_position, blend)
-	var look_direction := -skater.global_transform.basis.z
-	var target := skater.global_position + Vector3.UP * 1.08 + look_direction * 3.8
+	var look_direction: Vector3 = -skater.global_transform.basis.z
+	var target: Vector3 = skater.global_position + Vector3.UP * 1.08 + look_direction * 3.8
 	camera.look_at(target, Vector3.UP)
 	var speed_ratio := clampf(float(skater.get("longitudinal_speed")) / 13.2, 0.0, 1.0)
 	camera.fov = lerpf(camera.fov, 68.0 + speed_ratio * 7.0, blend)
