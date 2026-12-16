@@ -40,6 +40,8 @@ var board_pivot: Node3D
 var torso_pivot: Node3D
 var left_leg: Node3D
 var right_leg: Node3D
+var left_knee: Node3D
+var right_knee: Node3D
 var left_arm: Node3D
 var right_arm: Node3D
 var left_forearm: Node3D
@@ -203,6 +205,10 @@ func _build_rider() -> void:
 	for leg in [left_leg, right_leg]:
 		_add_capsule(leg, "Trousers upper leg", 0.083, 0.42, Vector3(0.0, -0.19, 0.0), trousers)
 		var knee := _add_pivot(leg, "Knee joint", Vector3(0.0, -0.36, 0.0))
+		if leg == left_leg:
+			left_knee = knee
+		else:
+			right_knee = knee
 		_add_capsule(knee, "Trousers lower leg", 0.068, 0.35, Vector3(0.0, -0.16, 0.0), trousers)
 		_add_box(knee, "Skate shoe sole", Vector3(0.16, 0.045, 0.28), Vector3(0.0, -0.345, -0.035), sole_material)
 		_add_box(knee, "Canvas skate shoe", Vector3(0.16, 0.105, 0.28), Vector3(0.0, -0.285, -0.035), shoe_material)
@@ -506,11 +512,16 @@ func _update_visuals(delta: float, grounded: bool) -> void:
 	var push_weight := 1.0 if pushing else 0.0
 	var manual_weight := 1.0 if bool(controls["manual"]) and grounded else 0.0
 	var air_weight := 0.0 if grounded else 1.0
-	var stride := sin(push_clock)
-	left_leg.rotation.x = lerpf(left_leg.rotation.x, stride * 0.55 * push_weight - 0.12 * air_weight, clampf(delta * 8.0, 0.0, 1.0))
-	right_leg.rotation.x = lerpf(right_leg.rotation.x, -stride * 0.68 * push_weight + 0.08 * air_weight, clampf(delta * 8.0, 0.0, 1.0))
-	left_arm.rotation.x = lerpf(left_arm.rotation.x, -0.22 + stride * 0.18 * push_weight + 0.32 * air_weight, clampf(delta * 7.0, 0.0, 1.0))
-	right_arm.rotation.x = lerpf(right_arm.rotation.x, 0.24 - stride * 0.18 * push_weight - 0.28 * air_weight, clampf(delta * 7.0, 0.0, 1.0))
+	var push_stroke := maxf(0.0, sin(push_clock))
+	var push_recovery := maxf(0.0, -sin(push_clock))
+	var blend := clampf(delta * 9.0, 0.0, 1.0)
+	# Left foot stays planted on the deck; the right foot performs a ground push.
+	left_leg.rotation.x = lerpf(left_leg.rotation.x, 0.10 - 0.10 * push_weight - 0.12 * air_weight, blend)
+	right_leg.rotation.x = lerpf(right_leg.rotation.x, (0.10 + 0.72 * push_stroke - 0.12 * push_recovery) * push_weight + 0.08 * air_weight, blend)
+	left_knee.rotation.x = lerpf(left_knee.rotation.x, -0.22 - 0.08 * push_weight + 0.12 * air_weight, blend)
+	right_knee.rotation.x = lerpf(right_knee.rotation.x, (-0.12 - 0.52 * push_stroke + 0.18 * push_recovery) * push_weight + 0.08 * air_weight, blend)
+	left_arm.rotation.x = lerpf(left_arm.rotation.x, -0.22 - 0.10 * push_stroke * push_weight + 0.32 * air_weight, blend)
+	right_arm.rotation.x = lerpf(right_arm.rotation.x, 0.24 + 0.18 * push_stroke * push_weight - 0.28 * air_weight, blend)
 	left_forearm.rotation.z = lerpf(left_forearm.rotation.z, -0.12 - 0.22 * air_weight, clampf(delta * 6.0, 0.0, 1.0))
 	right_forearm.rotation.z = lerpf(right_forearm.rotation.z, 0.12 + 0.22 * air_weight, clampf(delta * 6.0, 0.0, 1.0))
 	torso_pivot.rotation.x = lerpf(torso_pivot.rotation.x, -0.12 * push_weight + 0.20 * manual_weight - 0.10 * air_weight, clampf(delta * 6.0, 0.0, 1.0))
