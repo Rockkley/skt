@@ -16,7 +16,8 @@ var mobile_controls: Dictionary = {
 	"brake": false,
 	"left": false,
 	"right": false,
-	"manual": false
+	"manual": false,
+	"nose_manual": false
 }
 var camera_velocity := Vector3.ZERO
 var camera_target_offset := Vector3(0.0, 4.35, 8.4)
@@ -145,7 +146,8 @@ func _apply_keyboard_controls() -> void:
 		"brake": Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN),
 		"left": Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT),
 		"right": Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT),
-		"manual": Input.is_key_pressed(KEY_M)
+		"manual": Input.is_key_pressed(KEY_M),
+		"nose_manual": Input.is_key_pressed(KEY_N)
 	}
 	for action in keys:
 		skater.call("set_control", action, bool(mobile_controls.get(action, false)) or bool(keys[action]))
