@@ -64,7 +64,7 @@ func _run_rebuild_tests() -> void:
 		quit(1)
 		return
 	var touch_ui := ui.get_node_or_null("NewGameplayHUD") as Control
-	if touch_ui == null or touch_ui.find_child("PauseButton", true, false) == null or touch_ui.find_child("MenuButton", true, false) == null or touch_ui.find_child("MobileTrickPad", true, false) == null:
+	if touch_ui == null or touch_ui.find_child("PauseButton", true, false) == null or touch_ui.find_child("MenuButton", true, false) == null or touch_ui.find_child("MobileTrickPad", true, false) == null or touch_ui.find_child("NoseManualButton", true, false) == null:
 		push_error("REBUILD_TEST: gameplay top buttons or eight-direction trick pad are missing")
 		quit(1)
 		return
@@ -106,6 +106,11 @@ func _run_rebuild_tests() -> void:
 	var shove_it := trick_logic.call("resolve_direction", Vector2(0.0, -1.0), 0) as Dictionary
 	if str(kickflip.get("name", "")) != "KICKFLIP" or str(hardflip.get("name", "")) != "HARDFLIP" or str(tre_flip.get("name", "")) != "360 FLIP" or str(heelflip.get("name", "")) != "HEELFLIP" or str(shove_it.get("name", "")) != "POP SHOVE-IT":
 		push_error("REBUILD_TEST: restored directional trick variants are incorrect")
+		quit(1)
+		return
+	var grind_style := str(skater.get("grind_style"))
+	if grind_style != "50-50" and grind_style != "BOARDSLIDE":
+		push_error("REBUILD_TEST: grind style state is not initialized")
 		quit(1)
 		return
 	if float(trick_logic.call("combo_score_multiplier", 5)) <= 1.0:
