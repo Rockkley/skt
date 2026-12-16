@@ -239,7 +239,7 @@ func request_action(action_name: String) -> void:
 	match action_name:
 		"ollie":
 			jump_queued = true
-		"kickflip", "shove_it", "180":
+		"kickflip", "heelflip", "shove_it", "180", "frontside_180", "hardflip", "varial_kickflip", "360_flip", "varial_heelflip", "inward_360_flip", "bigspin":
 			trick_queued = action_name
 		"grind":
 			grind_queued = true
@@ -340,10 +340,26 @@ func _start_trick(kind: String) -> void:
 	match kind:
 		"kickflip":
 			active_trick = trick_system.call("resolve_direction", Vector2.LEFT, combo_depth)
+		"heelflip":
+			active_trick = trick_system.call("resolve_direction", Vector2.RIGHT, combo_depth)
 		"shove_it":
 			active_trick = trick_system.call("resolve_direction", Vector2(0.0, -1.0), combo_depth)
+		"hardflip":
+			active_trick = trick_system.call("resolve_direction", Vector2.LEFT, 1)
+		"varial_kickflip":
+			active_trick = trick_system.call("resolve_direction", Vector2(-1.0, 1.0), combo_depth)
+		"360_flip":
+			active_trick = trick_system.call("resolve_direction", Vector2(-1.0, -1.0), combo_depth)
+		"varial_heelflip":
+			active_trick = trick_system.call("resolve_direction", Vector2(1.0, 1.0), combo_depth)
+		"inward_360_flip":
+			active_trick = trick_system.call("resolve_direction", Vector2(1.0, -1.0), combo_depth)
+		"bigspin":
+			active_trick = trick_system.call("resolve_direction", Vector2(0.0, -1.0), 2)
 		"180":
-			active_trick = {"name": "BACKSIDE 180", "points": 520, "flip": 0.0, "shove": 0.0, "spin": 0.5}
+			active_trick = trick_system.call("resolve_keyboard", false, false, true, combo_depth)
+		"frontside_180":
+			active_trick = {"name": "FRONTSIDE 180", "points": 520, "flip": 0.0, "shove": 0.0, "spin": -0.5}
 		_:
 			active_trick = {}
 	if active_trick.is_empty():
@@ -360,8 +376,11 @@ func _land() -> void:
 		_trigger_bail("HEAVY LANDING")
 		return
 	if air_time > 0.12:
-		var points := 110 + int(air_time * 155.0) + combo_points
+		var multiplier := float(trick_system.call("combo_score_multiplier", combo_names.size()))
+		var points := int(round(float(110 + int(air_time * 155.0) + combo_points) * multiplier))
 		var description := "CLEAN LANDING"
+		if combo_names.size() > 1:
+			description += "  x" + str(snappedf(multiplier, 0.01))
 		if not combo_names.is_empty():
 			description = " + ".join(combo_names) + "  /  CLEAN"
 		_add_score(points, description)
