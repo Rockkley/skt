@@ -7,6 +7,8 @@ signal pause_changed(paused: bool)
 signal restart_requested
 signal menu_requested
 
+const TrickPadScript = preload("res://scripts/trick_pad.gd")
+
 var menu_root: Control
 var game_root: Control
 var pause_root: Control
@@ -162,12 +164,15 @@ func _build_game_hud() -> void:
 	_make_hold_button(game_root, "RIGHT", "right", Vector2(138, 540), Vector2(104, 66), Color("#6f9db0"))
 	_make_hold_button(game_root, "PUSH", "push", Vector2(24, 614), Vector2(104, 66), Color("#6f9db0"))
 	_make_hold_button(game_root, "BRAKE", "brake", Vector2(138, 614), Vector2(104, 66), Color("#6f9db0"))
-	_make_button(game_root, "OLLIE", Vector2(914, 540), Vector2(100, 66), true, Color("#e5a84f")).pressed.connect(Callable(self, "_emit_action").bind("ollie"))
-	_make_button(game_root, "KICKFLIP", Vector2(1024, 540), Vector2(108, 66), false, Color("#e5a84f")).pressed.connect(Callable(self, "_emit_action").bind("kickflip"))
-	_make_button(game_root, "GRIND", Vector2(914, 614), Vector2(100, 66), false, Color("#e5a84f")).pressed.connect(Callable(self, "_emit_action").bind("grind"))
-	_make_hold_button(game_root, "MANUAL", "manual", Vector2(1024, 614), Vector2(108, 66), Color("#e5a84f"))
-	var flip_alt := _make_button(game_root, "SHOVE-IT", Vector2(1142, 614), Vector2(114, 66), false, Color("#e5a84f"))
-	flip_alt.pressed.connect(Callable(self, "_emit_action").bind("shove_it"))
+	_make_button(game_root, "OLLIE", Vector2(900, 540), Vector2(96, 66), true, Color("#e5a84f")).pressed.connect(Callable(self, "_emit_action").bind("ollie"))
+	_make_button(game_root, "GRIND", Vector2(900, 614), Vector2(96, 66), false, Color("#e5a84f")).pressed.connect(Callable(self, "_emit_action").bind("grind"))
+	_make_hold_button(game_root, "MANUAL", "manual", Vector2(1006, 614), Vector2(104, 66), Color("#e5a84f"))
+	var trick_pad := TrickPadScript.new()
+	trick_pad.name = "MobileTrickPad"
+	trick_pad.position = Vector2(1090, 525)
+	trick_pad.size = Vector2(154, 154)
+	trick_pad.trick_selected.connect(Callable(self, "_emit_action"))
+	game_root.add_child(trick_pad)
 
 func _emit_action(action_name: String) -> void:
 	action_requested.emit(action_name)
