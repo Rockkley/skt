@@ -98,7 +98,7 @@ func _run_rebuild_tests() -> void:
 		push_error("REBUILD_TEST: restored trick system resource is missing")
 		quit(1)
 		return
-	var trick_logic := trick_resource.new()
+	var trick_logic: Resource = trick_resource.new()
 	var kickflip := trick_logic.call("resolve_direction", Vector2.LEFT, 0) as Dictionary
 	var hardflip := trick_logic.call("resolve_direction", Vector2.LEFT, 1) as Dictionary
 	var tre_flip := trick_logic.call("resolve_direction", Vector2(-1.0, -1.0), 0) as Dictionary
