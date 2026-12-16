@@ -12,15 +12,16 @@
 - Атмосфера и панорамы, здания, светильники, контейнеры, пальмы, вода и вывески.
 - Новая камера преследования, счёт, combo, пауза и выбор площадки.
 - Сенсорные кнопки и клавиатурное управление.
-- Новая логика движения, ollie, kickflip, shove-it, manual, grind, landing и wipeout.
+- Новая логика движения, ollie, directional tricks, manual/nose manual, 50-50 grind, boardslide, landing и wipeout.
+- Процедурные звуки качения, pop, приземления, гринда и падения.
 
 Новые модели создаются непосредственно в GDScript из примитивов и процедурной геометрии. Старые модели, текстуры, сцены и анимационные файлы не используются.
 
 ## Управление
 
-На экране: LEFT / RIGHT, PUSH / BRAKE, OLLIE, KICKFLIP, GRIND, MANUAL, SHOVE-IT.
+На экране: LEFT / RIGHT, PUSH / BRAKE, OLLIE, восьминаправленная панель трюков, GRIND, MANUAL и NOSE MANUAL.
 
-На клавиатуре: A/D или стрелки — поворот, W/Up — разгон, S/Down — тормоз, M — manual, Space — ollie, Escape — пауза.
+На клавиатуре: A/D или стрелки — поворот, W/Up — разгон, S/Down — тормоз, M — manual, N — nose manual, Space — ollie, Escape — пауза.
 
 ## Запуск
 
