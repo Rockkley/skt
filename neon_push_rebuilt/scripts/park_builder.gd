@@ -1,8 +1,8 @@
 extends RefCounted
 
-const VENUE_NAMES := ["UNDERPASS DISTRICT", "PACIFIC BOARDWALK", "NIGHT SHIFT YARD", "HILLSIDE RUN"]
-const VENUE_ACCENTS := [Color("#ff4f76"), Color("#f6bd69"), Color("#75d9c7"), Color("#b7d38b")]
-const VENUE_DARKS := [Color("#202b38"), Color("#233945"), Color("#2b3038"), Color("#3b4540")]
+const VENUE_NAMES := ["UNDERPASS DISTRICT", "COASTLINE PLAZA", "FREIGHT YARD", "CITY STREET", "HILLSIDE RUN"]
+const VENUE_ACCENTS := [Color("#ff4f76"), Color("#f6bd69"), Color("#75d9c7"), Color("#9aaed1"), Color("#b7d38b")]
+const VENUE_DARKS := [Color("#202b38"), Color("#233945"), Color("#2b3038"), Color("#343e4c"), Color("#3b4540")]
 
 var level_root: Node3D
 var concrete: StandardMaterial3D
@@ -15,7 +15,7 @@ var wood: StandardMaterial3D
 var rails: Array[StaticBody3D] = []
 
 func build(parent: Node3D, venue_id: int) -> Node3D:
-	var selected := clampi(venue_id, 0, 3)
+	var selected := clampi(venue_id, 0, 4)
 	level_root = Node3D.new()
 	level_root.name = "GeneratedSkatePark"
 	level_root.set_meta("venue_id", selected)
@@ -113,6 +113,10 @@ func _build_course(venue_id: int) -> void:
 		_add_ramp("Boardwalk wave bank", Vector3(15.0, 0.0, -93.0), 6.0, 8.0, 1.6, concrete, accent)
 	elif venue_id == 2:
 		_static_box(level_root, "Container loading dock", Vector3(8.0, 0.5, 8.0), Vector3(14.0, 0.25, -45.0), dark_concrete)
+	elif venue_id == 3:
+		_add_ramp("City street bus-stop bank", Vector3(-13.0, 0.0, -40.0), 7.0, 9.0, 1.8, concrete, accent)
+		_add_ramp("City street plaza kicker", Vector3(12.0, 0.0, -72.0), 6.0, 6.0, 1.5, dark_concrete, accent)
+		_static_box(level_root, "City street loading dock", Vector3(7.0, 0.6, 10.0), Vector3(-14.0, 0.3, -95.0), dark_concrete)
 	else:
 		_add_ramp("Hillside switchback upper bank", Vector3(-13.0, 0.0, -37.0), 8.0, 13.0, 2.6, concrete, accent)
 		_add_ramp("Hillside switchback lower bank", Vector3(13.0, 0.0, -70.0), 8.0, 13.0, 2.2, concrete, accent)
@@ -179,6 +183,9 @@ func _build_rails(venue_id: int) -> void:
 	if venue_id == 2:
 		_add_grind_rail(Vector3(17.0, 0.88, -36.0), Vector3(17.0, 0.88, -51.0), 0.88)
 	elif venue_id == 3:
+		_add_grind_rail(Vector3(-16.0, 0.72, -36.0), Vector3(-16.0, 0.72, -50.0), 0.72)
+		_add_grind_rail(Vector3(15.0, 0.66, -83.0), Vector3(15.0, 0.66, -97.0), 0.66)
+	elif venue_id == 4:
 		_add_grind_rail(Vector3(-17.0, 0.72, -43.0), Vector3(-17.0, 0.72, -58.0), 0.72)
 		_add_grind_rail(Vector3(16.0, 0.66, -82.0), Vector3(16.0, 0.66, -96.0), 0.66)
 
@@ -285,6 +292,8 @@ func _build_backdrop(venue_id: int) -> void:
 		_add_coast_details()
 	elif venue_id == 2:
 		_add_yard_details()
+	elif venue_id == 3:
+		_add_city_street_details()
 	else:
 		_add_hillside_details()
 
@@ -330,6 +339,30 @@ func _add_yard_details() -> void:
 	_visual_box(level_root, "Cargo crane cable", Vector3(0.09, 5.2, 0.09), Vector3(-6.0, 11.6, -58.0), metal)
 	_add_billboard("NIGHT SHIFT", Vector3(-20.0, 5.2, -25.0))
 
+
+
+func _add_city_street_details() -> void:
+	var brick := _material(Color("#59616b"), 0.94)
+	var glass_city := _material(Color("#7d9aa8"), 0.24, 0.22)
+	var road_paint := _material(Color("#e8d7a6"), 0.72)
+	for side in [-1.0, 1.0]:
+		for index in range(7):
+			var z := -10.0 - float(index) * 20.0
+			var height := 10.0 + float((index * 5) % 4) * 3.0
+			var width := 7.0 + float(index % 2) * 2.0
+			var x := side * 27.0
+			_visual_box(level_root, "City street apartment block", Vector3(width, height, 12.0), Vector3(x, height * 0.5, z), brick, false)
+			for floor_index in range(2, int(height / 2.8)):
+				for column in range(2):
+					_visual_box(level_root, "City street lit window", Vector3(1.1, 1.0, 0.05), Vector3(x + (float(column) - 0.5) * 3.0, float(floor_index) * 2.6, z - 6.03), glass_city, false)
+	for index in range(12):
+		_visual_box(level_root, "Street lane marking", Vector3(0.16, 0.025, 2.2), Vector3(0.0, -0.025, -5.0 - float(index) * 11.0), road_paint, false)
+	for side in [-1.0, 1.0]:
+		_visual_box(level_root, "City sidewalk", Vector3(4.0, 0.22, 150.0), Vector3(side * 21.0, 0.08, -73.0), concrete)
+	_add_billboard("CITY STREET SESSION", Vector3(-20.0, 4.8, -27.0))
+	for x in [-17.0, 17.0]:
+		_visual_box(level_root, "Street lamp pole", Vector3(0.12, 5.0, 0.12), Vector3(x, 2.5, -56.0), metal, false)
+		_visual_box(level_root, "Street lamp arm", Vector3(1.8, 0.10, 0.10), Vector3(x + (0.9 if x < 0.0 else -0.9), 4.8, -56.0), metal, false)
 
 func _add_hillside_details() -> void:
 	var rock_material := _material(Color("#626e67"), 0.98)
