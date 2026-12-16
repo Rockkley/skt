@@ -1,8 +1,8 @@
 extends RefCounted
 
-const VENUE_NAMES := ["UNDERPASS DISTRICT", "PACIFIC BOARDWALK", "NIGHT SHIFT YARD"]
-const VENUE_ACCENTS := [Color("#ff4f76"), Color("#f6bd69"), Color("#75d9c7")]
-const VENUE_DARKS := [Color("#202b38"), Color("#233945"), Color("#2b3038")]
+const VENUE_NAMES := ["UNDERPASS DISTRICT", "PACIFIC BOARDWALK", "NIGHT SHIFT YARD", "HILLSIDE RUN"]
+const VENUE_ACCENTS := [Color("#ff4f76"), Color("#f6bd69"), Color("#75d9c7"), Color("#b7d38b")]
+const VENUE_DARKS := [Color("#202b38"), Color("#233945"), Color("#2b3038"), Color("#3b4540")]
 
 var level_root: Node3D
 var concrete: StandardMaterial3D
@@ -15,7 +15,7 @@ var wood: StandardMaterial3D
 var rails: Array[StaticBody3D] = []
 
 func build(parent: Node3D, venue_id: int) -> Node3D:
-	var selected := clampi(venue_id, 0, 2)
+	var selected := clampi(venue_id, 0, 3)
 	level_root = Node3D.new()
 	level_root.name = "GeneratedSkatePark"
 	level_root.set_meta("venue_id", selected)
@@ -111,8 +111,13 @@ func _build_course(venue_id: int) -> void:
 		_static_box(level_root, "Underpass centre island", Vector3(4.8, 0.28, 7.0), Vector3(-14.5, 0.14, -48.0), dark_concrete)
 	elif venue_id == 1:
 		_add_ramp("Boardwalk wave bank", Vector3(15.0, 0.0, -93.0), 6.0, 8.0, 1.6, concrete, accent)
-	else:
+	elif venue_id == 2:
 		_static_box(level_root, "Container loading dock", Vector3(8.0, 0.5, 8.0), Vector3(14.0, 0.25, -45.0), dark_concrete)
+	else:
+		_add_ramp("Hillside switchback upper bank", Vector3(-13.0, 0.0, -37.0), 8.0, 13.0, 2.6, concrete, accent)
+		_add_ramp("Hillside switchback lower bank", Vector3(13.0, 0.0, -70.0), 8.0, 13.0, 2.2, concrete, accent)
+		_add_ramp("Hillside drop-in", Vector3(0.0, 0.0, -103.0), 15.0, 10.0, 3.4, dark_concrete, accent)
+		_static_box(level_root, "Hillside overlook platform", Vector3(10.0, 0.65, 12.0), Vector3(-15.0, 0.325, -119.0), dark_concrete)
 
 func _add_ramp(node_name: String, centre: Vector3, width: float, run: float, rise: float, body_material: Material, top_material: Material) -> void:
 	var half_width := width * 0.5
@@ -173,6 +178,9 @@ func _build_rails(venue_id: int) -> void:
 	_add_grind_rail(Vector3(-12.0, 0.74, -97.0), Vector3(-12.0, 0.74, -108.0), 0.74)
 	if venue_id == 2:
 		_add_grind_rail(Vector3(17.0, 0.88, -36.0), Vector3(17.0, 0.88, -51.0), 0.88)
+	elif venue_id == 3:
+		_add_grind_rail(Vector3(-17.0, 0.72, -43.0), Vector3(-17.0, 0.72, -58.0), 0.72)
+		_add_grind_rail(Vector3(16.0, 0.66, -82.0), Vector3(16.0, 0.66, -96.0), 0.66)
 
 func _add_grind_rail(start_point: Vector3, end_point: Vector3, rail_height: float) -> void:
 	var midpoint := (start_point + end_point) * 0.5
@@ -275,8 +283,10 @@ func _build_backdrop(venue_id: int) -> void:
 		_add_underpass_details()
 	elif venue_id == 1:
 		_add_coast_details()
-	else:
+	elif venue_id == 2:
 		_add_yard_details()
+	else:
+		_add_hillside_details()
 
 func _add_underpass_details() -> void:
 	var pillar_material := _material(Color("#78838b"), 0.82)
@@ -319,6 +329,49 @@ func _add_yard_details() -> void:
 	_visual_box(level_root, "Cargo crane boom", Vector3(24.0, 0.6, 0.6), Vector3(-15.0, 14.4, -58.0), metal)
 	_visual_box(level_root, "Cargo crane cable", Vector3(0.09, 5.2, 0.09), Vector3(-6.0, 11.6, -58.0), metal)
 	_add_billboard("NIGHT SHIFT", Vector3(-20.0, 5.2, -25.0))
+
+
+func _add_hillside_details() -> void:
+	var rock_material := _material(Color("#626e67"), 0.98)
+	var pine_material := _material(Color("#365a4b"), 0.92)
+	var bark_material := _material(Color("#655342"), 0.96)
+	for side in [-1.0, 1.0]:
+		for index in range(8):
+			var z := -8.0 - float(index) * 18.0
+			var x := side * (27.0 + float(index % 3) * 2.5)
+			var peak := MeshInstance3D.new()
+			var peak_mesh := PrismMesh.new()
+			peak_mesh.size = Vector3(13.0, 18.0 + float(index % 4) * 4.0, 9.0)
+			peak.mesh = peak_mesh
+			peak.material_override = rock_material
+			peak.position = Vector3(x, peak_mesh.size.y * 0.5 - 1.0, z)
+			level_root.add_child(peak)
+		for index in range(9):
+			var z := -12.0 - float(index) * 15.0
+			var x := side * (21.0 + float(index % 2) * 2.0)
+			var trunk := MeshInstance3D.new()
+			var trunk_mesh := CylinderMesh.new()
+			trunk_mesh.top_radius = 0.10
+			trunk_mesh.bottom_radius = 0.17
+			trunk_mesh.height = 2.4
+			trunk.mesh = trunk_mesh
+			trunk.material_override = bark_material
+			trunk.position = Vector3(x, 1.2, z)
+			level_root.add_child(trunk)
+			for tier in range(3):
+				var crown := MeshInstance3D.new()
+				var crown_mesh := PrismMesh.new()
+				crown_mesh.size = Vector3(2.4 - float(tier) * 0.42, 2.0, 2.4 - float(tier) * 0.42)
+				crown.mesh = crown_mesh
+				crown.material_override = pine_material
+				crown.position = Vector3(x, 2.0 + float(tier) * 1.0, z)
+				level_root.add_child(crown)
+	_add_billboard("HILLSIDE DOWNHILL", Vector3(-19.0, 5.0, -25.0))
+	var overlook := _visual_box(level_root, "Mountain lookout guardrail", Vector3(0.12, 1.2, 34.0), Vector3(20.0, 0.6, -93.0), metal)
+	overlook.rotation.y = 0.04
+	for index in range(12):
+		var marker := _visual_box(level_root, "Downhill route marker", Vector3(0.24, 1.4, 0.24), Vector3(-19.0, 0.7, -8.0 - float(index) * 11.0), accent, false)
+		marker.rotation.z = 0.08
 
 func _add_palm(position_value: Vector3) -> void:
 	var trunk := MeshInstance3D.new()
