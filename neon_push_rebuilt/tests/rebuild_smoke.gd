@@ -64,8 +64,8 @@ func _run_rebuild_tests() -> void:
 		quit(1)
 		return
 	var touch_ui := ui.get_node_or_null("NewGameplayHUD") as Control
-	if touch_ui == null or touch_ui.find_child("PauseButton", true, false) == null or touch_ui.find_child("MenuButton", true, false) == null:
-		push_error("REBUILD_TEST: gameplay top buttons are missing")
+	if touch_ui == null or touch_ui.find_child("PauseButton", true, false) == null or touch_ui.find_child("MenuButton", true, false) == null or touch_ui.find_child("MobileTrickPad", true, false) == null:
+		push_error("REBUILD_TEST: gameplay top buttons or eight-direction trick pad are missing")
 		quit(1)
 		return
 
