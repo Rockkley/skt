@@ -8,6 +8,7 @@ const GRAVITY := 19.0
 const MAX_SPEED := 13.2
 const OLLIE_IMPULSE := 6.55
 const TrickSystemScript = preload("res://scripts/trick_system.gd")
+const SkateAudioScript = preload("res://scripts/audio_manager.gd")
 
 var controls: Dictionary = {
 	"push": false,
@@ -53,6 +54,7 @@ var wheels: Array[MeshInstance3D] = []
 var checkpoint := Vector3(0.0, 0.0, 8.0)
 var trick_system: Resource
 var active_trick: Dictionary = {}
+var skate_audio: Node3D
 
 func _ready() -> void:
 	name = "Skater"
@@ -71,6 +73,9 @@ func _ready() -> void:
 	collision.position.y = 0.79
 	add_child(collision)
 	trick_system = TrickSystemScript.new()
+	skate_audio = SkateAudioScript.new()
+	skate_audio.name = "Skate Audio"
+	add_child(skate_audio)
 	_build_skater_and_board()
 
 func _build_skater_and_board() -> void:
@@ -287,6 +292,8 @@ func _physics_process(delta: float) -> void:
 	if grinding:
 		_process_grind(delta)
 		_update_visuals(delta, false)
+		if is_instance_valid(skate_audio):
+			skate_audio.call("update_rolling", longitudinal_speed, grinding, delta)
 		return
 
 	var steer := float(bool(controls["right"])) - float(bool(controls["left"]))
@@ -334,8 +341,12 @@ func _physics_process(delta: float) -> void:
 	if trick_clock > 0.0:
 		trick_clock = maxf(0.0, trick_clock - delta)
 	_update_visuals(delta, was_grounded)
+	if is_instance_valid(skate_audio):
+		skate_audio.call("update_rolling", longitudinal_speed, grinding, delta)
 
 func _start_ollie() -> void:
+	if is_instance_valid(skate_audio):
+		skate_audio.call("play_effect", "pop")
 	jump_queued = false
 	velocity.y = OLLIE_IMPULSE
 	air_time = 0.0
@@ -384,6 +395,8 @@ func _start_trick(kind: String) -> void:
 	state_changed.emit(trick_kind)
 
 func _land() -> void:
+	if is_instance_valid(skate_audio):
+		skate_audio.call("play_effect", "land")
 	if velocity.y < -12.5:
 		_trigger_bail("HEAVY LANDING")
 		return
@@ -439,6 +452,8 @@ func _try_start_grind() -> void:
 	velocity = grind_direction * maxf(absf(longitudinal_speed), 4.4)
 	longitudinal_speed = velocity.dot(-global_transform.basis.z)
 	grind_clock = 0.0
+	if is_instance_valid(skate_audio):
+		skate_audio.call("play_effect", "grind")
 	state_changed.emit(grind_style + " GRIND")
 
 func _process_grind(delta: float) -> void:
@@ -482,6 +497,8 @@ func _trigger_bail(reason: String) -> void:
 		return
 	bailed_state = true
 	bailed.emit()
+	if is_instance_valid(skate_audio):
+		skate_audio.call("play_effect", "bail")
 	state_changed.emit(reason + "  /  WIPEOUT")
 	bail_clock = 1.45
 	grinding = false
