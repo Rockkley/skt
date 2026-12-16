@@ -379,10 +379,10 @@ func _land() -> void:
 		var multiplier := float(trick_system.call("combo_score_multiplier", combo_names.size()))
 		var points := int(round(float(110 + int(air_time * 155.0) + combo_points) * multiplier))
 		var description := "CLEAN LANDING"
-		if combo_names.size() > 1:
-			description += "  x" + str(snappedf(multiplier, 0.01))
 		if not combo_names.is_empty():
 			description = " + ".join(combo_names) + "  /  CLEAN"
+		if combo_names.size() > 1:
+			description += "  x" + str(snappedf(multiplier, 0.01))
 		_add_score(points, description)
 		state_changed.emit(description + "  +" + str(points))
 	combo_points = 0
