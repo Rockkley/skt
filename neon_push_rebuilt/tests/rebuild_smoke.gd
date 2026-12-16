@@ -93,6 +93,26 @@ func _run_rebuild_tests() -> void:
 		quit(1)
 		return
 
+	var trick_resource := load("res://scripts/trick_system.gd")
+	if trick_resource == null:
+		push_error("REBUILD_TEST: restored trick system resource is missing")
+		quit(1)
+		return
+	var trick_logic := trick_resource.new()
+	var kickflip := trick_logic.call("resolve_direction", Vector2.LEFT, 0) as Dictionary
+	var hardflip := trick_logic.call("resolve_direction", Vector2.LEFT, 1) as Dictionary
+	var tre_flip := trick_logic.call("resolve_direction", Vector2(-1.0, -1.0), 0) as Dictionary
+	var heelflip := trick_logic.call("resolve_direction", Vector2.RIGHT, 0) as Dictionary
+	var shove_it := trick_logic.call("resolve_direction", Vector2(0.0, -1.0), 0) as Dictionary
+	if str(kickflip.get("name", "")) != "KICKFLIP" or str(hardflip.get("name", "")) != "HARDFLIP" or str(tre_flip.get("name", "")) != "360 FLIP" or str(heelflip.get("name", "")) != "HEELFLIP" or str(shove_it.get("name", "")) != "POP SHOVE-IT":
+		push_error("REBUILD_TEST: restored directional trick variants are incorrect")
+		quit(1)
+		return
+	if float(trick_logic.call("combo_score_multiplier", 5)) <= 1.0:
+		push_error("REBUILD_TEST: combo multiplier progression is missing")
+		quit(1)
+		return
+
 	var expected_venue_names := ["UNDERPASS DISTRICT", "COASTLINE PLAZA", "FREIGHT YARD", "CITY STREET", "HILLSIDE RUN"]
 	for venue_id in range(5):
 		main.call("_start_venue", venue_id)
@@ -119,5 +139,5 @@ func _run_rebuild_tests() -> void:
 			quit(1)
 			return
 
-	print("REBUILD_TEST_OK: five venue choices and generators, original rider and board, ramp collision, stairs, rails, movement, ollie, trick and touch buttons")
+	print("REBUILD_TEST_OK: five venues, rider and board, ramp collision, stairs, rails, movement, ollie, trick variants, combo multiplier and touch controls")
 	quit(0)
