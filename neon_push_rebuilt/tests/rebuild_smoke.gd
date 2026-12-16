@@ -59,7 +59,9 @@ func _run_rebuild_tests() -> void:
 		return
 	var character := skater.find_child("Hip and torso assembly", true, false)
 	var board := skater.find_child("New custom skateboard", true, false)
-	if character == null or board == null:
+	var audio_node := skater.find_child("Skate Audio", true, false)
+	var skater_controls: Dictionary = skater.get("controls")
+	if character == null or board == null or audio_node == null or not skater_controls.has("nose_manual"):
 		push_error("REBUILD_TEST: newly assembled rider or skateboard model is missing")
 		quit(1)
 		return
