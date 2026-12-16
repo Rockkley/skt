@@ -17,9 +17,9 @@ var message_label: Label
 var combo_label: Label
 var venue_hint: Label
 
-const ACCENTS := [Color("#ff587a"), Color("#f2bd73"), Color("#73d9c5"), Color("#b7d38b")]
-const VENUE_NAMES := ["UNDERPASS DISTRICT", "PACIFIC BOARDWALK", "NIGHT SHIFT YARD", "HILLSIDE RUN"]
-const VENUE_TAGLINES := ["CONCRETE / NIGHT LIGHTS / STREET LINES", "SALT AIR / PALMS / OPEN FLOW", "STEEL / CONTAINERS / AFTER HOURS", "MOUNTAIN ROAD / SWITCHBACKS / DOWNHILL"]
+const ACCENTS := [Color("#ff587a"), Color("#f2bd73"), Color("#73d9c5"), Color("#9aaed1"), Color("#b7d38b")]
+const VENUE_NAMES := ["UNDERPASS DISTRICT", "COASTLINE PLAZA", "FREIGHT YARD", "CITY STREET", "HILLSIDE RUN"]
+const VENUE_TAGLINES := ["CONCRETE / NIGHT LIGHTS / STREET LINES", "SALT AIR / PALMS / OPEN FLOW", "STEEL / CONTAINERS / AFTER HOURS", "URBAN PLAZA / LEDGES / STREET LINES", "MOUNTAIN ROAD / SWITCHBACKS / DOWNHILL"]
 
 func _ready() -> void:
 	layer = 20
@@ -102,25 +102,25 @@ func _build_menu() -> void:
 	menu_root.add_child(panel)
 	_make_label(panel, "NEON PUSH  /  REBUILT", Vector2(28, 28), Vector2(500, 34), 22, Color("#e5a84f"))
 	_make_label(panel, "A NEW SKATE ARCADE", Vector2(28, 73), Vector2(500, 70), 36, Color("#f5f0e7"))
-	_make_label(panel, "Four original spots. One board. Your line.", Vector2(30, 144), Vector2(500, 30), 15, Color("#aab7bd"))
+	_make_label(panel, "Five spots. One board. Your line.", Vector2(30, 144), Vector2(500, 30), 15, Color("#aab7bd"))
 	_make_label(panel, "CHOOSE YOUR SPOT", Vector2(30, 202), Vector2(500, 26), 15, Color("#d3dce0"))
-	for index in range(4):
-		var item := _make_button(panel, VENUE_NAMES[index], Vector2(28, 230 + index * 60), Vector2(515, 50), false, ACCENTS[index])
+	for index in range(5):
+		var item := _make_button(panel, VENUE_NAMES[index], Vector2(28, 220 + index * 52), Vector2(515, 44), false, ACCENTS[index])
 		item.pressed.connect(Callable(self, "_select_venue").bind(index))
 		item.name = "VenueChoice_%d" % index
-	venue_hint = _make_label(panel, VENUE_TAGLINES[0], Vector2(30, 480), Vector2(510, 28), 12, Color("#c5d0d3"))
+	venue_hint = _make_label(panel, VENUE_TAGLINES[0], Vector2(30, 490), Vector2(510, 28), 12, Color("#c5d0d3"))
 	var start := _make_button(panel, "DROP IN  →", Vector2(28, 550), Vector2(515, 52), true, ACCENTS[0])
 	start.add_theme_font_size_override("font_size", 20)
 	start.pressed.connect(Callable(self, "_start_selected_venue"))
 	_select_venue(0)
 
 func _select_venue(index: int) -> void:
-	selected_venue = clampi(index, 0, 3)
+	selected_venue = clampi(index, 0, 4)
 	if is_instance_valid(venue_hint):
 		venue_hint.text = VENUE_TAGLINES[selected_venue]
 		venue_hint.add_theme_color_override("font_color", ACCENTS[selected_venue])
 	if is_instance_valid(menu_root):
-		for index_value in range(4):
+		for index_value in range(5):
 			var button := menu_root.find_child("VenueChoice_%d" % index_value, true, false) as Button
 			if button != null:
 				button.text = ("✓  " if index_value == selected_venue else "    ") + VENUE_NAMES[index_value]
@@ -221,7 +221,7 @@ func show_game(venue_id: int) -> void:
 	menu_root.visible = false
 	game_root.visible = true
 	pause_root.visible = false
-	selected_venue = clampi(venue_id, 0, 3)
+	selected_venue = clampi(venue_id, 0, 4)
 
 func show_menu() -> void:
 	menu_root.visible = true
