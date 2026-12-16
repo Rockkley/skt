@@ -129,12 +129,18 @@ func _process(delta: float) -> void:
 	_apply_keyboard_controls()
 	var desired_offset: Vector3 = skater.global_transform.basis * camera_target_offset
 	var desired_position: Vector3 = skater.global_position + desired_offset
-	var blend := 1.0 - exp(-5.0 * delta)
-	camera.global_position = camera.global_position.lerp(desired_position, blend)
 	var look_direction: Vector3 = -skater.global_transform.basis.z
 	var target: Vector3 = skater.global_position + Vector3.UP * 1.08 + look_direction * 3.8
+	var camera_query := PhysicsRayQueryParameters3D.create(target, desired_position)
+	camera_query.collision_mask = 1
+	camera_query.exclude = [skater.get_rid()]
+	var camera_hit := get_world_3d().direct_space_state.intersect_ray(camera_query)
+	if not camera_hit.is_empty():
+		desired_position = camera_hit.position + camera_hit.normal * 0.38
+	var blend := 1.0 - exp(-5.0 * delta)
+	camera.global_position = camera.global_position.lerp(desired_position, blend)
 	camera.look_at(target, Vector3.UP)
-	var speed_ratio := clampf(float(skater.get("longitudinal_speed")) / 13.2, 0.0, 1.0)
+	var speed_ratio := clampf(absf(float(skater.get("longitudinal_speed"))) / 13.2, 0.0, 1.0)
 	camera.fov = lerpf(camera.fov, 68.0 + speed_ratio * 7.0, blend)
 	game_ui.call("set_speed", absf(float(skater.get("longitudinal_speed"))))
 
