@@ -27,17 +27,17 @@ func _gui_input(event: InputEvent) -> void:
 	var radius := minf(size.x, size.y) * 0.46
 	if event is InputEventScreenTouch:
 		var touch := event as InputEventScreenTouch
-		if touch.pressed and active_pointer == -1 and touch.position.distance_to(global_position + center) <= radius + 12.0:
+		if touch.pressed and active_pointer == -1 and touch.position.distance_to(center) <= radius + 12.0:
 			active_pointer = touch.index
 			is_active = true
-			pointer_position = touch.position - global_position
+			pointer_position = touch.position
 			queue_redraw()
 			accept_event()
 		elif not touch.pressed and touch.index == active_pointer:
-			_release_trick(touch.position - global_position)
+			_release_trick(touch.position)
 			accept_event()
 	elif event is InputEventScreenDrag and active_pointer == (event as InputEventScreenDrag).index:
-		pointer_position = (event as InputEventScreenDrag).position - global_position
+		pointer_position = (event as InputEventScreenDrag).position
 		queue_redraw()
 		accept_event()
 	elif event is InputEventMouseButton:
