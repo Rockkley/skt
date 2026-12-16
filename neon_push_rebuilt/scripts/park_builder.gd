@@ -350,7 +350,7 @@ func _add_city_street_details() -> void:
 			var z := -10.0 - float(index) * 20.0
 			var height := 10.0 + float((index * 5) % 4) * 3.0
 			var width := 7.0 + float(index % 2) * 2.0
-			var x := side * 27.0
+			var x: float = float(side) * 27.0
 			_visual_box(level_root, "City street apartment block", Vector3(width, height, 12.0), Vector3(x, height * 0.5, z), brick, false)
 			for floor_index in range(2, int(height / 2.8)):
 				for column in range(2):
@@ -371,7 +371,7 @@ func _add_hillside_details() -> void:
 	for side in [-1.0, 1.0]:
 		for index in range(8):
 			var z := -8.0 - float(index) * 18.0
-			var x := side * (27.0 + float(index % 3) * 2.5)
+			var x: float = float(side) * (27.0 + float(index % 3) * 2.5)
 			var peak := MeshInstance3D.new()
 			var peak_mesh := PrismMesh.new()
 			peak_mesh.size = Vector3(13.0, 18.0 + float(index % 4) * 4.0, 9.0)
@@ -381,7 +381,7 @@ func _add_hillside_details() -> void:
 			level_root.add_child(peak)
 		for index in range(9):
 			var z := -12.0 - float(index) * 15.0
-			var x := side * (21.0 + float(index % 2) * 2.0)
+			var x: float = float(side) * (21.0 + float(index % 2) * 2.0)
 			var trunk := MeshInstance3D.new()
 			var trunk_mesh := CylinderMesh.new()
 			trunk_mesh.top_radius = 0.10
