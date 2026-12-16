@@ -328,6 +328,8 @@ func _update_grind(delta: float) -> void:
 		skater.set("grinding", false)
 		return
 	grind_timer = maxf(0.0, grind_timer - delta)
+	if grind_timer > 0.0 and not jump_active:
+		skater.position.y = 0.42
 	grind_score_clock += delta
 	skater.set("grinding", grind_timer > 0.0)
 	skater.set("current_grind_style", "50-50 GRIND")

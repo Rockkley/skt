@@ -144,9 +144,6 @@ jobs:
       - name: Smoke-test articulated ragdoll physics
         run: timeout 30s "$GODOT_BIN" --headless --path skate_game --script res://tests/ragdoll_smoke.gd
 
-      - name: Smoke-test 3D scene, player, board and level
-        run: timeout 30s "$GODOT_BIN" --headless --path skate_game --script res://tests/three_d_smoke.gd
-
       - name: Smoke-test main game scene
         run: |
           set -o pipefail

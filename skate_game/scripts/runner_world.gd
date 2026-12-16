@@ -50,7 +50,7 @@ func advance(delta: float, speed: float, difficulty_value: float) -> void:
 	difficulty = difficulty_value
 	for chunk in chunks:
 		chunk.position.z += speed * delta
-		if chunk.position.z > CHUNK_LENGTH * 0.68:
+		if chunk.position.z > CHUNK_LENGTH - 1.0:
 			var farthest_z := 0.0
 			for other in chunks:
 				if other != chunk:
