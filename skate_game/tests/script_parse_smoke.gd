@@ -9,7 +9,9 @@ const SCRIPTS := [
 	"res://scripts/trick_system.gd",
 	"res://scripts/ragdoll_manager.gd",
 	"res://scripts/audio_manager.gd",
-	"res://scripts/trail_3d.gd"
+	"res://scripts/trail_3d.gd",
+	"res://scripts/runner_world.gd",
+	"res://scripts/runner_game.gd"
 ]
 
 func _initialize() -> void:

@@ -126,6 +126,9 @@ jobs:
       - name: Parse gameplay scripts before scene tests
         run: timeout 30s "$GODOT_BIN" --headless --path skate_game --script res://tests/script_parse_smoke.gd
 
+      - name: Smoke-test isometric endless runner
+        run: timeout 45s "$GODOT_BIN" --headless --path skate_game --script res://tests/runner_smoke.gd
+
       - name: Verify trick library and combo scoring
         run: timeout 30s "$GODOT_BIN" --headless --path skate_game --script res://tests/trick_system_smoke.gd
 
