@@ -95,7 +95,7 @@ func _build_menu_park() -> void:
 	camera.look_at(Vector3(0.0, 0.0, -47.0), Vector3.UP)
 
 func _start_venue(venue_id: int) -> void:
-	active_venue = clampi(venue_id, 0, 2)
+	active_venue = clampi(venue_id, 0, 3)
 	get_tree().paused = false
 	if is_instance_valid(skater):
 		remove_child(skater)
