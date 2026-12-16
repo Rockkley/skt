@@ -7,6 +7,7 @@ signal bailed
 const GRAVITY := 19.0
 const MAX_SPEED := 13.2
 const OLLIE_IMPULSE := 6.55
+const TrickSystemScript = preload("res://scripts/trick_system.gd")
 
 var controls: Dictionary = {
 	"push": false,
@@ -45,6 +46,8 @@ var left_forearm: Node3D
 var right_forearm: Node3D
 var wheels: Array[MeshInstance3D] = []
 var checkpoint := Vector3(0.0, 0.0, 8.0)
+var trick_system: Resource
+var active_trick: Dictionary = {}
 
 func _ready() -> void:
 	name = "Skater"
@@ -62,6 +65,7 @@ func _ready() -> void:
 	collision.shape = capsule
 	collision.position.y = 0.79
 	add_child(collision)
+	trick_system = TrickSystemScript.new()
 	_build_skater_and_board()
 
 func _build_skater_and_board() -> void:
@@ -330,23 +334,24 @@ func _start_ollie() -> void:
 	_update_visuals(0.0, false)
 
 func _start_trick(kind: String) -> void:
-	if air_time < 0.06 or not trick_kind.is_empty() and trick_clock > 0.0:
+	if air_time < 0.06 or (not trick_kind.is_empty() and trick_clock > 0.0):
 		return
-	trick_kind = kind
-	trick_clock = 0.56
+	var combo_depth := combo_names.size()
 	match kind:
 		"kickflip":
-			trick_points = 420
-			combo_names.append("KICKFLIP")
-			trick_kind = "KICKFLIP"
+			active_trick = trick_system.call("resolve_direction", Vector2.LEFT, combo_depth)
 		"shove_it":
-			trick_points = 360
-			combo_names.append("POP SHOVE-IT")
-			trick_kind = "POP SHOVE-IT"
+			active_trick = trick_system.call("resolve_direction", Vector2(0.0, -1.0), combo_depth)
 		"180":
-			trick_points = 500
-			combo_names.append("180")
-			trick_kind = "180"
+			active_trick = {"name": "BACKSIDE 180", "points": 520, "flip": 0.0, "shove": 0.0, "spin": 0.5}
+		_:
+			active_trick = {}
+	if active_trick.is_empty():
+		return
+	trick_kind = str(active_trick.get("name", "TRICK"))
+	trick_points = int(active_trick.get("points", 0))
+	trick_clock = 0.72
+	combo_names.append(trick_kind)
 	combo_points += trick_points
 	state_changed.emit(trick_kind)
 
@@ -365,6 +370,7 @@ func _land() -> void:
 	combo_names.clear()
 	trick_kind = ""
 	trick_clock = 0.0
+	active_trick.clear()
 	air_time = 0.0
 
 func _try_start_grind() -> void:
@@ -491,16 +497,20 @@ func _update_visuals(delta: float, grounded: bool) -> void:
 	torso_pivot.rotation.x = lerpf(torso_pivot.rotation.x, -0.12 * push_weight + 0.20 * manual_weight - 0.10 * air_weight, clampf(delta * 6.0, 0.0, 1.0))
 	torso_pivot.rotation.z = lerpf(torso_pivot.rotation.z, -0.08 * float(bool(controls["left"])) + 0.08 * float(bool(controls["right"])), clampf(delta * 5.0, 0.0, 1.0))
 	if trick_clock > 0.0 and not bailed_state:
-		var trick_progress := 1.0 - trick_clock / 0.56
-		if trick_kind == "KICKFLIP":
-			board_pivot.rotation.z = sin(trick_progress * TAU) * 0.92
-		elif trick_kind == "POP SHOVE-IT":
-			board_pivot.rotation.y = sin(trick_progress * TAU) * 1.1
-		elif trick_kind == "180":
-			board_pivot.rotation.y = trick_progress * PI
+		var trick_progress := 1.0 - trick_clock / 0.72
+		var envelope := sin(trick_progress * PI)
+		var flip_axis := float(active_trick.get("flip", 0.0))
+		var shove_axis := float(active_trick.get("shove", 0.0))
+		var spin_axis := float(active_trick.get("spin", 0.0))
+		board_pivot.rotation.z = sin(trick_progress * TAU) * flip_axis * 1.05
+		board_pivot.rotation.y = sin(trick_progress * TAU) * shove_axis * 1.25
+		board_pivot.rotation.x = sin(trick_progress * TAU) * spin_axis * 0.5
+		torso_pivot.rotation.y = lerpf(torso_pivot.rotation.y, spin_axis * envelope * 0.35, clampf(delta * 9.0, 0.0, 1.0))
 	else:
 		board_pivot.rotation.z = lerpf(board_pivot.rotation.z, -0.18 * manual_weight, clampf(delta * 8.0, 0.0, 1.0))
 		board_pivot.rotation.y = lerpf(board_pivot.rotation.y, 0.0, clampf(delta * 8.0, 0.0, 1.0))
+		board_pivot.rotation.x = lerpf(board_pivot.rotation.x, 0.0, clampf(delta * 8.0, 0.0, 1.0))
+		torso_pivot.rotation.y = lerpf(torso_pivot.rotation.y, 0.0, clampf(delta * 8.0, 0.0, 1.0))
 	if grinding:
 		board_pivot.rotation.z = 0.06
 		board_pivot.rotation.y = 0.0
