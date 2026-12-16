@@ -1,0 +1,761 @@
+extends Node3D
+
+const RunnerWorldScript = preload("res://scripts/runner_world.gd")
+const SkaterScript = preload("res://scripts/skater_3d.gd")
+const LANE_WIDTH := 2.72
+const LANE_POSITIONS := [-LANE_WIDTH, 0.0, LANE_WIDTH]
+const BASE_SPEED := 12.5
+const MAX_SPEED := 23.0
+const JUMP_DURATION := 0.92
+const JUMP_HEIGHT := 1.78
+const SLIDE_DURATION := 0.78
+
+var world: Node3D
+var skater: CharacterBody3D
+var skater_visual: Node3D
+var camera: Camera3D
+var world_environment: WorldEnvironment
+var sun: DirectionalLight3D
+
+var game_state := "TITLE"
+var lane_index := 1
+var lane_position := 0.0
+var lane_bank := 0.0
+var scroll_speed := BASE_SPEED
+var run_clock := 0.0
+var distance_m := 0.0
+var score := 0
+var coins := 0
+var best_score := 0
+var lives := 3
+var invulnerability_timer := 0.0
+var camera_shake := 0.0
+
+var jump_active := false
+var jump_clock := 0.0
+var jump_height := 0.0
+var slide_timer := 0.0
+var grind_timer := 0.0
+var grind_score_clock := 0.0
+var push_clock := 0.0
+
+var trick_active := false
+var trick_clock := 0.0
+var trick_points := 0
+var trick_name := ""
+var combo_points := 0
+var combo_count := 0
+var trick_index := 0
+var message_text := ""
+var message_timer := 0.0
+
+var ui_root: Control
+var hud_root: Control
+var title_overlay: Control
+var pause_overlay: Control
+var game_over_overlay: Control
+var score_label: Label
+var coins_label: Label
+var distance_label: Label
+var lives_label: Label
+var best_label: Label
+var state_label: Label
+var message_label: Label
+var swipe_origin := Vector2.ZERO
+var touch_active := false
+var mouse_active := false
+var save_config := ConfigFile.new()
+
+const TRICKS := [
+	{"name":"KICKFLIP", "points":260, "flip":1.0, "shove":0.0, "spin":0.0},
+	{"name":"POP SHOVE-IT", "points":230, "flip":0.0, "shove":0.5, "spin":0.0},
+	{"name":"HEELFLIP", "points":290, "flip":-1.0, "shove":0.0, "spin":0.0},
+	{"name":"360 FLIP", "points":430, "flip":1.0, "shove":1.0, "spin":0.0},
+	{"name":"BACKSIDE 180", "points":350, "flip":0.0, "shove":0.0, "spin":0.5},
+	{"name":"HARDFLIP", "points":390, "flip":1.0, "shove":-0.5, "spin":0.0}
+]
+
+func _ready() -> void:
+	_load_save()
+	_build_environment()
+	_build_world()
+	_build_skater()
+	_build_camera()
+	_build_ui()
+	_show_title()
+
+func _load_save() -> void:
+	save_config.load("user://neon_push_runner.cfg")
+	best_score = int(save_config.get_value("runner", "best_score", 0))
+
+func _save_best() -> void:
+	if score > best_score:
+		best_score = score
+		save_config.set_value("runner", "best_score", best_score)
+		save_config.save("user://neon_push_runner.cfg")
+
+func _build_environment() -> void:
+	var sky_material := ProceduralSkyMaterial.new()
+	sky_material.sky_top_color = Color("#31536c")
+	sky_material.sky_horizon_color = Color("#e6a17d")
+	sky_material.ground_bottom_color = Color("#293b42")
+	sky_material.ground_horizon_color = Color("#8c887c")
+	sky_material.sun_angle_max = 18.0
+	var sky := Sky.new()
+	sky.sky_material = sky_material
+
+	var environment := Environment.new()
+	environment.background_mode = Environment.BG_SKY
+	environment.sky = sky
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	environment.ambient_light_energy = 0.88
+	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	environment.tonemap_exposure = 1.05
+	environment.glow_enabled = true
+	environment.glow_intensity = 0.32
+	environment.glow_strength = 0.55
+	environment.fog_enabled = true
+	environment.fog_mode = Environment.FOG_MODE_DEPTH
+	environment.fog_light_color = Color("#a8a49b")
+	environment.fog_depth_begin = 42.0
+	environment.fog_depth_end = 128.0
+	world_environment = WorldEnvironment.new()
+	world_environment.environment = environment
+	add_child(world_environment)
+
+	sun = DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-48.0, -34.0, 0.0)
+	sun.light_color = Color("#ffe0bb")
+	sun.light_energy = 1.15
+	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 54.0
+	add_child(sun)
+
+func _build_world() -> void:
+	world = RunnerWorldScript.new()
+	world.name = "EndlessIsometricStreet"
+	add_child(world)
+	world.call("build")
+
+func _build_skater() -> void:
+	skater = SkaterScript.new() as CharacterBody3D
+	skater.name = "RunnerSkater"
+	add_child(skater)
+	# Keep the authored character, board, and animation rig, but replace the
+	# free-skate physics controller with the runner's lane and jump controller.
+	skater.set_physics_process(false)
+	skater.set_process(false)
+	skater.collision_layer = 0
+	skater.collision_mask = 0
+	skater.position = Vector3.ZERO
+	skater_visual = skater.get("skater_visual") as Node3D
+	if is_instance_valid(skater_visual):
+		skater_visual.visible = true
+	skater.set("longitudinal_speed", BASE_SPEED)
+	skater.set("pushing_requested", true)
+
+func _build_camera() -> void:
+	camera = Camera3D.new()
+	camera.name = "IsometricRunnerCamera"
+	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	camera.size = 16.8
+	camera.near = 0.1
+	camera.far = 180.0
+	add_child(camera)
+	camera.global_position = Vector3(8.6, 11.6, 12.8)
+	camera.look_at(Vector3(0.0, 1.0, -5.8), Vector3.UP)
+	camera.current = true
+
+func _process(delta: float) -> void:
+	if game_state != "RUNNING":
+		return
+
+	run_clock += delta
+	scroll_speed = minf(MAX_SPEED, BASE_SPEED + distance_m * 0.014)
+	distance_m += scroll_speed * delta
+	score += int(scroll_speed * delta * 5.0)
+	invulnerability_timer = maxf(0.0, invulnerability_timer - delta)
+	message_timer = maxf(0.0, message_timer - delta)
+
+	var difficulty := clampf(distance_m / 520.0, 0.0, 1.0)
+	world.call("advance", delta, scroll_speed, difficulty)
+	_update_lane(delta)
+	_update_jump_and_slide(delta)
+	_update_grind(delta)
+	_update_trick(delta)
+	_update_skater_animation(delta)
+	_check_obstacles()
+	_check_coins()
+	_update_camera(delta)
+	_update_hud()
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventKey:
+		var key := event as InputEventKey
+		if not key.pressed or key.echo:
+			return
+		match key.keycode:
+			KEY_LEFT, KEY_A:
+				_move_lane(-1)
+			KEY_RIGHT, KEY_D:
+				_move_lane(1)
+			KEY_UP, KEY_SPACE, KEY_W:
+				_request_jump()
+			KEY_DOWN, KEY_S:
+				_request_slide()
+			KEY_J, KEY_K:
+				_request_trick()
+			KEY_ESCAPE:
+				_toggle_pause()
+			KEY_ENTER, KEY_KP_ENTER:
+				if game_state == "TITLE" or game_state == "GAME_OVER":
+					_start_run()
+				elif game_state == "PAUSED":
+					_resume_run()
+	if event is InputEventScreenTouch:
+		var touch := event as InputEventScreenTouch
+		if touch.pressed:
+			swipe_origin = touch.position
+			touch_active = true
+		elif touch_active:
+			touch_active = false
+			_handle_swipe(touch.position - swipe_origin)
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		var mouse := event as InputEventMouseButton
+		if mouse.pressed:
+			swipe_origin = mouse.position
+			mouse_active = true
+		elif mouse_active:
+			mouse_active = false
+			_handle_swipe(mouse.position - swipe_origin)
+
+func _handle_swipe(delta_value: Vector2) -> void:
+	if game_state != "RUNNING" or delta_value.length() < 34.0:
+		return
+	if absf(delta_value.x) > absf(delta_value.y):
+		_move_lane(-1 if delta_value.x < 0.0 else 1)
+	elif delta_value.y < 0.0:
+		_request_jump()
+	else:
+		_request_slide()
+
+func _move_lane(direction: int) -> void:
+	if game_state != "RUNNING":
+		return
+	var old_lane := lane_index
+	lane_index = clampi(lane_index + direction, 0, 2)
+	if old_lane != lane_index:
+		lane_bank = float(direction)
+		_set_message("NICE LINE", 0.35)
+
+func _request_jump() -> void:
+	if game_state != "RUNNING" or jump_active or slide_timer > 0.05:
+		return
+	jump_active = true
+	jump_clock = 0.0
+	jump_height = 0.0
+	_set_message("OLLIE!", 0.55)
+
+func _request_slide() -> void:
+	if game_state != "RUNNING" or jump_active:
+		return
+	slide_timer = maxf(slide_timer, SLIDE_DURATION)
+	_set_message("LOW!", 0.42)
+
+func _request_trick() -> void:
+	if game_state != "RUNNING":
+		return
+	if not jump_active and grind_timer <= 0.0:
+		_set_message("POP FIRST — THEN TRICK", 0.75)
+		return
+	if trick_active:
+		return
+	if jump_active and JUMP_DURATION - jump_clock < 0.46:
+		return
+	var trick: Dictionary = TRICKS[trick_index % TRICKS.size()]
+	trick_index += 1
+	trick_name = str(trick["name"])
+	trick_points = int(trick["points"])
+	trick_clock = 0.0
+	trick_active = true
+	skater.set("trick_active", true)
+	skater.set("trick_clock", 0.0)
+	skater.set("trick_duration", 0.42)
+	skater.set("trick_name", trick_name)
+	skater.set("trick_flip", float(trick["flip"]))
+	skater.set("trick_shove", float(trick["shove"]))
+	skater.set("trick_spin", float(trick["spin"]))
+	_set_message(trick_name, 0.75)
+
+func _update_lane(delta: float) -> void:
+	var target_x := float(LANE_POSITIONS[lane_index])
+	var previous_x := lane_position
+	lane_position = lerpf(lane_position, target_x, 1.0 - exp(-13.5 * delta))
+	var movement := clampf((lane_position - previous_x) / maxf(delta, 0.001) * 0.16, -1.0, 1.0)
+	lane_bank = lerpf(lane_bank, movement, 1.0 - exp(-7.0 * delta))
+
+func _update_jump_and_slide(delta: float) -> void:
+	var previous_height := jump_height
+	if jump_active:
+		jump_clock += delta
+		var progress := clampf(jump_clock / JUMP_DURATION, 0.0, 1.0)
+		jump_height = sin(progress * PI) * JUMP_HEIGHT
+		if progress >= 1.0:
+			jump_active = false
+			jump_height = 0.0
+			if combo_points > 0:
+				var landing_bonus := 110 + combo_points
+				if combo_count > 1:
+					landing_bonus = int(float(landing_bonus) * minf(2.5, 1.0 + float(combo_count - 1) * 0.22))
+				score += landing_bonus
+				_set_message("CLEAN LANDING  +%d" % landing_bonus, 1.0)
+			else:
+				score += 35
+				_set_message("LANDED", 0.45)
+			combo_points = 0
+			combo_count = 0
+			trick_active = false
+			skater.set("trick_active", false)
+	else:
+		jump_height = 0.0
+	slide_timer = maxf(0.0, slide_timer - delta)
+	var vertical_velocity := (jump_height - previous_height) / maxf(delta, 0.001)
+	skater.position.y = jump_height
+	skater.set("velocity", Vector3(0.0, vertical_velocity, -scroll_speed))
+
+func _update_grind(delta: float) -> void:
+	if grind_timer <= 0.0:
+		skater.set("grinding", false)
+		return
+	grind_timer = maxf(0.0, grind_timer - delta)
+	if grind_timer > 0.0 and not jump_active:
+		skater.position.y = 0.42
+	grind_score_clock += delta
+	skater.set("grinding", grind_timer > 0.0)
+	skater.set("current_grind_style", "50-50 GRIND")
+	if grind_score_clock >= 0.32:
+		grind_score_clock = 0.0
+		score += 65
+		_set_message("50-50 GRIND  +65", 0.42)
+	if grind_timer <= 0.0:
+		skater.set("grinding", false)
+
+func _update_trick(delta: float) -> void:
+	if not trick_active:
+		return
+	trick_clock += delta
+	skater.set("trick_clock", trick_clock)
+	if trick_clock >= 0.42:
+		trick_active = false
+		skater.set("trick_active", false)
+		combo_points += trick_points
+		combo_count += 1
+		_set_message("%s  +%d" % [trick_name, trick_points], 0.75)
+
+func _update_skater_animation(delta: float) -> void:
+	push_clock += delta * lerpf(0.90, 1.45, clampf(scroll_speed / MAX_SPEED, 0.0, 1.0))
+	skater.set("longitudinal_speed", scroll_speed)
+	skater.set("anim_clock", float(skater.get("anim_clock")) + delta)
+	skater.set("push_cycle", fposmod(push_clock, 1.0))
+	skater.set("push_side", 1.0 if int(push_clock * 0.5) % 2 == 0 else -1.0)
+	skater.set("pushing_requested", not jump_active and slide_timer <= 0.0 and grind_timer <= 0.0)
+	skater.set("air_time", jump_clock if jump_active else 0.0)
+	skater.set("steer_amount", lane_bank)
+	skater.call("_update_pose", delta, not jump_active)
+	if is_instance_valid(skater_visual):
+		var target_scale := 0.70 if slide_timer > 0.05 else 1.0
+		skater_visual.scale.y = lerpf(skater_visual.scale.y, target_scale, 1.0 - exp(-16.0 * delta))
+		skater_visual.position.y = lerpf(skater_visual.position.y, 0.06 if slide_timer > 0.05 else 0.205, 1.0 - exp(-16.0 * delta))
+		if invulnerability_timer > 0.0:
+			skater_visual.visible = fposmod(invulnerability_timer * 12.0, 1.0) > 0.22
+		else:
+			skater_visual.visible = true
+	skater.position.x = lane_position
+	skater.rotation.z = lerpf(skater.rotation.z, -lane_bank * 0.10, 1.0 - exp(-9.0 * delta))
+
+func _check_obstacles() -> void:
+	for record in world.call("get_obstacle_records"):
+		var obstacle := record.get("node") as Node3D
+		if not is_instance_valid(obstacle) or bool(obstacle.get_meta("resolved", false)):
+			continue
+		var z := obstacle.global_position.z
+		if z > 0.72:
+			obstacle.set_meta("resolved", true)
+			continue
+		if z < -0.58:
+			continue
+		obstacle.set_meta("resolved", true)
+		if int(record.get("lane", 1)) != lane_index:
+			continue
+		var kind := str(record.get("kind", "wall"))
+		match kind:
+			"jump":
+				if not jump_active or jump_height < 0.52:
+					_hit_obstacle("BARRIER")
+			"slide":
+				if slide_timer <= 0.05:
+					_hit_obstacle("LOW SIGN")
+			"wall":
+				_hit_obstacle("BLOCKED!")
+			"rail":
+				if not jump_active and slide_timer <= 0.05:
+					grind_timer = 1.2
+					grind_score_clock = 0.0
+					skater.set("grinding", true)
+					_set_message("GRIND IT!", 0.8)
+				elif jump_height < 0.48:
+					_hit_obstacle("RAIL")
+			"ramp":
+				if not jump_active and slide_timer <= 0.05:
+					_request_jump()
+					score += 80
+					_set_message("RAMP BOOST  +80", 0.8)
+
+func _check_coins() -> void:
+	for record in world.call("get_coin_records"):
+		var coin := record.get("node") as Node3D
+		if not is_instance_valid(coin) or bool(coin.get_meta("collected", false)):
+			continue
+		var z := coin.global_position.z
+		if z > 0.72:
+			coin.set_meta("collected", true)
+			continue
+		if z < -0.42:
+			continue
+		if int(record.get("lane", 1)) != lane_index:
+			continue
+		coin.set_meta("collected", true)
+		coin.visible = false
+		coins += 1
+		score += 100
+		if coins % 5 == 0:
+			_set_message("COIN STREAK  +500", 0.65)
+			score += 500
+
+func _hit_obstacle(reason: String) -> void:
+	if invulnerability_timer > 0.0 or game_state != "RUNNING":
+		return
+	lives -= 1
+	invulnerability_timer = 1.45
+	camera_shake = 0.7
+	_set_message("%s  ·  -1 HEART" % reason, 1.0)
+	if is_instance_valid(skater_visual):
+		skater_visual.rotation.z = 0.42
+	if lives <= 0:
+		_game_over()
+
+func _update_camera(delta: float) -> void:
+	if not is_instance_valid(camera):
+		return
+	var focus := Vector3(lane_position * 0.20, 0.95 + jump_height * 0.16, -5.4)
+	var desired := Vector3(lane_position * 0.18 + 8.6, 11.6 + jump_height * 0.10, 12.8)
+	var blend := 1.0 - exp(-5.2 * delta)
+	camera.global_position = camera.global_position.lerp(desired, blend)
+	camera.look_at(focus, Vector3.UP)
+	if camera_shake > 0.0:
+		camera_shake = maxf(0.0, camera_shake - delta * 2.3)
+		var phase := float(Time.get_ticks_msec()) * 0.045
+		camera.global_position += Vector3(sin(phase) * camera_shake * 0.13, absf(cos(phase)) * camera_shake * 0.08, 0.0)
+
+func _build_ui() -> void:
+	var canvas := CanvasLayer.new()
+	canvas.name = "RunnerUI"
+	canvas.layer = 20
+	add_child(canvas)
+	ui_root = Control.new()
+	ui_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	ui_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	canvas.add_child(ui_root)
+
+	var viewport := get_viewport().get_visible_rect().size
+	hud_root = Control.new()
+	hud_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	hud_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui_root.add_child(hud_root)
+
+	var hud_panel := PanelContainer.new()
+	hud_panel.position = Vector2(24.0, 24.0)
+	hud_panel.size = Vector2(viewport.x - 48.0, 142.0)
+	hud_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.055, 0.075, 0.095, 0.82), 22, 4, Color(0.76, 0.84, 0.78, 0.24)))
+	hud_root.add_child(hud_panel)
+
+	score_label = _label(hud_root, "SCORE 000000", Vector2(50.0, 35.0), Vector2(380.0, 54.0), 34, Color("#fff3df"), HORIZONTAL_ALIGNMENT_LEFT)
+	coins_label = _label(hud_root, "COINS  0", Vector2(52.0, 94.0), Vector2(190.0, 42.0), 22, Color("#f4c96a"), HORIZONTAL_ALIGNMENT_LEFT)
+	distance_label = _label(hud_root, "0 m", Vector2(260.0, 94.0), Vector2(150.0, 42.0), 22, Color("#c9dfd9"), HORIZONTAL_ALIGNMENT_LEFT)
+	best_label = _label(hud_root, "BEST  0", Vector2(435.0, 94.0), Vector2(210.0, 42.0), 20, Color("#c4b4d9"), HORIZONTAL_ALIGNMENT_LEFT)
+	lives_label = _label(hud_root, "♥  ♥  ♥", Vector2(viewport.x - 205.0, 42.0), Vector2(118.0, 44.0), 25, Color("#f17c72"), HORIZONTAL_ALIGNMENT_CENTER)
+	var pause_button := _button(hud_root, "Ⅱ", Rect2(viewport.x - 78.0, 48.0, 58.0, 58.0), Color("#58697a"), 26, Callable(self, "_toggle_pause"))
+	state_label = _label(hud_root, "SPEED 45 KM/H", Vector2(650.0, 94.0), Vector2(maxf(130.0, viewport.x - 820.0), 42.0), 16, Color("#e2c7a7"), HORIZONTAL_ALIGNMENT_LEFT)
+
+	message_label = _label(hud_root, "", Vector2(viewport.x * 0.08, viewport.y * 0.27), Vector2(viewport.x * 0.84, 64.0), 30, Color("#fff1c8"), HORIZONTAL_ALIGNMENT_CENTER)
+	message_label.add_theme_color_override("font_shadow_color", Color(0.1, 0.04, 0.02, 0.8))
+	message_label.add_theme_constant_override("shadow_offset_x", 2)
+	message_label.add_theme_constant_override("shadow_offset_y", 3)
+
+	_add_bottom_button(hud_root, "◀", Vector2(viewport.x * 0.045, viewport.y - 172.0), Vector2(viewport.x * 0.135, 120.0), Color("#53697a"), Callable(self, "_press_left"), 32)
+	_add_bottom_button(hud_root, "▶", Vector2(viewport.x * 0.19, viewport.y - 172.0), Vector2(viewport.x * 0.135, 120.0), Color("#53697a"), Callable(self, "_press_right"), 32)
+	_add_bottom_button(hud_root, "OLLIE", Vector2(viewport.x * 0.355, viewport.y - 186.0), Vector2(viewport.x * 0.19, 134.0), Color("#4e9e91"), Callable(self, "_request_jump"), 26)
+	_add_bottom_button(hud_root, "SLIDE", Vector2(viewport.x * 0.565, viewport.y - 172.0), Vector2(viewport.x * 0.16, 120.0), Color("#6f628e"), Callable(self, "_request_slide"), 22)
+	_add_bottom_button(hud_root, "TRICK", Vector2(viewport.x * 0.74, viewport.y - 186.0), Vector2(viewport.x * 0.215, 134.0), Color("#c26f61"), Callable(self, "_request_trick"), 25)
+
+	title_overlay = _build_overlay(
+		"NEON PUSH",
+		"ISOMETRIC SKATE RUNNER\n\nSwipe left / right to change lanes\nSwipe up to ollie · swipe down to slide\nTap TRICK in the air to build a combo",
+		"START RUN",
+		Callable(self, "_start_run"),
+		viewport
+	)
+	pause_overlay = _build_overlay(
+		"PAUSED",
+		"Take a breath. Your run is waiting.",
+		"RESUME",
+		Callable(self, "_resume_run"),
+		viewport,
+		"RESTART",
+		Callable(self, "_start_run")
+	)
+	game_over_overlay = _build_overlay(
+		"RUN OVER",
+		"Your score: 0",
+		"RUN AGAIN",
+		Callable(self, "_start_run"),
+		viewport,
+		"BACK TO TITLE",
+		Callable(self, "_show_title")
+	)
+	title_overlay.visible = true
+	pause_overlay.visible = false
+	game_over_overlay.visible = false
+	hud_root.visible = false
+
+func _build_overlay(title_text: String, subtitle_text: String, primary_text: String, primary_action: Callable, viewport: Vector2, secondary_text: String = "", secondary_action: Callable = Callable()) -> Control:
+	var overlay := ColorRect.new()
+	overlay.color = Color(0.025, 0.035, 0.055, 0.78)
+	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	ui_root.add_child(overlay)
+
+	var panel := PanelContainer.new()
+	panel.position = Vector2(viewport.x * 0.075, viewport.y * 0.29)
+	panel.size = Vector2(viewport.x * 0.85, viewport.y * 0.42)
+	panel.add_theme_stylebox_override("panel", _panel_style(Color(0.075, 0.10, 0.13, 0.96), 30, 2, Color(0.79, 0.78, 0.66, 0.38)))
+	overlay.add_child(panel)
+
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 18)
+	panel.add_child(column)
+
+	var title := Label.new()
+	title.text = title_text
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 58 if title_text == "NEON PUSH" else 48)
+	title.add_theme_color_override("font_color", Color("#fff1df"))
+	column.add_child(title)
+
+	var subtitle := Label.new()
+	subtitle.text = subtitle_text
+	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	subtitle.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	subtitle.add_theme_font_size_override("font_size", 22)
+	subtitle.add_theme_color_override("font_color", Color("#c7d7d0"))
+	column.add_child(subtitle)
+
+	var spacer := Control.new()
+	spacer.custom_minimum_size = Vector2(0.0, 8.0)
+	column.add_child(spacer)
+
+	var primary := Button.new()
+	primary.text = primary_text
+	primary.custom_minimum_size = Vector2(0.0, 88.0)
+	primary.add_theme_font_size_override("font_size", 28)
+	_style_button(primary, Color("#4f9c8f"))
+	primary.pressed.connect(primary_action)
+	column.add_child(primary)
+
+	if not secondary_text.is_empty() and secondary_action.is_valid():
+		var secondary := Button.new()
+		secondary.text = secondary_text
+		secondary.custom_minimum_size = Vector2(0.0, 68.0)
+		secondary.add_theme_font_size_override("font_size", 22)
+		_style_button(secondary, Color("#59697a"))
+		secondary.pressed.connect(secondary_action)
+		column.add_child(secondary)
+	return overlay
+
+func _panel_style(color: Color, radius: int, border_width: int, border_color: Color) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = color
+	style.corner_radius_top_left = radius
+	style.corner_radius_top_right = radius
+	style.corner_radius_bottom_left = radius
+	style.corner_radius_bottom_right = radius
+	style.border_width_left = border_width
+	style.border_width_top = border_width
+	style.border_width_right = border_width
+	style.border_width_bottom = border_width
+	style.border_color = border_color
+	style.content_margin_left = 26.0
+	style.content_margin_right = 26.0
+	style.content_margin_top = 22.0
+	style.content_margin_bottom = 22.0
+	return style
+
+func _style_button(button: Button, base_color: Color) -> void:
+	button.focus_mode = Control.FOCUS_NONE
+	button.add_theme_color_override("font_color", Color("#fff6e8"))
+	button.add_theme_color_override("font_hover_color", Color("#ffffff"))
+	button.add_theme_color_override("font_pressed_color", Color("#ffffff"))
+	var normal := _panel_style(base_color, 20, 2, base_color.lightened(0.30))
+	normal.content_margin_left = 12.0
+	normal.content_margin_right = 12.0
+	normal.content_margin_top = 8.0
+	normal.content_margin_bottom = 8.0
+	button.add_theme_stylebox_override("normal", normal)
+	var hover := normal.duplicate() as StyleBoxFlat
+	hover.bg_color = base_color.lightened(0.12)
+	button.add_theme_stylebox_override("hover", hover)
+	var pressed := normal.duplicate() as StyleBoxFlat
+	pressed.bg_color = base_color.darkened(0.18)
+	button.add_theme_stylebox_override("pressed", pressed)
+
+func _label(parent: Control, text_value: String, position_value: Vector2, size_value: Vector2, font_size: int, color: Color, alignment: int = HORIZONTAL_ALIGNMENT_LEFT) -> Label:
+	var label := Label.new()
+	label.text = text_value
+	label.position = position_value
+	label.size = size_value
+	label.horizontal_alignment = alignment
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", color)
+	parent.add_child(label)
+	return label
+
+func _button(parent: Control, text_value: String, rect: Rect2, color: Color, font_size: int, action: Callable) -> Button:
+	var button := Button.new()
+	button.text = text_value
+	button.position = rect.position
+	button.size = rect.size
+	button.add_theme_font_size_override("font_size", font_size)
+	_style_button(button, color)
+	button.pressed.connect(action)
+	parent.add_child(button)
+	return button
+
+func _add_bottom_button(parent: Control, text_value: String, position_value: Vector2, size_value: Vector2, color: Color, action: Callable, font_size: int) -> void:
+	_button(parent, text_value, Rect2(position_value, size_value), color, font_size, action)
+
+func _show_title() -> void:
+	game_state = "TITLE"
+	if is_instance_valid(title_overlay):
+		title_overlay.visible = true
+		pause_overlay.visible = false
+		game_over_overlay.visible = false
+		hud_root.visible = false
+	if is_instance_valid(skater_visual):
+		skater_visual.visible = true
+		skater_visual.scale = Vector3.ONE
+		skater_visual.position.y = 0.205
+
+func _start_run() -> void:
+	game_state = "RUNNING"
+	world.call("reset_world")
+	lane_index = 1
+	lane_position = 0.0
+	lane_bank = 0.0
+	scroll_speed = BASE_SPEED
+	run_clock = 0.0
+	distance_m = 0.0
+	score = 0
+	coins = 0
+	lives = 3
+	invulnerability_timer = 0.0
+	camera_shake = 0.0
+	jump_active = false
+	jump_clock = 0.0
+	jump_height = 0.0
+	slide_timer = 0.0
+	grind_timer = 0.0
+	grind_score_clock = 0.0
+	push_clock = 0.0
+	trick_active = false
+	trick_clock = 0.0
+	trick_points = 0
+	combo_points = 0
+	combo_count = 0
+	message_timer = 0.0
+	skater.position = Vector3.ZERO
+	skater.rotation = Vector3.ZERO
+	skater.set("grinding", false)
+	skater.set("trick_active", false)
+	skater.set("longitudinal_speed", BASE_SPEED)
+	skater.set("velocity", Vector3.ZERO)
+	if is_instance_valid(skater_visual):
+		skater_visual.visible = true
+		skater_visual.scale = Vector3.ONE
+		skater_visual.position.y = 0.205
+		skater_visual.rotation = Vector3.ZERO
+	title_overlay.visible = false
+	pause_overlay.visible = false
+	game_over_overlay.visible = false
+	hud_root.visible = true
+	_update_hud()
+	_set_message("READY? LET'S ROLL", 1.3)
+
+func _toggle_pause() -> void:
+	if game_state == "RUNNING":
+		game_state = "PAUSED"
+		pause_overlay.visible = true
+		hud_root.visible = false
+	elif game_state == "PAUSED":
+		_resume_run()
+
+func _resume_run() -> void:
+	if game_state != "PAUSED":
+		return
+	game_state = "RUNNING"
+	pause_overlay.visible = false
+	hud_root.visible = true
+
+func _game_over() -> void:
+	game_state = "GAME_OVER"
+	_save_best()
+	hud_root.visible = false
+	title_overlay.visible = false
+	pause_overlay.visible = false
+	game_over_overlay.visible = true
+	var labels := game_over_overlay.find_children("*", "Label", true, false)
+	for item in labels:
+		var label := item as Label
+		if label.text.begins_with("Your score:"):
+			label.text = "Your score: %d\nDistance: %d m · Coins: %d" % [score, int(distance_m), coins]
+
+func _update_hud() -> void:
+	if not is_instance_valid(score_label):
+		return
+	score_label.text = "SCORE  %06d" % score
+	coins_label.text = "COINS  %d" % coins
+	distance_label.text = "%d m" % int(distance_m)
+	best_label.text = "BEST  %d" % max(best_score, score)
+	lives_label.text = "♥  ".repeat(lives) + "♡  ".repeat(3 - lives)
+	if message_timer > 0.0:
+		message_label.text = message_text
+		message_label.visible = true
+	else:
+		message_label.visible = false
+	if game_state == "RUNNING" and is_instance_valid(state_label):
+		state_label.text = "SPEED  %d KM/H" % int(scroll_speed * 3.6)
+
+func _set_message(value: String, duration: float) -> void:
+	message_text = value
+	message_timer = duration
+	if is_instance_valid(message_label):
+		message_label.text = value
+		message_label.visible = true
+
+func _press_left() -> void:
+	_move_lane(-1)
+
+func _press_right() -> void:
+	_move_lane(1)
