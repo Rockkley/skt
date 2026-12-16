@@ -164,9 +164,9 @@ func _build_road(parent: Node3D) -> void:
 func _build_city_edge(parent: Node3D) -> void:
 	var theme := generation_index % 4
 	var wall_colors := [Color("#7c7775"), Color("#4c6871"), Color("#9a765e"), Color("#62617d")]
-	var window_material := [glass_a, glass_b, teal, violet][theme]
+	var window_material: Material = [glass_a, glass_b, teal, violet][theme]
 	for side in [-1.0, 1.0]:
-		var x := side * (8.0 + rng.randf_range(0.0, 1.8))
+		var x: float = side * (8.0 + rng.randf_range(0.0, 1.8))
 		var width := rng.randf_range(3.6, 5.4)
 		var height := rng.randf_range(5.5, 9.5)
 		var building_material := _mat(wall_colors[theme].darkened(rng.randf_range(0.0, 0.22)), 0.92)
@@ -174,13 +174,13 @@ func _build_city_edge(parent: Node3D) -> void:
 		var windows_per_floor := 3
 		for floor_index in range(1, 4):
 			for window_index in range(windows_per_floor):
-				var window_x := x + (float(window_index) - 1.0) * (width * 0.29)
+				var window_x: float = x + (float(window_index) - 1.0) * (width * 0.29)
 				var window_y := 0.75 + float(floor_index) * (height / 4.5)
 				_box(parent, Vector3(0.56, 0.72, 0.045), Vector3(window_x, window_y, -2.78), window_material)
 				_box(parent, Vector3(0.62, 0.055, 0.09), Vector3(window_x, window_y - 0.39, -2.72), metal)
 		_box(parent, Vector3(width * 1.08, 0.34, 0.48), Vector3(x, height - 0.17, -3.0), metal)
 		# Roof-side signage provides color and a clear sense of forward depth.
-		var sign_material := [coral, teal, violet, gold][(theme + int(side > 0.0)) % 4]
+		var sign_material: Material = [coral, teal, violet, gold][(theme + int(side > 0.0)) % 4]
 		_box(parent, Vector3(width * 0.68, 0.62, 0.22), Vector3(x, 2.25, -1.92), sign_material)
 		_box(parent, Vector3(width * 0.74, 0.08, 0.28), Vector3(x, 1.90, -1.86), metal)
 
@@ -188,7 +188,7 @@ func _build_street_details(parent: Node3D) -> void:
 	for side in [-1.0, 1.0]:
 		for lamp_index in range(2):
 			var z := -6.0 - float(lamp_index) * 22.0
-			var x := side * 5.65
+			var x: float = side * 5.65
 			_cylinder(parent, 0.075, 3.8, Vector3(x, 1.82, z), metal)
 			_box(parent, Vector3(0.48, 0.10, 0.18), Vector3(x - side * 0.20, 3.65, z), metal, Vector3(0.0, 0.0, side * 0.16))
 			_box(parent, Vector3(0.34, 0.08, 0.20), Vector3(x - side * 0.36, 3.55, z), lamp_glow)
