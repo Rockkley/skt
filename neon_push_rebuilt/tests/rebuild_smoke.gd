@@ -21,6 +21,12 @@ func _run_rebuild_tests() -> void:
 		push_error("REBUILD_TEST: new title screen is missing")
 		quit(1)
 		return
+	var menu := ui.get_node("NewTitleScreen")
+	for venue_id in range(5):
+		if menu.find_child("VenueChoice_%d" % venue_id, true, false) == null:
+			push_error("REBUILD_TEST: venue choice %d is missing" % venue_id)
+			quit(1)
+			return
 	main.call("_start_venue", 0)
 	for frame_index in range(4):
 		await physics_frame
@@ -87,7 +93,8 @@ func _run_rebuild_tests() -> void:
 		quit(1)
 		return
 
-	for venue_id in [1, 2]:
+	var expected_venue_names := ["UNDERPASS DISTRICT", "COASTLINE PLAZA", "FREIGHT YARD", "CITY STREET", "HILLSIDE RUN"]
+	for venue_id in range(5):
 		main.call("_start_venue", venue_id)
 		await physics_frame
 		var generated := main.get_node_or_null("GeneratedSkatePark") as Node3D
@@ -95,10 +102,22 @@ func _run_rebuild_tests() -> void:
 			push_error("REBUILD_TEST: venue selection failed for id " + str(venue_id))
 			quit(1)
 			return
+		if str(generated.get_meta("venue_name", "")) != expected_venue_names[venue_id]:
+			push_error("REBUILD_TEST: wrong venue name for id " + str(venue_id))
+			quit(1)
+			return
 		if generated.find_child("Venue billboard", true, false) == null:
 			push_error("REBUILD_TEST: venue-specific sign art is missing for id " + str(venue_id))
 			quit(1)
 			return
+		if venue_id == 3 and generated.find_child("City street apartment block", true, false) == null:
+			push_error("REBUILD_TEST: City Street skyline is missing")
+			quit(1)
+			return
+		if venue_id == 4 and generated.find_child("Hillside switchback upper bank", true, false) == null:
+			push_error("REBUILD_TEST: Hillside Run switchback course is missing")
+			quit(1)
+			return
 
-	print("REBUILD_TEST_OK: new title screen, 3 generated venues, original rider and board, ramp collision, stairs, rails, movement, ollie, trick and touch buttons")
+	print("REBUILD_TEST_OK: five venue choices and generators, original rider and board, ramp collision, stairs, rails, movement, ollie, trick and touch buttons")
 	quit(0)
