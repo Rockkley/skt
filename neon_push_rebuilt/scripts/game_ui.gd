@@ -166,10 +166,11 @@ func _build_game_hud() -> void:
 	_make_hold_button(game_root, "BRAKE", "brake", Vector2(138, 614), Vector2(104, 66), Color("#6f9db0"))
 	_make_button(game_root, "OLLIE", Vector2(900, 540), Vector2(96, 66), true, Color("#e5a84f")).pressed.connect(Callable(self, "_emit_action").bind("ollie"))
 	_make_button(game_root, "GRIND", Vector2(900, 614), Vector2(96, 66), false, Color("#e5a84f")).pressed.connect(Callable(self, "_emit_action").bind("grind"))
+	_make_hold_button(game_root, "NOSE MANUAL", "nose_manual", Vector2(1006, 540), Vector2(104, 66), Color("#e5a84f")).name = "NoseManualButton"
 	_make_hold_button(game_root, "MANUAL", "manual", Vector2(1006, 614), Vector2(104, 66), Color("#e5a84f"))
 	var trick_pad := TrickPadScript.new()
 	trick_pad.name = "MobileTrickPad"
-	trick_pad.position = Vector2(1090, 525)
+	trick_pad.position = Vector2(1120, 525)
 	trick_pad.size = Vector2(154, 154)
 	trick_pad.trick_selected.connect(Callable(self, "_emit_action"))
 	game_root.add_child(trick_pad)
