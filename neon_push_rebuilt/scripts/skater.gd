@@ -14,7 +14,8 @@ var controls: Dictionary = {
 	"brake": false,
 	"left": false,
 	"right": false,
-	"manual": false
+	"manual": false,
+	"nose_manual": false
 }
 var total_score := 0
 var combo_points := 0
@@ -29,6 +30,8 @@ var grind_clock := 0.0
 var grinding := false
 var grind_rail: StaticBody3D
 var grind_direction := Vector3.ZERO
+var grind_style := "50-50"
+var manual_style := ""
 var manual_clock := 0.0
 var bail_clock := 0.0
 var bailed_state := false
@@ -318,13 +321,16 @@ func _physics_process(delta: float) -> void:
 	if grind_queued:
 		_try_start_grind()
 		grind_queued = false
-	if bool(controls["manual"]) and is_on_floor() and absf(longitudinal_speed) > 3.2:
+	var manual_active := bool(controls["manual"]) or bool(controls["nose_manual"])
+	if manual_active and is_on_floor() and absf(longitudinal_speed) > 3.2:
+		manual_style = "NOSE MANUAL" if bool(controls["nose_manual"]) else "MANUAL"
 		manual_clock += delta
 		if manual_clock >= 0.7:
 			manual_clock = 0.0
-			_add_score(85, "MANUAL")
+			_add_score(85, manual_style)
 	else:
 		manual_clock = 0.0
+		manual_style = ""
 	if trick_clock > 0.0:
 		trick_clock = maxf(0.0, trick_clock - delta)
 	_update_visuals(delta, was_grounded)
@@ -427,11 +433,13 @@ func _try_start_grind() -> void:
 	var rail_end: Vector3 = grind_rail.get_meta("rail_end")
 	var rail_direction := (rail_end - rail_start).normalized()
 	grind_direction = rail_direction if velocity.dot(rail_direction) >= 0.0 else -rail_direction
+	var rider_forward := -global_transform.basis.z
+	grind_style = "50-50" if absf(rider_forward.dot(rail_direction)) >= 0.62 else "BOARDSLIDE"
 	global_position.y = float(grind_rail.get_meta("rail_height")) - 0.13
 	velocity = grind_direction * maxf(absf(longitudinal_speed), 4.4)
 	longitudinal_speed = velocity.dot(-global_transform.basis.z)
 	grind_clock = 0.0
-	state_changed.emit("50-50 GRIND")
+	state_changed.emit(grind_style + " GRIND")
 
 func _process_grind(delta: float) -> void:
 	if not is_instance_valid(grind_rail):
@@ -454,7 +462,7 @@ func _process_grind(delta: float) -> void:
 	grind_clock += delta
 	if grind_clock >= 0.45:
 		grind_clock = 0.0
-		_add_score(90, "50-50 GRIND")
+		_add_score(90, grind_style + " GRIND")
 	var original_direction := (end_point - start_point).normalized()
 	var progress := (global_position - start_point).dot(original_direction)
 	var rail_length := start_point.distance_to(end_point)
@@ -499,6 +507,7 @@ func _respawn() -> void:
 	trick_clock = 0.0
 	grinding = false
 	grind_direction = Vector3.ZERO
+	grind_style = "50-50"
 	grind_rail = null
 	skater_visual.rotation = Vector3.ZERO
 	board_pivot.rotation = Vector3.ZERO
@@ -510,7 +519,8 @@ func _update_visuals(delta: float, grounded: bool) -> void:
 	if pushing:
 		push_clock += delta * (5.0 + absf(longitudinal_speed) * 0.35)
 	var push_weight := 1.0 if pushing else 0.0
-	var manual_weight := 1.0 if bool(controls["manual"]) and grounded else 0.0
+	var manual_weight := 1.0 if (bool(controls["manual"]) or bool(controls["nose_manual"])) and grounded else 0.0
+	var manual_pitch := 0.18 if bool(controls["nose_manual"]) else -0.18
 	var air_weight := 0.0 if grounded else 1.0
 	var push_stroke := maxf(0.0, sin(push_clock))
 	var push_recovery := maxf(0.0, -sin(push_clock))
@@ -537,12 +547,12 @@ func _update_visuals(delta: float, grounded: bool) -> void:
 		board_pivot.rotation.x = sin(trick_progress * TAU) * spin_axis * 0.5
 		torso_pivot.rotation.y = lerpf(torso_pivot.rotation.y, spin_axis * envelope * 0.35, clampf(delta * 9.0, 0.0, 1.0))
 	else:
-		board_pivot.rotation.z = lerpf(board_pivot.rotation.z, -0.18 * manual_weight, clampf(delta * 8.0, 0.0, 1.0))
+		board_pivot.rotation.z = lerpf(board_pivot.rotation.z, manual_pitch * manual_weight, clampf(delta * 8.0, 0.0, 1.0))
 		board_pivot.rotation.y = lerpf(board_pivot.rotation.y, 0.0, clampf(delta * 8.0, 0.0, 1.0))
 		board_pivot.rotation.x = lerpf(board_pivot.rotation.x, 0.0, clampf(delta * 8.0, 0.0, 1.0))
 		torso_pivot.rotation.y = lerpf(torso_pivot.rotation.y, 0.0, clampf(delta * 8.0, 0.0, 1.0))
 	if grinding:
 		board_pivot.rotation.z = 0.06
-		board_pivot.rotation.y = 0.0
+		board_pivot.rotation.y = PI * 0.5 if grind_style == "BOARDSLIDE" else 0.0
 	for wheel in wheels:
 		wheel.rotation.x += longitudinal_speed * delta / 0.18
