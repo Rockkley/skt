@@ -434,10 +434,11 @@ func _build_city_edge(parent: Node3D) -> void:
 	var wall_colors := [Color("#9a765e"), Color("#7c7775"), Color("#a6a08d"), Color("#6d797d")]
 	var window_material: Material = [glass_b, glass_a, teal, violet][theme]
 	var sign_material: Material = [coral, teal, gold, violet][theme]
-	for side in [-1.0, 1.0]:
-		var x := side * (10.75 + rng.randf_range(0.0, 0.70))
-		var width := rng.randf_range(4.0, 5.3)
-		var height := rng.randf_range(5.2, 9.2)
+	for side_value in [-1.0, 1.0]:
+		var side: float = float(side_value)
+		var x: float = side * (10.75 + rng.randf_range(0.0, 0.70))
+		var width: float = rng.randf_range(4.0, 5.3)
+		var height: float = rng.randf_range(5.2, 9.2)
 		var building_material := _mat(wall_colors[theme].darkened(rng.randf_range(0.0, 0.18)), 0.92)
 		_box(parent, Vector3(width, height, 30.0), Vector3(x, height * 0.5 - 0.12, -18.0), building_material)
 		# Street-facing facade: shopfront glazing, window reveals, lintels and sills.
@@ -453,7 +454,7 @@ func _build_city_edge(parent: Node3D) -> void:
 			_box(parent, Vector3(width * 1.02, 0.13, 0.18), Vector3(x, window_y - 0.60, -2.94), metal)
 		# Side elevations have their own window grid, so the block has depth from
 		# the player's oblique approach rather than a single flat painted wall.
-		var inner_face_x := x - side * (width * 0.5 + 0.035)
+		var inner_face_x: float = x - side * (width * 0.5 + 0.035)
 		for side_window in range(4):
 			var window_z := -5.0 - float(side_window) * 7.0
 			for floor_index in range(2):
@@ -462,11 +463,11 @@ func _build_city_edge(parent: Node3D) -> void:
 				_box(parent, Vector3(0.035, 0.68, 0.78), Vector3(inner_face_x - side * 0.035, window_y, window_z), window_material)
 				_box(parent, Vector3(0.07, 0.07, 1.02), Vector3(inner_face_x - side * 0.05, window_y - 0.44, window_z), curb)
 		# Separate projecting balcony and a signboard for each district.
-		var balcony_z := -11.5 if side < 0.0 else -22.5
+		var balcony_z: float = -11.5 if side < 0.0 else -22.5
 		_box(parent, Vector3(width * 0.45, 0.10, 0.72), Vector3(x, 2.50, balcony_z), metal)
 		_box(parent, Vector3(width * 0.45, 0.07, 0.08), Vector3(x, 2.84, balcony_z - 0.30), curb)
 		for post in range(4):
-			var post_x := x - width * 0.20 + float(post) * width * 0.13
+			var post_x: float = x - width * 0.20 + float(post) * width * 0.13
 			_box(parent, Vector3(0.045, 0.34, 0.045), Vector3(post_x, 2.68, balcony_z - 0.30), metal)
 		_box(parent, Vector3(width * 0.58, 0.56, 0.20), Vector3(x, 1.55, -2.98), sign_material)
 		_box(parent, Vector3(width * 0.62, 0.08, 0.24), Vector3(x, 1.23, -3.00), metal)

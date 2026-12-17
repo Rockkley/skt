@@ -225,3 +225,5 @@ func _run_runner_smoke() -> void:
 		return
 	print("RUNNER_SMOKE_OK: isometric camera, endless chunks, 3-lane movement, auto-run, ollie, air tricks and scoring")
 	quit(0)
+
+# CI validation marker: compile runner pose and generated district tests.

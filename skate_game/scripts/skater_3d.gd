@@ -635,18 +635,18 @@ func _apply_runner_skate_overlays() -> void:
 	elif airborne:
 		# Ollie sequence: compress, snap the rear (left) foot down, slide the
 		# front (right) shoe toward the nose, tuck both knees, then catch.
-		var preload := 1.0 - smoothstep(0.0, 0.18, air_phase)
+		var pop_preparation := 1.0 - smoothstep(0.0, 0.18, air_phase)
 		var pop_extension := smoothstep(0.08, 0.20, air_phase) * (1.0 - smoothstep(0.26, 0.40, air_phase))
 		var front_slide := smoothstep(0.10, 0.43, air_phase) * (1.0 - smoothstep(0.70, 0.90, air_phase))
 		var landing := smoothstep(0.78, 1.0, air_phase)
 		var tuck := air_peak
-		var left_thigh := -0.20 - preload * 0.28 - tuck * 0.42 + landing * 0.12
-		var left_knee := 0.22 + preload * 0.70 - pop_extension * 0.16 + tuck * 0.78 - landing * 0.20
+		var left_thigh := -0.20 - pop_preparation * 0.28 - tuck * 0.42 + landing * 0.12
+		var left_knee := 0.22 + pop_preparation * 0.70 - pop_extension * 0.16 + tuck * 0.78 - landing * 0.20
 		var left_ankle := -left_thigh - left_knee - pop_extension * 0.12
 		var right_thigh := -0.18 - front_slide * 0.38 - tuck * 0.30 + landing * 0.14
 		var right_knee := 0.24 + tuck * 0.82 - landing * 0.18
 		var right_ankle := -right_thigh - right_knee
-		_set_hero_bone_position_offset("hips", Vector3(0.0, -0.07 * preload, 0.0), 0.86)
+		_set_hero_bone_position_offset("hips", Vector3(0.0, -0.07 * pop_preparation, 0.0), 0.86)
 		_set_hero_bone_position_offset("rightupleg", Vector3(0.0, 0.0, -0.11 * front_slide), 0.88)
 		_set_hero_bone_position_offset("rightfoot", Vector3(0.0, 0.0, -0.08 * front_slide), 0.88)
 		_set_hero_bone_position_offset("leftfoot", Vector3(0.0, -0.045 * pop_extension, 0.0), 0.86)
