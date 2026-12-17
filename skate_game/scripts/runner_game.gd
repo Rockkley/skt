@@ -8,8 +8,8 @@ const BASE_SPEED := 8.8
 const MAX_SPEED := 13.6
 const JUMP_DURATION := 0.72
 const JUMP_HEIGHT := 1.02
-const SUPER_JUMP_DURATION := 1.24
-const SUPER_JUMP_HEIGHT := 2.45
+const SUPER_JUMP_DURATION := 1.55
+const SUPER_JUMP_HEIGHT := 2.85
 const FIRST_SUPER_JUMP_SCORE := 1800
 const SUPER_JUMP_SCORE_INTERVAL := 3600
 const SLIDE_DURATION := 0.78
@@ -43,6 +43,7 @@ var jump_height := 0.0
 var active_jump_duration := JUMP_DURATION
 var active_jump_height := JUMP_HEIGHT
 var super_jump_active := false
+var ground_height_offset := 0.0
 var next_super_jump_score := FIRST_SUPER_JUMP_SCORE
 var tile_haptic_clock := 0.0
 var slide_timer := 0.0
@@ -389,11 +390,12 @@ func _update_lane(delta: float) -> void:
 	lane_bank = lerpf(lane_bank, movement, 1.0 - exp(-7.0 * delta))
 
 func _update_jump_and_slide(delta: float) -> void:
-	var previous_height := jump_height
+	var previous_skater_y := skater.position.y
 	if jump_active:
 		jump_clock += delta
 		var progress := clampf(jump_clock / maxf(active_jump_duration, 0.01), 0.0, 1.0)
-		# Smooth take-off and landing; the super jump gets a longer, higher arc.
+		# The ollie arc is combined with the height profile of the staircase:
+		# the board rises, clears the treads, then follows the recessed road down.
 		jump_height = pow(maxf(0.0, sin(progress * PI)), 0.92) * active_jump_height
 		if progress >= 1.0:
 			if trick_active:
@@ -419,9 +421,17 @@ func _update_jump_and_slide(delta: float) -> void:
 				skater.set("trick_active", false)
 				active_jump_duration = JUMP_DURATION
 				active_jump_height = JUMP_HEIGHT
+				super_jump_active = false
 				skater.set("air_duration_estimate", JUMP_DURATION)
 	else:
 		jump_height = 0.0
+
+	ground_height_offset = float(world.call("get_super_jump_ground_height"))
+	var total_skater_y := ground_height_offset + jump_height
+	var vertical_velocity := (total_skater_y - previous_skater_y) / maxf(delta, 0.001)
+	skater.position.y = total_skater_y
+	skater.set("velocity", Vector3(0.0, vertical_velocity, -scroll_speed))
+
 	if jump_active:
 		slide_held = false
 	if slide_held and not jump_active:
@@ -429,9 +439,6 @@ func _update_jump_and_slide(delta: float) -> void:
 	else:
 		slide_timer = maxf(0.0, slide_timer - delta)
 	slide_pose = move_toward(slide_pose, 1.0 if slide_held else 0.0, delta * 7.5)
-	var vertical_velocity := (jump_height - previous_height) / maxf(delta, 0.001)
-	skater.position.y = jump_height
-	skater.set("velocity", Vector3(0.0, vertical_velocity, -scroll_speed))
 
 func _update_grind(delta: float) -> void:
 	if grind_timer <= 0.0:
@@ -520,8 +527,7 @@ func _check_obstacles() -> void:
 			if z < -trigger_range:
 				continue
 			obstacle.set_meta("resolved", true)
-			if jump_active and super_jump_active and active_jump_duration >= SUPER_JUMP_DURATION * 0.95 and jump_height >= 0.40:
-				world.call("resolve_super_jump", obstacle)
+			if jump_active and super_jump_active and active_jump_duration >= SUPER_JUMP_DURATION * 0.95 and jump_height >= 0.40 and bool(world.call("begin_super_jump_descent", obstacle)):
 				super_jump_active = false
 				score += 1200
 				_set_message("STAIR DROP CLEARED  +1200", 1.4)
@@ -645,8 +651,8 @@ func _update_surface_haptics(delta: float) -> void:
 func _update_camera(delta: float) -> void:
 	if not is_instance_valid(camera):
 		return
-	var focus := Vector3(lane_position * 0.15 - 0.65, 0.95 + jump_height * 0.16, -5.4)
-	var desired := Vector3(lane_position * 0.16 + 6.9, 11.6 + jump_height * 0.10, 12.8)
+	var focus := Vector3(lane_position * 0.15 - 0.65, ground_height_offset + 0.95 + jump_height * 0.16, -5.4)
+	var desired := Vector3(lane_position * 0.16 + 6.9, 11.6 + ground_height_offset + jump_height * 0.10, 12.8)
 	var blend := 1.0 - exp(-5.2 * delta)
 	camera.global_position = camera.global_position.lerp(desired, blend)
 	camera.look_at(focus, Vector3.UP)
@@ -872,6 +878,7 @@ func _start_run() -> void:
 	jump_active = false
 	jump_clock = 0.0
 	jump_height = 0.0
+	ground_height_offset = 0.0
 	active_jump_duration = JUMP_DURATION
 	active_jump_height = JUMP_HEIGHT
 	skater.set("air_duration_estimate", JUMP_DURATION)
