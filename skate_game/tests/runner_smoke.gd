@@ -116,11 +116,6 @@ func _run_runner_smoke() -> void:
 		push_error("RUNNER_SMOKE_FAILED: orthographic isometric camera is missing")
 		quit(1)
 		return
-	var camera := instance.get("camera") as Camera3D
-	if camera == null or camera.projection != Camera3D.PROJECTION_ORTHOGONAL:
-		push_error("RUNNER_SMOKE_FAILED: orthographic isometric camera is missing")
-		quit(1)
-		return
 	for frame_index in range(12):
 		await process_frame
 	if float(instance.get("distance_m")) <= 0.0 or int(instance.get("score")) <= 0:
