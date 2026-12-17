@@ -133,7 +133,7 @@ func _run_runner_smoke() -> void:
 		return
 	var stair_trigger := staircase.get_node_or_null("SuperJumpTrigger") as Node3D
 	if stair_trigger == null:
-		push_error("RUNNER_SMOKE_FAILED: staircase timing trigger is missing")
+		push_error("RUNNER_SMOKE_FAILED: staircase collision marker is missing")
 		quit(1)
 		return
 	if str(staircase.get_meta("stair_direction", "")) != "down":
@@ -144,14 +144,14 @@ func _run_runner_smoke() -> void:
 	var exit_height := float(staircase.get_meta("stair_exit_height"))
 	var entry_edge_z := float(staircase.get_meta("stair_entry_edge_z"))
 	var stair_run_length := float(staircase.get_meta("stair_run_length"))
-	var ramp_start_z := float(staircase.get_meta("stair_ramp_start_z"))
-	var ramp_end_z := float(staircase.get_meta("stair_ramp_end_z"))
+	var bottom_z := float(staircase.get_meta("stair_bottom_z"))
 	if absf(entry_height) > 0.01 or absf(exit_height + 1.76) > 0.01:
 		push_error("RUNNER_SMOKE_FAILED: stair entry is not flush with the upper road or lower landing is not recessed")
 		quit(1)
 		return
-	if stair_trigger.position.z <= entry_edge_z:
-		push_error("RUNNER_SMOKE_FAILED: ollie trigger is not positioned before the stair edge")
+	var collision_after_lip := float(staircase.get_meta("collision_after_lip"))
+	if absf(collision_after_lip - 0.95) > 0.01 or stair_trigger.position.z >= entry_edge_z:
+		push_error("RUNNER_SMOKE_FAILED: collision plane is not delayed until the skater has entered the steps")
 		quit(1)
 		return
 	var first_stair_top := INF
@@ -175,17 +175,44 @@ func _run_runner_smoke() -> void:
 		return
 
 	var drop_content := staircase.get_parent() as Node3D
+	var carrier := drop_content.get_parent() as Node3D
 	var old_road := drop_content.get_node_or_null("MainRoadSurface") as MeshInstance3D
+	var lower_road := drop_content.get_node_or_null("LowerRoadSurface") as MeshInstance3D
 	if old_road == null or old_road.visible:
-		push_error("RUNNER_SMOKE_FAILED: the original road surface was not cut away beneath the drop")
+		push_error("RUNNER_SMOKE_FAILED: original upper road surface was not cut away")
 		quit(1)
 		return
-	if drop_content.get_node_or_null("LowerRoadSurface") == null or drop_content.get_node_or_null("StairDropExitRamp") == null:
-		push_error("RUNNER_SMOKE_FAILED: lower road platform or exit ramp is missing")
+	if lower_road == null:
+		push_error("RUNNER_SMOKE_FAILED: permanent lower road continuation is missing")
+		quit(1)
+		return
+	var lower_road_mesh := lower_road.mesh as BoxMesh
+	if lower_road_mesh == null or lower_road.position.z + lower_road_mesh.size.z * 0.5 > bottom_z + 0.02:
+		push_error("RUNNER_SMOKE_FAILED: lower road does not start flush with the last stair tread")
+		quit(1)
+		return
+	if drop_content.get_node_or_null("StairDropExitRamp") != null:
+		push_error("RUNNER_SMOKE_FAILED: road incorrectly rises back to the original elevation after the drop")
 		quit(1)
 		return
 
-	# Move the trigger into its real approach window, then begin the descent.
+	var chunks_array: Array = staircase_world.get("chunks")
+	var lower_chunk_count := 0
+	for future_chunk in chunks_array:
+		if future_chunk != carrier and (future_chunk as Node3D).position.z < carrier.position.z:
+			var future_node := future_chunk as Node3D
+			if int(future_node.get_meta("terrain_level", -1)) != 1 or absf(future_node.position.y + 1.76) > 0.02:
+				push_error("RUNNER_SMOKE_FAILED: future city chunk was not lowered with the staircase")
+				quit(1)
+				return
+			lower_chunk_count += 1
+	if lower_chunk_count == 0:
+		push_error("RUNNER_SMOKE_FAILED: no future district chunks were moved to the lower level")
+		quit(1)
+		return
+
+	# Move the ollie marker into its approach window. The stair lip is still
+	# farther ahead, so the jump starts before the rider reaches the edge.
 	var root_global := staircase.global_position
 	root_global.z = -5.5 - stair_trigger.position.z
 	staircase.global_position = root_global
@@ -198,8 +225,6 @@ func _run_runner_smoke() -> void:
 		quit(1)
 		return
 
-	# The ground profile must descend under the airborne skater, hold a lower
-	# landing deck, and rise smoothly on the return ramp.
 	root_global = staircase.global_position
 	root_global.z = -(entry_edge_z - stair_run_length * 0.5)
 	staircase.global_position = root_global
@@ -209,34 +234,78 @@ func _run_runner_smoke() -> void:
 		quit(1)
 		return
 
+	# Once the rear wheels have cleared the final tread, the new baseline is
+	# permanent; there is no visual pop back to the original street height.
 	root_global = staircase.global_position
-	root_global.z = 10.0
+	root_global.z = -(bottom_z - 0.65)
 	staircase.global_position = root_global
-	var lower_landing_height := float(staircase_world.call("get_super_jump_ground_height"))
-	if absf(lower_landing_height + 1.76) > 0.02:
-		push_error("RUNNER_SMOKE_FAILED: skater does not land on the lowered road surface")
+	var first_landing_height := float(staircase_world.call("get_super_jump_ground_height"))
+	if absf(first_landing_height + 1.76) > 0.02 or bool(staircase_world.get("super_jump_pending")):
+		push_error("RUNNER_SMOKE_FAILED: first drop did not commit the lower city elevation")
+		quit(1)
+		return
+	if absf(float(staircase_world.call("get_player_ground_height")) + 1.76) > 0.02:
+		push_error("RUNNER_SMOKE_FAILED: player baseline is not continuous after the first drop")
+		quit(1)
+		return
+	if absf(float(staircase_world.call("consume_origin_rebase_delta"))) > 0.001:
+		push_error("RUNNER_SMOKE_FAILED: origin rebased before the configured vertical window")
 		quit(1)
 		return
 
-	root_global = staircase.global_position
-	root_global.z = -(ramp_start_z + ramp_end_z) * 0.5
-	staircase.global_position = root_global
-	var return_ramp_height := float(staircase_world.call("get_super_jump_ground_height"))
-	if return_ramp_height > -0.75 or return_ramp_height < -1.05:
-		push_error("RUNNER_SMOKE_FAILED: exit ramp does not raise the road smoothly")
+	# Simulate the carrier chunk cycling out and being generated as a normal
+	# section of the now-lower city before a second staircase event.
+	carrier.position.z = -37.0
+	staircase_world.call("_build_chunk", carrier, 0.0)
+	if int(carrier.get_meta("terrain_level", -1)) != 1 or absf(carrier.position.y + 1.76) > 0.02:
+		push_error("RUNNER_SMOKE_FAILED: recycled city chunk did not inherit the lower terrain level")
 		quit(1)
 		return
 
-	root_global = staircase.global_position
-	root_global.z = -ramp_end_z + 1.0
-	staircase.global_position = root_global
-	var returned_height := float(staircase_world.call("get_super_jump_ground_height"))
-	if absf(returned_height) > 0.01 or bool(staircase_world.get("super_jump_pending")):
-		push_error("RUNNER_SMOKE_FAILED: stair exit did not rejoin the normal road and clean up the obstacle")
+	staircase_world.call("spawn_super_jump")
+	var second_staircase := staircase_world.get("super_jump_root") as Node3D
+	if second_staircase == null:
+		push_error("RUNNER_SMOKE_FAILED: second staircase did not spawn on the lower district")
 		quit(1)
 		return
+	var second_trigger := second_staircase.get_node_or_null("SuperJumpTrigger") as Node3D
+	if second_trigger == null:
+		push_error("RUNNER_SMOKE_FAILED: second staircase collision marker is missing")
+		quit(1)
+		return
+	if not bool(staircase_world.call("begin_super_jump_descent", second_trigger)):
+		push_error("RUNNER_SMOKE_FAILED: second super ollie could not begin")
+		quit(1)
+		return
+	root_global = second_staircase.global_position
+	root_global.z = -(entry_edge_z - stair_run_length * 0.5)
+	second_staircase.global_position = root_global
+	var second_mid_height := float(staircase_world.call("get_super_jump_ground_height"))
+	if second_mid_height > -2.50 or second_mid_height < -2.75:
+		push_error("RUNNER_SMOKE_FAILED: second staircase did not descend from the already-lowered city")
+		quit(1)
+		return
+	root_global = second_staircase.global_position
+	root_global.z = -(bottom_z - 0.65)
+	second_staircase.global_position = root_global
+	var second_landing_height := float(staircase_world.call("get_super_jump_ground_height"))
+	var origin_rebase := float(staircase_world.call("consume_origin_rebase_delta"))
+	if absf(origin_rebase - 1.76) > 0.02 or absf(second_landing_height + 1.76) > 0.02:
+		push_error("RUNNER_SMOKE_FAILED: repeated stair descent did not rebase the vertical origin")
+		quit(1)
+		return
+	if absf(float(staircase_world.call("get_player_ground_height")) + 1.76) > 0.02:
+		push_error("RUNNER_SMOKE_FAILED: rebased player baseline is outside the local vertical window")
+		quit(1)
+		return
+	for future_chunk in chunks_array:
+		var future_node := future_chunk as Node3D
+		if absf(future_node.position.y) > 3.60:
+			push_error("RUNNER_SMOKE_FAILED: repeated stair drops caused unbounded chunk Y coordinates")
+			quit(1)
+			return
 
-	instance.call("_start_run")
+	instance.call("_start_run")	instance.call("_start_run")
 	if int(world.get("run_seed")) == first_run_seed:
 		push_error("RUNNER_SMOKE_FAILED: restarting did not randomize the new district run")
 		quit(1)
