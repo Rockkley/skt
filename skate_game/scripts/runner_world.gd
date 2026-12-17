@@ -150,11 +150,21 @@ func spawn_super_jump() -> void:
 	var stair_side := _mat(Color("#b9b2a2"), 0.82)
 	var stair_front := _mat(Color("#d7cdbc"), 0.86)
 	var warning := _mat(Color("#e7a64d"), 0.55, 0.08, Color("#e68d35"), 0.14)
+	root.set_meta("stair_direction", "down")
+	var entry_height := 0.22 * 8.0
+	var exit_height := 0.22
+	root.set_meta("entry_height", entry_height)
+	root.set_meta("exit_height", exit_height)
 	for step in range(8):
-		var height := 0.22 * float(step + 1)
+		# The rider enters from +Z and travels toward -Z. Reverse the height
+		# profile so each successive tread is lower: this is a stair drop.
+		var height := 0.22 * float(8 - step)
 		var z := 2.20 - float(step) * 0.72
 		var width := 10.7
-		_box(root, Vector3(width, height, 0.74), Vector3(0.0, height * 0.5 - 0.02, z), stair_side)
+		var riser := _box(root, Vector3(width, height, 0.74), Vector3(0.0, height * 0.5 - 0.02, z), stair_side)
+		riser.name = "DescendingStairStep_%02d" % step
+		riser.set_meta("stair_step_index", step)
+		riser.set_meta("stair_step_top", height)
 		_box(root, Vector3(width - 0.08, 0.035, 0.12), Vector3(0.0, height + 0.012, z + 0.30), stair_front)
 		if step % 2 == 0:
 			_box(root, Vector3(width - 0.35, 0.025, 0.045), Vector3(0.0, height + 0.035, z - 0.22), warning)
