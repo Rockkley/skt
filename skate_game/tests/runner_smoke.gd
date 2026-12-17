@@ -21,6 +21,11 @@ func _run_runner_smoke() -> void:
 		push_error("RUNNER_SMOKE_FAILED: title state did not initialize")
 		quit(1)
 		return
+	var skater := instance.get("skater") as CharacterBody3D
+	if skater == null or not skater.is_processing():
+		push_error("RUNNER_SMOKE_FAILED: skater animation retargeting process is disabled")
+		quit(1)
+		return
 	var world := instance.get("world") as Node3D
 	if world == null:
 		push_error("RUNNER_SMOKE_FAILED: endless street was not created")
