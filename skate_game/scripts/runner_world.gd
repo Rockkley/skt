@@ -156,8 +156,8 @@ func spawn_super_jump() -> void:
 	root.set_meta("entry_height", entry_height)
 	root.set_meta("exit_height", exit_height)
 	for step in range(8):
-		# The rider enters from +Z and travels toward -Z. Reverse the height
-		# profile so each successive tread is lower: this is a stair drop.
+		# The rider enters from +Z and travels toward -Z. The highest tread
+		# is at the entrance; each successive tread drops toward the exit.
 		var height := 0.22 * float(8 - step)
 		var z := 2.20 - float(step) * 0.72
 		var width := 10.7
