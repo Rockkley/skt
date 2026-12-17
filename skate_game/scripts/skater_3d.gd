@@ -646,7 +646,7 @@ func _apply_runner_skate_overlays() -> void:
 		var right_thigh := -0.18 - front_slide * 0.38 - tuck * 0.30 + landing * 0.14
 		var right_knee := 0.24 + tuck * 0.82 - landing * 0.18
 		var right_ankle := -right_thigh - right_knee
-		_set_hero_bone_position_offset("hips", Vector3(0.0, -0.07 * preload, 0.0), 0.86)
+		_set_hero_bone_position_offset("hips", Vector3(0.0, -0.07 * pop_preparation, 0.0), 0.86)
 		_set_hero_bone_position_offset("rightupleg", Vector3(0.0, 0.0, -0.11 * front_slide), 0.88)
 		_set_hero_bone_position_offset("rightfoot", Vector3(0.0, 0.0, -0.08 * front_slide), 0.88)
 		_set_hero_bone_position_offset("leftfoot", Vector3(0.0, -0.045 * pop_extension, 0.0), 0.86)
