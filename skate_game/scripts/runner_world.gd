@@ -12,7 +12,7 @@ const STAIR_ENTRY_EDGE_Z := 3.60
 const STAIR_RUN_LENGTH := STAIR_STEP_COUNT * STAIR_STEP_DEPTH
 const STAIR_EXIT_HEIGHT := -STAIR_STEP_COUNT * STAIR_STEP_HEIGHT
 const STAIR_PIT_WIDTH := 10.9
-const STAIR_COLLISION_AFTER_LIP := 0.95
+const STAIR_COLLISION_AFTER_LIP := 1.55
 const STAIR_DROP_HEIGHT := STAIR_STEP_HEIGHT * float(STAIR_STEP_COUNT)
 const STAIR_ORIGIN_REBASE_INTERVAL := 2
 const STAIR_CLEARANCE_AFTER_LAST_STEP := 0.65
@@ -177,6 +177,7 @@ func spawn_super_jump() -> void:
 	var content := carrier.get_node_or_null("Content") as Node3D
 	if content == null:
 		return
+	terrain_generation_level = current_terrain_level + 1
 
 	_clear_stair_drop_lane(carrier, root_local_z)
 	_cut_road_for_stair_drop(content, root_local_z)
@@ -191,7 +192,6 @@ func spawn_super_jump() -> void:
 
 	# Future districts are authored one level lower from the moment the drop
 	# appears. Their Y transforms stay bounded by the rolling origin below.
-	terrain_generation_level = current_terrain_level + 1
 	for future_chunk in chunks:
 		if future_chunk != carrier and future_chunk.position.z < carrier.position.z:
 			future_chunk.set_meta("terrain_level", terrain_generation_level)
