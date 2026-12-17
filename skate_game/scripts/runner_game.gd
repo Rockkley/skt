@@ -4,10 +4,10 @@ const RunnerWorldScript = preload("res://scripts/runner_world.gd")
 const SkaterScript = preload("res://scripts/skater_3d.gd")
 const LANE_WIDTH := 2.72
 const LANE_POSITIONS := [-LANE_WIDTH, 0.0, LANE_WIDTH]
-const BASE_SPEED := 12.5
-const MAX_SPEED := 23.0
-const JUMP_DURATION := 0.92
-const JUMP_HEIGHT := 1.78
+const BASE_SPEED := 6.8
+const MAX_SPEED := 10.5
+const JUMP_DURATION := 0.68
+const JUMP_HEIGHT := 0.92
 const SLIDE_DURATION := 0.78
 
 var world: Node3D
@@ -35,6 +35,8 @@ var jump_active := false
 var jump_clock := 0.0
 var jump_height := 0.0
 var slide_timer := 0.0
+var slide_held := false
+var slide_pose := 0.0
 var grind_timer := 0.0
 var grind_score_clock := 0.0
 var push_clock := 0.0
@@ -64,6 +66,9 @@ var message_label: Label
 var swipe_origin := Vector2.ZERO
 var touch_active := false
 var mouse_active := false
+var gesture_consumed := false
+var touch_slide_active := false
+var previous_push_amount := 0.0
 var save_config := ConfigFile.new()
 
 const TRICKS := [
@@ -161,12 +166,12 @@ func _build_camera() -> void:
 	camera = Camera3D.new()
 	camera.name = "IsometricRunnerCamera"
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-	camera.size = 16.8
+	camera.size = 18.0
 	camera.near = 0.1
 	camera.far = 180.0
 	add_child(camera)
-	camera.global_position = Vector3(8.6, 11.6, 12.8)
-	camera.look_at(Vector3(0.0, 1.0, -5.8), Vector3.UP)
+	camera.global_position = Vector3(6.9, 11.6, 12.8)
+	camera.look_at(Vector3(-0.65, 1.0, -5.8), Vector3.UP)
 	camera.current = true
 
 func _process(delta: float) -> void:
@@ -174,7 +179,7 @@ func _process(delta: float) -> void:
 		return
 
 	run_clock += delta
-	scroll_speed = minf(MAX_SPEED, BASE_SPEED + distance_m * 0.014)
+	scroll_speed = minf(MAX_SPEED, BASE_SPEED + distance_m * 0.008)
 	distance_m += scroll_speed * delta
 	score += int(scroll_speed * delta * 5.0)
 	invulnerability_timer = maxf(0.0, invulnerability_timer - delta)
@@ -195,52 +200,91 @@ func _process(delta: float) -> void:
 func _input(event: InputEvent) -> void:
 	if event is InputEventKey:
 		var key := event as InputEventKey
-		if not key.pressed or key.echo:
+		if key.echo:
 			return
-		match key.keycode:
-			KEY_LEFT, KEY_A:
-				_move_lane(-1)
-			KEY_RIGHT, KEY_D:
-				_move_lane(1)
-			KEY_UP, KEY_SPACE, KEY_W:
-				_request_jump()
-			KEY_DOWN, KEY_S:
-				_request_slide()
-			KEY_J, KEY_K:
-				_request_trick()
-			KEY_ESCAPE:
-				_toggle_pause()
-			KEY_ENTER, KEY_KP_ENTER:
-				if game_state == "TITLE" or game_state == "GAME_OVER":
-					_start_run()
-				elif game_state == "PAUSED":
-					_resume_run()
+		if key.pressed:
+			match key.keycode:
+				KEY_LEFT, KEY_A:
+					_move_lane(-1)
+				KEY_RIGHT, KEY_D:
+					_move_lane(1)
+				KEY_UP, KEY_SPACE, KEY_W:
+					_request_jump()
+				KEY_DOWN, KEY_S:
+					_request_slide()
+				KEY_J, KEY_K:
+					_request_trick()
+				KEY_ESCAPE:
+					_toggle_pause()
+				KEY_ENTER, KEY_KP_ENTER:
+					if game_state == "TITLE" or game_state == "GAME_OVER":
+						_start_run()
+					elif game_state == "PAUSED":
+						_resume_run()
+		elif key.keycode == KEY_DOWN or key.keycode == KEY_S:
+			_release_slide()
+
 	if event is InputEventScreenTouch:
 		var touch := event as InputEventScreenTouch
 		if touch.pressed:
 			swipe_origin = touch.position
 			touch_active = true
+			gesture_consumed = false
+			touch_slide_active = false
 		elif touch_active:
+			if not gesture_consumed:
+				_handle_gesture(touch.position - swipe_origin)
+			if touch_slide_active:
+				_release_slide()
 			touch_active = false
-			_handle_swipe(touch.position - swipe_origin)
+			touch_slide_active = false
+
+	if event is InputEventScreenDrag and touch_active:
+		var drag := event as InputEventScreenDrag
+		_handle_gesture(drag.position - swipe_origin)
+
+	# Android can synthesize mouse events for the same touch; ignore them on
+	# touch devices so a single swipe can never change two lanes.
+	if DisplayServer.is_touchscreen_available():
+		return
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		var mouse := event as InputEventMouseButton
 		if mouse.pressed:
 			swipe_origin = mouse.position
 			mouse_active = true
+			gesture_consumed = false
+			touch_slide_active = false
 		elif mouse_active:
+			if not gesture_consumed:
+				_handle_gesture(mouse.position - swipe_origin)
+			if touch_slide_active:
+				_release_slide()
 			mouse_active = false
-			_handle_swipe(mouse.position - swipe_origin)
+			touch_slide_active = false
+	if event is InputEventMouseMotion and mouse_active:
+		var motion := event as InputEventMouseMotion
+		_handle_gesture(motion.position - swipe_origin)
 
 func _handle_swipe(delta_value: Vector2) -> void:
-	if game_state != "RUNNING" or delta_value.length() < 34.0:
+	_handle_gesture(delta_value)
+
+func _handle_gesture(delta_value: Vector2) -> void:
+	if game_state != "RUNNING" or gesture_consumed or delta_value.length() < 34.0:
 		return
-	if absf(delta_value.x) > absf(delta_value.y):
+	# Diagonal flicks in the air trigger the next trick in the trick list.
+	if jump_active and absf(delta_value.x) > 22.0 and absf(delta_value.y) > 22.0:
+		_request_trick()
+		gesture_consumed = true
+	elif absf(delta_value.x) > absf(delta_value.y) * 1.12:
 		_move_lane(-1 if delta_value.x < 0.0 else 1)
-	elif delta_value.y < 0.0:
+		gesture_consumed = true
+	elif delta_value.y < -34.0:
 		_request_jump()
-	else:
+		gesture_consumed = true
+	elif delta_value.y > 34.0:
 		_request_slide()
+		touch_slide_active = true
+		gesture_consumed = true
 
 func _move_lane(direction: int) -> void:
 	if game_state != "RUNNING":
@@ -252,18 +296,25 @@ func _move_lane(direction: int) -> void:
 		_set_message("NICE LINE", 0.35)
 
 func _request_jump() -> void:
-	if game_state != "RUNNING" or jump_active or slide_timer > 0.05:
+	if game_state != "RUNNING" or jump_active or slide_pose > 0.55:
 		return
+	slide_held = false
 	jump_active = true
 	jump_clock = 0.0
 	jump_height = 0.0
+	_play_runner_sound("pop", 0.62)
 	_set_message("OLLIE!", 0.55)
 
 func _request_slide() -> void:
-	if game_state != "RUNNING" or jump_active:
+	if game_state != "RUNNING" or jump_active or slide_held:
 		return
-	slide_timer = maxf(slide_timer, SLIDE_DURATION)
-	_set_message("LOW!", 0.42)
+	slide_held = true
+	slide_timer = SLIDE_DURATION
+	_set_message("CROUCH", 0.42)
+
+func _release_slide() -> void:
+	slide_held = false
+	slide_timer = minf(slide_timer, 0.14)
 
 func _request_trick() -> void:
 	if game_state != "RUNNING":
@@ -283,8 +334,10 @@ func _request_trick() -> void:
 	trick_active = true
 	skater.set("trick_active", true)
 	skater.set("trick_clock", 0.0)
-	skater.set("trick_duration", 0.42)
+	skater.set("trick_duration", 0.52)
+	skater.set("runner_trick_catch_locked", false)
 	skater.set("trick_name", trick_name)
+	_play_runner_sound("pop", 0.38)
 	skater.set("trick_flip", float(trick["flip"]))
 	skater.set("trick_shove", float(trick["shove"]))
 	skater.set("trick_spin", float(trick["spin"]))
@@ -306,6 +359,7 @@ func _update_jump_and_slide(delta: float) -> void:
 		if progress >= 1.0:
 			jump_active = false
 			jump_height = 0.0
+			_play_runner_sound("landing", 0.70)
 			if combo_points > 0:
 				var landing_bonus := 110 + combo_points
 				if combo_count > 1:
@@ -321,7 +375,13 @@ func _update_jump_and_slide(delta: float) -> void:
 			skater.set("trick_active", false)
 	else:
 		jump_height = 0.0
-	slide_timer = maxf(0.0, slide_timer - delta)
+	if jump_active:
+		slide_held = false
+	if slide_held and not jump_active:
+		slide_timer = SLIDE_DURATION
+	else:
+		slide_timer = maxf(0.0, slide_timer - delta)
+	slide_pose = move_toward(slide_pose, 1.0 if slide_held else 0.0, delta * 7.5)
 	var vertical_velocity := (jump_height - previous_height) / maxf(delta, 0.001)
 	skater.position.y = jump_height
 	skater.set("velocity", Vector3(0.0, vertical_velocity, -scroll_speed))
@@ -348,33 +408,44 @@ func _update_trick(delta: float) -> void:
 		return
 	trick_clock += delta
 	skater.set("trick_clock", trick_clock)
-	if trick_clock >= 0.42:
+	if trick_clock >= 0.52:
 		trick_active = false
 		skater.set("trick_active", false)
+		skater.call("finish_runner_trick")
 		combo_points += trick_points
 		combo_count += 1
 		_set_message("%s  +%d" % [trick_name, trick_points], 0.75)
 
 func _update_skater_animation(delta: float) -> void:
-	push_clock += delta * lerpf(0.90, 1.45, clampf(scroll_speed / MAX_SPEED, 0.0, 1.0))
+	push_clock += delta * 0.52
+	var push_phase := fposmod(push_clock, 1.0)
+	var push_amount := smoothstep(0.10, 0.21, push_phase) * (1.0 - smoothstep(0.43, 0.60, push_phase))
+	var push_side := 1.0 if int(floor(push_clock)) % 2 == 0 else -1.0
 	skater.set("longitudinal_speed", scroll_speed)
 	skater.set("anim_clock", float(skater.get("anim_clock")) + delta)
-	skater.set("push_cycle", fposmod(push_clock, 1.0))
-	skater.set("push_side", 1.0 if int(push_clock * 0.5) % 2 == 0 else -1.0)
-	skater.set("pushing_requested", not jump_active and slide_timer <= 0.0 and grind_timer <= 0.0)
+	skater.set("push_cycle", push_phase)
+	skater.set("push_side", push_side)
+	# Keep the authored rolling stance; a compact one-foot kick is layered over
+	# it instead of looping the full skate clip like a walking gait.
+	skater.set("pushing_requested", false)
+	skater.set("runner_push_amount", push_amount if not jump_active and slide_pose < 0.2 and grind_timer <= 0.0 else 0.0)
+	skater.set("runner_push_side", push_side)
+	skater.set("runner_crouch", slide_pose)
 	skater.set("air_time", jump_clock if jump_active else 0.0)
 	skater.set("steer_amount", lane_bank)
 	skater.call("_update_pose", delta, not jump_active)
+	if push_amount > 0.06 and previous_push_amount <= 0.06 and not jump_active and not slide_held:
+		_play_runner_sound("push", 0.26)
+	previous_push_amount = push_amount
 	if is_instance_valid(skater_visual):
-		var target_scale := 0.70 if slide_timer > 0.05 else 1.0
-		skater_visual.scale.y = lerpf(skater_visual.scale.y, target_scale, 1.0 - exp(-16.0 * delta))
-		skater_visual.position.y = lerpf(skater_visual.position.y, 0.06 if slide_timer > 0.05 else 0.205, 1.0 - exp(-16.0 * delta))
+		skater_visual.position.y = lerpf(skater_visual.position.y, 0.205, 1.0 - exp(-12.0 * delta))
 		if invulnerability_timer > 0.0:
 			skater_visual.visible = fposmod(invulnerability_timer * 12.0, 1.0) > 0.22
 		else:
 			skater_visual.visible = true
 	skater.position.x = lane_position
 	skater.rotation.z = lerpf(skater.rotation.z, -lane_bank * 0.10, 1.0 - exp(-9.0 * delta))
+	skater.call("_update_rolling_audio", delta)
 
 func _check_obstacles() -> void:
 	for record in world.call("get_obstacle_records"):
@@ -396,17 +467,21 @@ func _check_obstacles() -> void:
 				if not jump_active or jump_height < 0.52:
 					_hit_obstacle("BARRIER")
 			"slide":
-				if slide_timer <= 0.05:
+				if slide_pose < 0.72:
 					_hit_obstacle("LOW SIGN")
 			"wall":
 				_hit_obstacle("BLOCKED!")
 			"rail":
-				if not jump_active and slide_timer <= 0.05:
-					grind_timer = 1.2
+				if jump_active and jump_height >= 0.62:
+					grind_timer = 1.0
 					grind_score_clock = 0.0
+					jump_active = false
+					jump_height = 0.0
+					skater.position.y = 0.42
 					skater.set("grinding", true)
-					_set_message("GRIND IT!", 0.8)
-				elif jump_height < 0.48:
+					_play_runner_sound("grind", 0.66)
+					_set_message("50-50 GRIND!", 0.8)
+				else:
 					_hit_obstacle("RAIL")
 			"ramp":
 				if not jump_active and slide_timer <= 0.05:
@@ -431,6 +506,7 @@ func _check_coins() -> void:
 		coin.visible = false
 		coins += 1
 		score += 100
+		_play_runner_sound("coin", 0.34)
 		if coins % 5 == 0:
 			_set_message("COIN STREAK  +500", 0.65)
 			score += 500
@@ -441,6 +517,7 @@ func _hit_obstacle(reason: String) -> void:
 	lives -= 1
 	invulnerability_timer = 1.45
 	camera_shake = 0.7
+	_play_runner_sound("bail", 0.48)
 	_set_message("%s  ·  -1 HEART" % reason, 1.0)
 	if is_instance_valid(skater_visual):
 		skater_visual.rotation.z = 0.42
@@ -450,8 +527,8 @@ func _hit_obstacle(reason: String) -> void:
 func _update_camera(delta: float) -> void:
 	if not is_instance_valid(camera):
 		return
-	var focus := Vector3(lane_position * 0.20, 0.95 + jump_height * 0.16, -5.4)
-	var desired := Vector3(lane_position * 0.18 + 8.6, 11.6 + jump_height * 0.10, 12.8)
+	var focus := Vector3(lane_position * 0.15 - 0.65, 0.95 + jump_height * 0.16, -5.4)
+	var desired := Vector3(lane_position * 0.16 + 6.9, 11.6 + jump_height * 0.10, 12.8)
 	var blend := 1.0 - exp(-5.2 * delta)
 	camera.global_position = camera.global_position.lerp(desired, blend)
 	camera.look_at(focus, Vector3.UP)
@@ -496,15 +573,9 @@ func _build_ui() -> void:
 	message_label.add_theme_constant_override("shadow_offset_x", 2)
 	message_label.add_theme_constant_override("shadow_offset_y", 3)
 
-	_add_bottom_button(hud_root, "◀", Vector2(viewport.x * 0.045, viewport.y - 172.0), Vector2(viewport.x * 0.135, 120.0), Color("#53697a"), Callable(self, "_press_left"), 32)
-	_add_bottom_button(hud_root, "▶", Vector2(viewport.x * 0.19, viewport.y - 172.0), Vector2(viewport.x * 0.135, 120.0), Color("#53697a"), Callable(self, "_press_right"), 32)
-	_add_bottom_button(hud_root, "OLLIE", Vector2(viewport.x * 0.355, viewport.y - 186.0), Vector2(viewport.x * 0.19, 134.0), Color("#4e9e91"), Callable(self, "_request_jump"), 26)
-	_add_bottom_button(hud_root, "SLIDE", Vector2(viewport.x * 0.565, viewport.y - 172.0), Vector2(viewport.x * 0.16, 120.0), Color("#6f628e"), Callable(self, "_request_slide"), 22)
-	_add_bottom_button(hud_root, "TRICK", Vector2(viewport.x * 0.74, viewport.y - 186.0), Vector2(viewport.x * 0.215, 134.0), Color("#c26f61"), Callable(self, "_request_trick"), 25)
-
 	title_overlay = _build_overlay(
 		"NEON PUSH",
-		"ISOMETRIC SKATE RUNNER\n\nSwipe left / right to change lanes\nSwipe up to ollie · swipe down to slide\nTap TRICK in the air to build a combo",
+		"ISOMETRIC SKATE RUNNER\n\nSwipe left / right to change one lane\nSwipe up to ollie\nSwipe down and hold to crouch · release to stand\nDiagonal swipe in the air to perform a trick",
 		"START RUN",
 		Callable(self, "_start_run"),
 		viewport
@@ -679,9 +750,14 @@ func _start_run() -> void:
 	jump_clock = 0.0
 	jump_height = 0.0
 	slide_timer = 0.0
+	slide_held = false
+	slide_pose = 0.0
 	grind_timer = 0.0
 	grind_score_clock = 0.0
 	push_clock = 0.0
+	previous_push_amount = 0.0
+	gesture_consumed = false
+	touch_slide_active = false
 	trick_active = false
 	trick_clock = 0.0
 	trick_points = 0
@@ -756,6 +832,10 @@ func _set_message(value: String, duration: float) -> void:
 	if is_instance_valid(message_label):
 		message_label.text = value
 		message_label.visible = true
+
+func _play_runner_sound(sound_name: String, intensity: float = 0.5) -> void:
+	if is_instance_valid(skater):
+		skater.call("_play_skate_sfx", sound_name, intensity)
 
 func _press_left() -> void:
 	_move_lane(-1)

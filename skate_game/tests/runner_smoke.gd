@@ -26,6 +26,17 @@ func _run_runner_smoke() -> void:
 		push_error("RUNNER_SMOKE_FAILED: skater animation retargeting process is disabled")
 		quit(1)
 		return
+	var skater := instance.get("skater") as CharacterBody3D
+	if skater == null or not skater.is_processing():
+		push_error("RUNNER_SMOKE_FAILED: skater animation retargeting process is disabled")
+		quit(1)
+		return
+	var hud := instance.get("hud_root") as Control
+	if hud == null or hud.find_children("*", "Button", true, false).size() != 1:
+		push_error("RUNNER_SMOKE_FAILED: gameplay HUD still contains bottom control buttons")
+		quit(1)
+		return
+
 	var world := instance.get("world") as Node3D
 	if world == null:
 		push_error("RUNNER_SMOKE_FAILED: endless street was not created")
@@ -39,9 +50,24 @@ func _run_runner_smoke() -> void:
 		return
 
 	instance.call("_start_run")
+	instance.call("_move_lane", -1)
+	if int(instance.get("lane_index")) != 0:
+		push_error("RUNNER_SMOKE_FAILED: first lane shift failed")
+		quit(1)
+		return
 	instance.call("_move_lane", 1)
-	if int(instance.get("lane_index")) != 2:
-		push_error("RUNNER_SMOKE_FAILED: lane switching failed")
+	if int(instance.get("lane_index")) != 1:
+		push_error("RUNNER_SMOKE_FAILED: one gesture should move exactly one lane")
+		quit(1)
+		return
+	instance.call("_request_slide")
+	if not bool(instance.get("slide_held")):
+		push_error("RUNNER_SMOKE_FAILED: downward gesture did not hold crouch")
+		quit(1)
+		return
+	instance.call("_release_slide")
+	if bool(instance.get("slide_held")):
+		push_error("RUNNER_SMOKE_FAILED: crouch did not release with the gesture")
 		quit(1)
 		return
 	instance.call("_request_jump")

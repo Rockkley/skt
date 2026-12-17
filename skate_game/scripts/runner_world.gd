@@ -162,27 +162,39 @@ func _build_road(parent: Node3D) -> void:
 		_box(parent, Vector3(0.10, 0.018, 1.4), Vector3(0.0, 0.005, z), _mat(Color("#58616b"), 0.9))
 
 func _build_city_edge(parent: Node3D) -> void:
+	# Tall facades remain only on the far left side. The right side stays open so
+	# the camera never looks through a building to read the obstacle lanes.
 	var theme := generation_index % 4
 	var wall_colors := [Color("#7c7775"), Color("#4c6871"), Color("#9a765e"), Color("#62617d")]
 	var window_material: Material = [glass_a, glass_b, teal, violet][theme]
-	for side in [-1.0, 1.0]:
-		var x: float = side * (8.0 + rng.randf_range(0.0, 1.8))
-		var width := rng.randf_range(3.6, 5.4)
-		var height := rng.randf_range(5.5, 9.5)
-		var building_material := _mat(wall_colors[theme].darkened(rng.randf_range(0.0, 0.22)), 0.92)
-		_box(parent, Vector3(width, height, 30.0), Vector3(x, height * 0.5 - 0.12, -18.0), building_material)
-		var windows_per_floor := 3
-		for floor_index in range(1, 4):
-			for window_index in range(windows_per_floor):
-				var window_x: float = x + (float(window_index) - 1.0) * (width * 0.29)
-				var window_y := 0.75 + float(floor_index) * (height / 4.5)
-				_box(parent, Vector3(0.56, 0.72, 0.045), Vector3(window_x, window_y, -2.78), window_material)
-				_box(parent, Vector3(0.62, 0.055, 0.09), Vector3(window_x, window_y - 0.39, -2.72), metal)
-		_box(parent, Vector3(width * 1.08, 0.34, 0.48), Vector3(x, height - 0.17, -3.0), metal)
-		# Roof-side signage provides color and a clear sense of forward depth.
-		var sign_material: Material = [coral, teal, violet, gold][(theme + int(side > 0.0)) % 4]
-		_box(parent, Vector3(width * 0.68, 0.62, 0.22), Vector3(x, 2.25, -1.92), sign_material)
-		_box(parent, Vector3(width * 0.74, 0.08, 0.28), Vector3(x, 1.90, -1.86), metal)
+	var side := -1.0
+	var x := side * (11.1 + rng.randf_range(0.0, 0.8))
+	var width := rng.randf_range(4.1, 5.2)
+	var height := rng.randf_range(6.0, 9.0)
+	var building_material := _mat(wall_colors[theme].darkened(rng.randf_range(0.0, 0.16)), 0.92)
+	var facade_z := -2.82
+	_box(parent, Vector3(width, height, 30.0), Vector3(x, height * 0.5 - 0.12, -18.0), building_material)
+	for floor_index in range(1, 4):
+		var window_y := 0.80 + float(floor_index) * (height / 4.5)
+		for window_index in range(3):
+			var window_x := x + (float(window_index) - 1.0) * (width * 0.29)
+			_box(parent, Vector3(0.68, 0.82, 0.055), Vector3(window_x, window_y, facade_z - 0.035), metal)
+			_box(parent, Vector3(0.54, 0.67, 0.035), Vector3(window_x, window_y, facade_z - 0.075), window_material)
+			_box(parent, Vector3(0.72, 0.07, 0.10), Vector3(window_x, window_y - 0.42, facade_z - 0.10), curb)
+			_box(parent, Vector3(0.07, 0.82, 0.08), Vector3(window_x - 0.31, window_y, facade_z - 0.09), curb)
+			_box(parent, Vector3(0.07, 0.82, 0.08), Vector3(window_x + 0.31, window_y, facade_z - 0.09), curb)
+		_box(parent, Vector3(width * 1.02, 0.13, 0.18), Vector3(x, window_y - 0.57, facade_z - 0.12), metal)
+	var balcony_x := x - width * 0.28
+	var balcony_y := 2.05 + height * 0.42
+	_box(parent, Vector3(1.55, 0.10, 0.62), Vector3(balcony_x, balcony_y, facade_z - 0.28), metal)
+	_box(parent, Vector3(1.55, 0.07, 0.08), Vector3(balcony_x, balcony_y + 0.34, facade_z - 0.55), curb)
+	for rail_x in [-0.70, 0.0, 0.70]:
+		_box(parent, Vector3(0.045, 0.36, 0.045), Vector3(balcony_x + rail_x, balcony_y + 0.18, facade_z - 0.55), metal)
+	_box(parent, Vector3(0.62, 0.34, 0.30), Vector3(x + width * 0.29, 2.22, facade_z - 0.24), metal)
+	_box(parent, Vector3(0.48, 0.22, 0.06), Vector3(x + width * 0.29, 2.22, facade_z - 0.42), glass_a)
+	var sign_material: Material = [coral, teal, violet, gold][theme]
+	_box(parent, Vector3(width * 0.62, 0.58, 0.24), Vector3(x, 1.48, facade_z - 0.26), sign_material)
+	_box(parent, Vector3(width * 0.68, 0.08, 0.28), Vector3(x, 1.16, facade_z - 0.30), metal)
 
 func _build_street_details(parent: Node3D) -> void:
 	for side in [-1.0, 1.0]:
@@ -192,16 +204,24 @@ func _build_street_details(parent: Node3D) -> void:
 			_cylinder(parent, 0.075, 3.8, Vector3(x, 1.82, z), metal)
 			_box(parent, Vector3(0.48, 0.10, 0.18), Vector3(x - side * 0.20, 3.65, z), metal, Vector3(0.0, 0.0, side * 0.16))
 			_box(parent, Vector3(0.34, 0.08, 0.20), Vector3(x - side * 0.36, 3.55, z), lamp_glow)
-		# A few distinct objects per block keep the sidewalk from looking empty.
+			_cylinder(parent, 0.045, 0.24, Vector3(x, 3.45, z), gold)
 		var prop_z := -14.0 - float(side > 0.0) * 8.0
 		_box(parent, Vector3(0.72, 0.74, 0.68), Vector3(side * 5.22, 0.27, prop_z), metal)
 		_box(parent, Vector3(0.76, 0.08, 0.72), Vector3(side * 5.22, 0.68, prop_z), teal)
-		_box(parent, Vector3(1.45, 0.38, 0.48), Vector3(side * 5.55, 0.28, -27.0), brick)
-		for leg_x in [-0.55, 0.55]:
-			_box(parent, Vector3(0.08, 0.46, 0.08), Vector3(side * 5.55 + leg_x, 0.22, -27.0), metal)
-		# Small wall-mounted art panel and colored trim.
+		# Bench, backrest and feet.
+		_box(parent, Vector3(1.48, 0.10, 0.42), Vector3(side * 5.55, 0.46, -27.0), brick)
+		_box(parent, Vector3(1.48, 0.10, 0.42), Vector3(side * 5.55, 0.86, -27.12), brick)
+		_box(parent, Vector3(1.52, 0.07, 0.46), Vector3(side * 5.55, 0.34, -27.0), metal)
+		for leg_x in [-0.58, 0.58]:
+			_box(parent, Vector3(0.08, 0.48, 0.08), Vector3(side * 5.55 + leg_x, 0.20, -27.0), metal)
+		var planter_x := side * 5.92
+		_box(parent, Vector3(0.62, 0.34, 0.80), Vector3(planter_x, 0.16, -8.0), concrete)
+		_cylinder(parent, 0.22, 0.54, Vector3(planter_x, 0.56, -8.0), teal)
+		_cylinder(parent, 0.18, 0.42, Vector3(planter_x - side * 0.16, 0.52, -8.15), violet)
 		_box(parent, Vector3(0.10, 1.35, 2.9), Vector3(side * 7.05, 1.05, -17.0), [coral, teal, violet, gold][generation_index % 4])
 		_box(parent, Vector3(0.12, 0.10, 3.05), Vector3(side * 7.05, 1.78, -17.0), curb)
+		_box(parent, Vector3(0.12, 0.12, 0.32), Vector3(side * 7.05, 1.12, -16.2), gold)
+		_box(parent, Vector3(0.12, 0.12, 0.32), Vector3(side * 7.05, 0.85, -18.0), coral)
 
 func _build_wave_set(parent: Node3D, challenge: float, seed_index: int) -> void:
 	for wave in range(3):
@@ -250,10 +270,18 @@ func _add_obstacle(parent: Node3D, lane: int, z: float, kind: String) -> void:
 			for support_z in [-1.8, 1.6]:
 				_cylinder(root, 0.055, 0.56, Vector3(0.0, 0.29, support_z), metal)
 				_box(root, Vector3(0.44, 0.08, 0.32), Vector3(0.0, 0.04, support_z), metal)
+			_cylinder(root, 0.082, 0.12, Vector3(0.0, 0.61, -2.05), coral, Vector3(PI * 0.5, 0.0, 0.0))
+			_cylinder(root, 0.082, 0.12, Vector3(0.0, 0.61, 1.85), coral, Vector3(PI * 0.5, 0.0, 0.0))
 		"ramp":
-			_box(root, Vector3(2.16, 0.42, 2.65), Vector3(0.0, 0.19, -0.2), teal, Vector3(-0.18, 0.0, 0.0))
-			_box(root, Vector3(2.08, 0.08, 2.24), Vector3(0.0, 0.39, -0.34), gold, Vector3(-0.18, 0.0, 0.0))
-			_box(root, Vector3(2.22, 0.11, 0.20), Vector3(0.0, 0.48, 0.88), metal)
+			# Forward means negative Z in the runner; positive X rotation raises
+			# the far/forward lip so the skater climbs the ramp instead of hitting
+			# its steep rear face.
+			var ramp_angle := 0.22
+			_box(root, Vector3(2.16, 0.42, 2.65), Vector3(0.0, 0.19, -0.2), teal, Vector3(ramp_angle, 0.0, 0.0))
+			_box(root, Vector3(2.08, 0.08, 2.24), Vector3(0.0, 0.39, -0.34), gold, Vector3(ramp_angle, 0.0, 0.0))
+			_box(root, Vector3(0.12, 0.38, 2.45), Vector3(-1.08, 0.18, -0.20), coral, Vector3(ramp_angle, 0.0, 0.0))
+			_box(root, Vector3(0.12, 0.38, 2.45), Vector3(1.08, 0.18, -0.20), coral, Vector3(ramp_angle, 0.0, 0.0))
+			_box(root, Vector3(2.22, 0.11, 0.20), Vector3(0.0, 0.50, -1.35), metal)
 	root.set_meta("lane", lane)
 	root.set_meta("kind", kind)
 	root.set_meta("resolved", false)
