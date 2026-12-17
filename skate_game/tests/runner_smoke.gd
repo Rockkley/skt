@@ -136,6 +136,29 @@ func _run_runner_smoke() -> void:
 		push_error("RUNNER_SMOKE_FAILED: staircase timing trigger is missing")
 		quit(1)
 		return
+	if str(staircase.get_meta("stair_direction", "")) != "down":
+		push_error("RUNNER_SMOKE_FAILED: super-jump staircase is not marked as descending")
+		quit(1)
+		return
+	var first_stair_top := -INF
+	var previous_stair_top := INF
+	var stair_step_count := 0
+	for stair_child in staircase.get_children():
+		if not stair_child.has_meta("stair_step_top"):
+			continue
+		var stair_top := float(stair_child.get_meta("stair_step_top"))
+		if stair_step_count == 0:
+			first_stair_top = stair_top
+		if stair_top >= previous_stair_top:
+			push_error("RUNNER_SMOKE_FAILED: staircase treads do not descend in the direction of travel")
+			quit(1)
+			return
+		previous_stair_top = stair_top
+		stair_step_count += 1
+	if stair_step_count != 8 or first_stair_top <= previous_stair_top:
+		push_error("RUNNER_SMOKE_FAILED: descending staircase geometry is incomplete or inverted")
+		quit(1)
+		return
 	staircase.position.z = -10.0
 	if not bool(staircase_world.call("is_super_jump_approaching")):
 		push_error("RUNNER_SMOKE_FAILED: staircase warning window is not reachable")
