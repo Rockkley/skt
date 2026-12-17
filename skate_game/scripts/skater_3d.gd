@@ -16,6 +16,7 @@ const GRAVITY := 22.0
 const MAX_SPEED := 11.5
 const OLLIE_IMPULSE := 6.48
 const SKATE_STANCE_YAW := 0.488692
+const RUNNER_OLLIE_TAIL_PIVOT_Z := 0.29
 const RECOVERY_SOURCE_TO_TARGET := {
 	"pelvis": "hips",
 	"spine01": "spine",
@@ -582,12 +583,12 @@ func _apply_runner_skate_overlays() -> void:
 	var air_peak := sin(air_phase * PI)
 	var pushing := pushing_requested and runner_grounded and not grinding and crouch < 0.08
 
-	if hero_bones.has("hips"):
-		var hips_index := int(hero_bones["hips"])
-		var hips_rest := hero_skeleton.get_bone_rest(hips_index)
-		var hips_target := hips_rest.origin + Vector3(0.0, -0.285 * crouch, 0.0)
-		hero_skeleton.set_bone_pose_position(hips_index,
-			hero_skeleton.get_bone_pose_position(hips_index).lerp(hips_target, blend))
+	# Restore transient offsets before posing this frame, so push/ollie
+	# translations never persist into a later crouch or landing.
+	_set_hero_bone_position_offset("rightupleg", Vector3.ZERO, blend)
+	_set_hero_bone_position_offset("rightfoot", Vector3.ZERO, blend)
+	_set_hero_bone_position_offset("leftfoot", Vector3.ZERO, blend)
+	_set_hero_bone_position_offset("hips", Vector3(0.0, -0.285 * crouch, 0.0), blend)
 
 	if crouch > 0.015:
 		# Real squat: pelvis translation + hip hinge + deeply flexed knees.
@@ -615,6 +616,7 @@ func _apply_runner_skate_overlays() -> void:
 		var swing := smoothstep(0.02, 0.14, phase) * (1.0 - smoothstep(0.22, 0.30, phase))
 		var drive := smoothstep(0.24, 0.38, phase) * (1.0 - smoothstep(0.56, 0.70, phase))
 		var recover := smoothstep(0.64, 0.78, phase) * (1.0 - smoothstep(0.88, 0.98, phase))
+		_set_hero_bone_position_offset("rightupleg", Vector3.ZERO, 0.94)
 		_set_hero_bone_pose("rightupleg", Vector3(-0.17, 0.16, -0.025), 0.92)
 		_set_hero_bone_pose("rightleg", Vector3(0.24, 0.0, 0.0), 0.92)
 		_set_hero_bone_pose("rightfoot", Vector3(-0.07, -0.12, -0.025), 0.92)
@@ -624,26 +626,37 @@ func _apply_runner_skate_overlays() -> void:
 		_set_hero_bone_pose("leftupleg", Vector3(left_thigh, -0.20 - swing * 0.14, 0.04 + drive * 0.13), 0.96)
 		_set_hero_bone_pose("leftleg", Vector3(left_knee, 0.0, 0.0), 0.96)
 		_set_hero_bone_pose("leftfoot", Vector3(left_ankle, 0.16, 0.04), 0.94)
+		_set_hero_bone_position_offset("leftfoot", Vector3(0.0, -0.11 * drive, 0.20 * drive), 0.94)
+		_set_hero_bone_position_offset("rightfoot", Vector3.ZERO, 0.94)
 		_set_hero_bone_pose("hips", Vector3(0.19 + drive * 0.08, SKATE_STANCE_YAW * 0.70, -0.045 - drive * 0.045), 0.44)
 		_set_hero_bone_pose("spine", Vector3(0.24 - drive * 0.06, -SKATE_STANCE_YAW * 0.22, 0.05), 0.38)
 		_set_hero_bone_pose("leftarm", Vector3(-0.12 + drive * 0.10, -0.08, -0.46), 0.50)
 		_set_hero_bone_pose("rightarm", Vector3(0.10 - drive * 0.08, 0.08, 0.46), 0.50)
 	elif airborne:
-		# Ollie: legs extend during pop, tuck symmetrically in flight, then
-		# extend the feet toward the deck for the landing catch.
-		var takeoff := 1.0 - smoothstep(0.04, 0.28, air_phase)
-		var landing := smoothstep(0.76, 1.0, air_phase)
-		var tuck := air_peak * 0.76
-		var thigh := -0.30 + takeoff * 0.18 - tuck * 0.48
-		var knee := 0.26 + tuck * 1.06 - landing * 0.18
-		var ankle := -thigh - knee
-		_set_hero_bone_pose("hips", Vector3(0.18 + air_peak * 0.08, SKATE_STANCE_YAW * 0.62, -0.015), 0.78)
-		_set_hero_bone_pose("leftupleg", Vector3(thigh, -0.20, 0.02), 0.84)
-		_set_hero_bone_pose("rightupleg", Vector3(thigh, 0.16, -0.02), 0.84)
-		_set_hero_bone_pose("leftleg", Vector3(knee, 0.0, 0.0), 0.86)
-		_set_hero_bone_pose("rightleg", Vector3(knee, 0.0, 0.0), 0.86)
-		_set_hero_bone_pose("leftfoot", Vector3(ankle, 0.16, 0.025), 0.82)
-		_set_hero_bone_pose("rightfoot", Vector3(ankle, -0.12, -0.025), 0.82)
+		# Ollie sequence: compress, snap the rear (left) foot down, slide the
+		# front (right) shoe toward the nose, tuck both knees, then catch.
+		var preload := 1.0 - smoothstep(0.0, 0.18, air_phase)
+		var pop_extension := smoothstep(0.08, 0.20, air_phase) * (1.0 - smoothstep(0.26, 0.40, air_phase))
+		var front_slide := smoothstep(0.10, 0.43, air_phase) * (1.0 - smoothstep(0.70, 0.90, air_phase))
+		var landing := smoothstep(0.78, 1.0, air_phase)
+		var tuck := air_peak
+		var left_thigh := -0.20 - preload * 0.28 - tuck * 0.42 + landing * 0.12
+		var left_knee := 0.22 + preload * 0.70 - pop_extension * 0.16 + tuck * 0.78 - landing * 0.20
+		var left_ankle := -left_thigh - left_knee - pop_extension * 0.12
+		var right_thigh := -0.18 - front_slide * 0.38 - tuck * 0.30 + landing * 0.14
+		var right_knee := 0.24 + tuck * 0.82 - landing * 0.18
+		var right_ankle := -right_thigh - right_knee
+		_set_hero_bone_position_offset("hips", Vector3(0.0, -0.07 * preload, 0.0), 0.86)
+		_set_hero_bone_position_offset("rightupleg", Vector3(0.0, 0.0, -0.11 * front_slide), 0.88)
+		_set_hero_bone_position_offset("rightfoot", Vector3(0.0, 0.0, -0.08 * front_slide), 0.88)
+		_set_hero_bone_position_offset("leftfoot", Vector3(0.0, -0.045 * pop_extension, 0.0), 0.86)
+		_set_hero_bone_pose("hips", Vector3(0.18 + tuck * 0.08, SKATE_STANCE_YAW * 0.62, -0.015), 0.78)
+		_set_hero_bone_pose("leftupleg", Vector3(left_thigh, -0.20, 0.02), 0.86)
+		_set_hero_bone_pose("rightupleg", Vector3(right_thigh, 0.16, -0.02), 0.86)
+		_set_hero_bone_pose("leftleg", Vector3(left_knee, 0.0, 0.0), 0.88)
+		_set_hero_bone_pose("rightleg", Vector3(right_knee, 0.0, 0.0), 0.88)
+		_set_hero_bone_pose("leftfoot", Vector3(left_ankle, 0.16, 0.025), 0.86)
+		_set_hero_bone_pose("rightfoot", Vector3(right_ankle, -0.12, -0.025), 0.86)
 	else:
 		if hero_bones.has("hips"):
 			var hips_index := int(hero_bones["hips"])
@@ -928,6 +941,15 @@ func _set_hero_bone_pose(bone_name: String, euler: Vector3, blend: float) -> voi
 	var rest_rotation := hero_skeleton.get_bone_rest(index).basis.get_rotation_quaternion()
 	var target := rest_rotation * Quaternion.from_euler(euler)
 	hero_skeleton.set_bone_pose_rotation(index, current.slerp(target, blend))
+
+func _set_hero_bone_position_offset(bone_name: String, offset: Vector3, blend: float) -> void:
+	if not hero_bones.has(bone_name):
+		return
+	var index := int(hero_bones[bone_name])
+	var rest_position := hero_skeleton.get_bone_rest(index).origin
+	var target := rest_position + offset
+	var current := hero_skeleton.get_bone_pose_position(index)
+	hero_skeleton.set_bone_pose_position(index, current.lerp(target, blend))
 
 func _spring_scalar(state: Vector2, target: float, frequency: float, delta: float) -> Vector2:
 	# Exact critically-damped spring integration stays stable across variable mobile FPS.
@@ -1854,16 +1876,27 @@ func _update_pose(delta: float, grounded: bool) -> void:
 		var target_pitch := -0.16 if grounded and (Input.is_action_pressed("manual") or manual_stick_active) else 0.0
 		if not grounded:
 			target_pitch = clampf(-velocity.y * 0.008, -0.10, 0.12)
+			if runner_mode_active:
+				target_pitch = 0.0
 		var blend := 1.0 - exp(-9.0 * delta)
 		board.rotation.x = lerpf(board.rotation.x, target_pitch, blend)
 		board.rotation.y = lerp_angle(board.rotation.y, steering_yaw, blend)
 		board.rotation.z = lerpf(board.rotation.z, target_roll, blend)
-		var target_deck_height := 0.16 if grounded else 0.23
+		var target_deck_height := 0.16 if grounded else 0.18
 		var pop_progress := 1.0 - clampf(pop_clock / 0.16, 0.0, 1.0)
 		var pop_snap := sin(pop_progress * PI) if pop_clock > 0.0 else 0.0
 		var pop_pitch := (0.24 if not pop_is_nollie else -0.24) * pop_snap
-		board.rotation.x = lerpf(board.rotation.x, target_pitch + pop_pitch, blend)
-		board.position.y = lerpf(board.position.y, target_deck_height + pop_snap * 0.045, 1.0 - exp(-12.0 * delta))
+		var runner_air_phase := clampf(air_time / maxf(air_duration_estimate, 0.01), 0.0, 1.0) if runner_mode_active and not grounded else 0.0
+		# The rear foot snaps the tail down first; the front foot's slide then
+		# levels the deck before the skater catches it over the trucks.
+		var runner_pop := smoothstep(0.035, 0.14, runner_air_phase) * (1.0 - smoothstep(0.24, 0.42, runner_air_phase))
+		var runner_landing := smoothstep(0.78, 1.0, runner_air_phase)
+		var runner_ollie_pitch := 0.36 * runner_pop
+		runner_ollie_pitch = lerpf(runner_ollie_pitch, 0.0, runner_landing)
+		var runner_deck_bob := sin(runner_air_phase * PI) * 0.055 if runner_mode_active and not grounded else 0.0
+		var tail_pivot_lift := sin(runner_ollie_pitch) * RUNNER_OLLIE_TAIL_PIVOT_Z
+		board.rotation.x = lerpf(board.rotation.x, target_pitch + pop_pitch + runner_ollie_pitch, blend)
+		board.position.y = lerpf(board.position.y, target_deck_height + pop_snap * 0.045 + runner_deck_bob + tail_pivot_lift, 1.0 - exp(-12.0 * delta))
 		skater_visual.rotation.y = lerp_angle(skater_visual.rotation.y, SKATE_STANCE_YAW + steering_yaw * 0.25, 1.0 - exp(-7.0 * delta))
 		skater_visual.rotation.z = lerpf(skater_visual.rotation.z, -steer_amount * 0.045, blend)
 	if grinding:

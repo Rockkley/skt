@@ -50,8 +50,12 @@ func build() -> void:
 		_build_chunk(chunk, 0.0)
 
 func reset_world() -> void:
+	var previous_seed := run_seed
 	rng.randomize()
 	run_seed = int(rng.seed)
+	if run_seed == previous_seed:
+		run_seed += 1
+	rng.seed = run_seed
 	district_sequence = [0, 1, 2, 3]
 	district_sequence.shuffle()
 	generation_index = 0
@@ -429,31 +433,47 @@ func _build_city_edge(parent: Node3D) -> void:
 	var theme := _district_for_generation(generation_index)
 	var wall_colors := [Color("#9a765e"), Color("#7c7775"), Color("#a6a08d"), Color("#6d797d")]
 	var window_material: Material = [glass_b, glass_a, teal, violet][theme]
-	var x := -(10.8 + rng.randf_range(0.0, 0.9))
-	var width := rng.randf_range(4.1, 5.3)
-	var height := rng.randf_range(5.0, 9.0)
-	var building_material := _mat(wall_colors[theme].darkened(rng.randf_range(0.0, 0.16)), 0.92)
-	var facade_z := -2.82
-	_box(parent, Vector3(width, height, 30.0), Vector3(x, height * 0.5 - 0.12, -18.0), building_material)
-	for floor_index in range(1, 4):
-		var window_y := 0.80 + float(floor_index) * (height / 4.5)
-		for window_index in range(3):
-			var window_x := x + (float(window_index) - 1.0) * (width * 0.29)
-			_box(parent, Vector3(0.72, 0.88, 0.055), Vector3(window_x, window_y, facade_z - 0.035), metal)
-			_box(parent, Vector3(0.58, 0.72, 0.035), Vector3(window_x, window_y, facade_z - 0.075), window_material)
-			_box(parent, Vector3(0.78, 0.07, 0.10), Vector3(window_x, window_y - 0.46, facade_z - 0.10), curb)
-			_box(parent, Vector3(0.07, 0.88, 0.08), Vector3(window_x - 0.34, window_y, facade_z - 0.09), curb)
-			_box(parent, Vector3(0.07, 0.88, 0.08), Vector3(window_x + 0.34, window_y, facade_z - 0.09), curb)
-		_box(parent, Vector3(width * 1.02, 0.13, 0.18), Vector3(x, window_y - 0.60, facade_z - 0.12), metal)
-	var balcony_x := x - width * 0.28
-	var balcony_y := 2.05 + height * 0.42
-	_box(parent, Vector3(1.55, 0.10, 0.62), Vector3(balcony_x, balcony_y, facade_z - 0.28), metal)
-	_box(parent, Vector3(1.55, 0.07, 0.08), Vector3(balcony_x, balcony_y + 0.34, facade_z - 0.55), curb)
-	for rail_x in [-0.70, 0.0, 0.70]:
-		_box(parent, Vector3(0.045, 0.36, 0.045), Vector3(balcony_x + rail_x, balcony_y + 0.18, facade_z - 0.55), metal)
 	var sign_material: Material = [coral, teal, gold, violet][theme]
-	_box(parent, Vector3(width * 0.62, 0.58, 0.24), Vector3(x, 1.48, facade_z - 0.26), sign_material)
-	_box(parent, Vector3(width * 0.68, 0.08, 0.28), Vector3(x, 1.16, facade_z - 0.30), metal)
+	for side in [-1.0, 1.0]:
+		var x := side * (10.75 + rng.randf_range(0.0, 0.70))
+		var width := rng.randf_range(4.0, 5.3)
+		var height := rng.randf_range(5.2, 9.2)
+		var building_material := _mat(wall_colors[theme].darkened(rng.randf_range(0.0, 0.18)), 0.92)
+		_box(parent, Vector3(width, height, 30.0), Vector3(x, height * 0.5 - 0.12, -18.0), building_material)
+		# Street-facing facade: shopfront glazing, window reveals, lintels and sills.
+		for floor_index in range(1, 4):
+			var window_y := 0.82 + float(floor_index) * (height / 4.5)
+			for window_index in range(3):
+				var window_x := x + (float(window_index) - 1.0) * (width * 0.29)
+				_box(parent, Vector3(0.72, 0.88, 0.055), Vector3(window_x, window_y, -2.855), metal)
+				_box(parent, Vector3(0.58, 0.72, 0.035), Vector3(window_x, window_y, -2.895), window_material)
+				_box(parent, Vector3(0.78, 0.07, 0.10), Vector3(window_x, window_y - 0.46, -2.92), curb)
+				_box(parent, Vector3(0.07, 0.88, 0.08), Vector3(window_x - 0.34, window_y, -2.92), curb)
+				_box(parent, Vector3(0.07, 0.88, 0.08), Vector3(window_x + 0.34, window_y, -2.92), curb)
+			_box(parent, Vector3(width * 1.02, 0.13, 0.18), Vector3(x, window_y - 0.60, -2.94), metal)
+		# Side elevations have their own window grid, so the block has depth from
+		# the player's oblique approach rather than a single flat painted wall.
+		var inner_face_x := x - side * (width * 0.5 + 0.035)
+		for side_window in range(4):
+			var window_z := -5.0 - float(side_window) * 7.0
+			for floor_index in range(2):
+				var window_y := 1.45 + float(floor_index) * 2.3
+				_box(parent, Vector3(0.055, 0.82, 0.94), Vector3(inner_face_x, window_y, window_z), metal)
+				_box(parent, Vector3(0.035, 0.68, 0.78), Vector3(inner_face_x - side * 0.035, window_y, window_z), window_material)
+				_box(parent, Vector3(0.07, 0.07, 1.02), Vector3(inner_face_x - side * 0.05, window_y - 0.44, window_z), curb)
+		# Separate projecting balcony and a signboard for each district.
+		var balcony_z := -11.5 if side < 0.0 else -22.5
+		_box(parent, Vector3(width * 0.45, 0.10, 0.72), Vector3(x, 2.50, balcony_z), metal)
+		_box(parent, Vector3(width * 0.45, 0.07, 0.08), Vector3(x, 2.84, balcony_z - 0.30), curb)
+		for post in range(4):
+			var post_x := x - width * 0.20 + float(post) * width * 0.13
+			_box(parent, Vector3(0.045, 0.34, 0.045), Vector3(post_x, 2.68, balcony_z - 0.30), metal)
+		_box(parent, Vector3(width * 0.58, 0.56, 0.20), Vector3(x, 1.55, -2.98), sign_material)
+		_box(parent, Vector3(width * 0.62, 0.08, 0.24), Vector3(x, 1.23, -3.00), metal)
+		for ac_index in range(2):
+			var ac_z := -8.0 - float(ac_index) * 13.0
+			_box(parent, Vector3(0.54, 0.34, 0.38), Vector3(inner_face_x - side * 0.18, 3.85, ac_z), concrete)
+			_box(parent, Vector3(0.42, 0.22, 0.06), Vector3(inner_face_x - side * 0.39, 3.85, ac_z), metal)
 
 func _build_street_details(parent: Node3D) -> void:
 	var theme := _district_for_generation(generation_index)

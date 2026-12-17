@@ -67,6 +67,44 @@ func _run_runner_smoke() -> void:
 		push_error("RUNNER_SMOKE_FAILED: the player path has no valid district surface")
 		quit(1)
 		return
+	var hero_skeleton := skater.get("hero_skeleton") as Skeleton3D
+	var hero_bones: Dictionary = skater.get("hero_bones")
+	if hero_skeleton == null or not hero_bones.has("hips") or not hero_bones.has("leftfoot") or not hero_bones.has("rightfoot"):
+		push_error("RUNNER_SMOKE_FAILED: runner skeletal pose bones are unavailable")
+		quit(1)
+		return
+	var hips_index := int(hero_bones["hips"])
+	var hips_rest_y := hero_skeleton.get_bone_rest(hips_index).origin.y
+	skater.set("runner_grounded", true)
+	skater.set("runner_crouch", 1.0)
+	skater.set("pushing_requested", false)
+	for pose_frame in range(18):
+		skater.call("_apply_runner_skate_overlays")
+	var crouched_hips_y := hero_skeleton.get_bone_pose_position(hips_index).y
+	if crouched_hips_y > hips_rest_y - 0.12:
+		push_error("RUNNER_SMOKE_FAILED: crouch did not physically lower the pelvis")
+		quit(1)
+		return
+	skater.set("runner_crouch", 0.0)
+	skater.set("pushing_requested", true)
+	skater.set("push_cycle", 0.42)
+	for pose_frame in range(6):
+		skater.call("_apply_runner_skate_overlays")
+	var left_foot_index := int(hero_bones["leftfoot"])
+	var right_foot_index := int(hero_bones["rightfoot"])
+	var left_foot_pose := hero_skeleton.get_bone_pose_position(left_foot_index)
+	var left_foot_rest := hero_skeleton.get_bone_rest(left_foot_index).origin
+	var right_foot_pose := hero_skeleton.get_bone_pose_position(right_foot_index)
+	var right_foot_rest := hero_skeleton.get_bone_rest(right_foot_index).origin
+	if left_foot_pose.y > left_foot_rest.y - 0.04 or left_foot_pose.z < left_foot_rest.z + 0.06:
+		push_error("RUNNER_SMOKE_FAILED: left push foot does not extend down and behind the deck")
+		quit(1)
+		return
+	if right_foot_pose.distance_to(right_foot_rest) > 0.04:
+		push_error("RUNNER_SMOKE_FAILED: right stance foot is not planted")
+		quit(1)
+		return
+	skater.set("pushing_requested", false)
 	var textured_mesh_count := 0
 	for chunk in chunks:
 		for mesh_node in chunk.find_children("*", "MeshInstance3D", true, false):
