@@ -1,7 +1,8 @@
 extends Node3D
 
 const CHUNK_LENGTH := 36.0
-const CHUNK_COUNT := 5
+const CHUNK_COUNT := 7
+const RECYCLE_DISTANCE := CHUNK_LENGTH * 2.0
 const LANE_WIDTH := 2.72
 const LANE_X := [-LANE_WIDTH, 0.0, LANE_WIDTH]
 
@@ -50,7 +51,7 @@ func advance(delta: float, speed: float, difficulty_value: float) -> void:
 	difficulty = difficulty_value
 	for chunk in chunks:
 		chunk.position.z += speed * delta
-		if chunk.position.z > CHUNK_LENGTH - 1.0:
+		if chunk.position.z > RECYCLE_DISTANCE:
 			var farthest_z := 0.0
 			for other in chunks:
 				if other != chunk:
@@ -70,12 +71,24 @@ func get_coin_records() -> Array[Dictionary]:
 	return coin_records
 
 func _build_materials() -> void:
-	asphalt = _mat(Color("#343a43"), 0.92)
-	sidewalk = _mat(Color("#c0b9aa"), 0.93)
+	asphalt = _mat(Color("#343a43"), 0.94)
+	asphalt.albedo_texture = _noise_texture(71, Color("#252a31"), Color("#596069"), 128)
+	asphalt.uv1_scale = Vector3(7.0, 1.0, 25.0)
+
+	sidewalk = _mat(Color("#c0b9aa"), 0.94)
+	sidewalk.albedo_texture = _noise_texture(72, Color("#9b9a92"), Color("#d3cbb9"), 128)
+	sidewalk.uv1_scale = Vector3(5.0, 1.0, 20.0)
+
 	curb = _mat(Color("#e1d6c2"), 0.86)
 	lane_paint = _mat(Color("#e7d8bb"), 0.52, 0.0, Color("#a78a5c"), 0.12)
 	concrete = _mat(Color("#8d9292"), 0.90)
+	concrete.albedo_texture = _noise_texture(73, Color("#6e7778"), Color("#b4b7b1"), 128)
+	concrete.uv1_scale = Vector3(4.0, 1.0, 6.0)
+
 	brick = _mat(Color("#a86f5a"), 0.94)
+	brick.albedo_texture = _brick_texture()
+	brick.uv1_scale = Vector3(3.0, 1.0, 8.0)
+
 	glass_a = _mat(Color("#35596a"), 0.32, 0.22, Color("#3c91aa"), 0.20)
 	glass_b = _mat(Color("#e3b779"), 0.30, 0.08, Color("#e3b779"), 0.22)
 	metal = _mat(Color("#35414a"), 0.34, 0.78)
@@ -84,6 +97,92 @@ func _build_materials() -> void:
 	coral = _mat(Color("#ed765f"), 0.44, 0.05, Color("#d95c4e"), 0.22)
 	violet = _mat(Color("#9b83c9"), 0.42, 0.10, Color("#8261bd"), 0.30)
 	lamp_glow = _mat(Color("#ffe2a5"), 0.25, 0.0, Color("#ffc86e"), 1.2)
+
+func _noise_texture(seed_value: int, low_color: Color, high_color: Color, size: int = 128) -> Texture2D:
+	var noise := FastNoiseLite.new()
+	noise.seed = seed_value
+	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
+	noise.frequency = 0.055
+	noise.fractal_octaves = 3
+	noise.fractal_gain = 0.52
+	var image := Image.create(size, size, false, Image.FORMAT_RGBA8)
+	for y in range(size):
+		for x in range(size):
+			var value := clampf(0.5 + noise.get_noise_2d(float(x), float(y)) * 0.36, 0.0, 1.0)
+			var grain := sin(float(x) * 2.31 + float(y) * 5.17) * 0.025
+			image.set_pixel(x, y, low_color.lerp(high_color, clampf(value + grain, 0.0, 1.0)))
+	return ImageTexture.create_from_image(image)
+
+func _brick_texture() -> Texture2D:
+	var image := Image.create(128, 128, false, Image.FORMAT_RGBA8)
+	var noise := FastNoiseLite.new()
+	noise.seed = 74
+	noise.frequency = 0.08
+	for y in range(128):
+		for x in range(128):
+			var row := int(y / 32)
+			var stagger := 32 if row % 2 == 1 else 0
+			var local_x := posmod(x + stagger, 64)
+			var mortar := (y % 32 < 4) or local_x < 4
+			if mortar:
+				image.set_pixel(x, y, Color("#574d48"))
+			else:
+				var variation := clampf(0.5 + noise.get_noise_2d(float(x), float(y)) * 0.24, 0.0, 1.0)
+				image.set_pixel(x, y, Color("#754b40").lerp(Color("#c08068"), variation))
+	return ImageTexture.create_from_image(image)
+
+func _build_landmark_set(parent: Node3D, block_id: int) -> void:
+	var accent: Material = [coral, teal, violet, gold][block_id % 4]
+	match block_id % 4:
+		0:
+			# Compact market frontage: striped awning, windows and stacked crates.
+			var market_x := -7.1
+			_box(parent, Vector3(3.4, 3.2, 0.24), Vector3(market_x, 1.55, -18.0), brick)
+			_box(parent, Vector3(3.0, 1.25, 0.10), Vector3(market_x, 1.35, -17.82), glass_a)
+			_box(parent, Vector3(3.6, 0.16, 0.88), Vector3(market_x, 2.46, -17.4), accent)
+			for stripe in range(6):
+				var stripe_x := market_x - 1.35 + float(stripe) * 0.54
+				_box(parent, Vector3(0.26, 0.16, 0.90), Vector3(stripe_x, 2.47, -17.35), coral if stripe % 2 == 0 else gold)
+			_box(parent, Vector3(3.2, 0.12, 0.88), Vector3(market_x, 2.02, -17.0), metal)
+			for crate_index in range(3):
+				_box(parent, Vector3(0.46, 0.42, 0.44), Vector3(-8.1 + float(crate_index) * 0.54, 0.24, -12.5), brick if crate_index % 2 == 0 else gold)
+		1:
+			# Plaza block: tall foliage stays on the left; the right side uses low
+			# furniture so the camera's approach view to the right lane stays clear.
+			var plaza_tree_x := -6.8
+			_cylinder(parent, 0.14, 2.7, Vector3(plaza_tree_x, 1.28, -17.0), brick)
+			var canopy := SphereMesh.new()
+			canopy.radius = 0.82
+			canopy.height = 1.35
+			canopy.radial_segments = 8
+			canopy.rings = 5
+			_mesh(parent, canopy, teal, Vector3(plaza_tree_x, 3.0, -17.0))
+			_box(parent, Vector3(1.5, 0.10, 0.42), Vector3(plaza_tree_x, 0.48, -25.0), brick)
+			_box(parent, Vector3(1.55, 0.08, 0.44), Vector3(plaza_tree_x, 0.34, -25.0), metal)
+			_box(parent, Vector3(0.72, 0.62, 0.70), Vector3(6.4, 0.31, -15.0), concrete)
+			_cylinder(parent, 0.20, 0.50, Vector3(6.4, 0.79, -15.0), violet)
+		2:
+			# Workshop/loading dock: ribbed shutter, service pipes and bollards.
+			var dock_x := -7.0
+			_box(parent, Vector3(3.6, 3.2, 0.28), Vector3(dock_x, 1.55, -18.0), concrete)
+			for shutter_line in range(10):
+				var shutter_y := 0.35 + float(shutter_line) * 0.24
+				_box(parent, Vector3(3.15, 0.035, 0.06), Vector3(dock_x, shutter_y, -17.80), metal)
+			for pipe_x in [-8.25, -5.75]:
+				_cylinder(parent, 0.055, 3.4, Vector3(pipe_x, 1.7, -17.64), gold)
+			for bollard_index in range(3):
+				var bollard_x := 5.4 + float(bollard_index) * 0.62
+				_cylinder(parent, 0.10, 0.72, Vector3(bollard_x, 0.36, -21.0), coral)
+		_:
+			# Transit stop: low kiosk and illuminated wayfinding; right-side props
+			# stay below the camera's obstacle sightline.
+			_box(parent, Vector3(1.1, 2.2, 0.16), Vector3(-7.3, 1.05, -18.0), metal)
+			_box(parent, Vector3(0.84, 1.45, 0.06), Vector3(-7.3, 1.06, -17.88), glass_b)
+			_box(parent, Vector3(1.34, 0.18, 0.28), Vector3(-7.3, 2.20, -17.80), accent)
+			for post_x in [6.65, 7.45]:
+				_box(parent, Vector3(0.06, 2.0, 0.06), Vector3(post_x, 1.0, -18.0), metal)
+			_box(parent, Vector3(1.12, 0.72, 0.10), Vector3(7.05, 2.05, -18.0), glass_a)
+			_box(parent, Vector3(1.28, 0.12, 0.22), Vector3(7.05, 2.45, -18.0), accent)
 
 func _mat(color: Color, roughness: float = 0.8, metallic_value: float = 0.0, emission: Color = Color.BLACK, energy: float = 0.0) -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
@@ -109,6 +208,7 @@ func _build_chunk(chunk: Node3D, challenge: float) -> void:
 	_build_road(content)
 	_build_city_edge(content)
 	_build_street_details(content)
+	_build_landmark_set(content, generation_index)
 	_build_wave_set(content, challenge, generation_index)
 
 func _remove_chunk_records(chunk: Node3D) -> void:
@@ -160,6 +260,19 @@ func _build_road(parent: Node3D) -> void:
 	for mark in range(5):
 		var z := -5.0 - float(mark) * 7.0
 		_box(parent, Vector3(0.10, 0.018, 1.4), Vector3(0.0, 0.005, z), _mat(Color("#58616b"), 0.9))
+	# Manholes, repair patches and drain grates repeat on a deliberate cadence.
+	for cover_z in [-2.0, -12.0, -22.0, -32.0]:
+		var manhole := CylinderMesh.new()
+		manhole.top_radius = 0.34
+		manhole.bottom_radius = 0.34
+		manhole.height = 0.028
+		manhole.radial_segments = 24
+		_mesh(parent, manhole, metal, Vector3(-3.32, 0.006, cover_z))
+		for grate_index in range(4):
+			_box(parent, Vector3(0.42, 0.012, 0.025), Vector3(3.42, 0.008, cover_z - 0.15 + float(grate_index) * 0.10), gold)
+	for patch_z in [-7.0, -18.0, -29.0]:
+		_box(parent, Vector3(1.35, 0.012, 0.48), Vector3(3.25, 0.002, patch_z), concrete)
+		_box(parent, Vector3(0.08, 0.015, 0.54), Vector3(3.25, 0.006, patch_z), asphalt)
 
 func _build_city_edge(parent: Node3D) -> void:
 	# Tall facades remain only on the far left side. The right side stays open so
@@ -224,24 +337,49 @@ func _build_street_details(parent: Node3D) -> void:
 		_box(parent, Vector3(0.12, 0.12, 0.32), Vector3(side * 7.05, 0.85, -18.0), coral)
 
 func _build_wave_set(parent: Node3D, challenge: float, seed_index: int) -> void:
-	for wave in range(3):
-		var z := -7.0 - float(wave) * 10.4 + rng.randf_range(-0.7, 0.7)
-		var blocked_lane := rng.randi_range(0, 2)
-		var kinds := ["jump", "slide", "wall", "rail", "ramp"]
-		var kind_index := rng.randi_range(0, kinds.size() - 1)
-		if challenge < 0.12 and kind_index == 2:
-			kind_index = 0
-		var kind := str(kinds[kind_index])
-		_add_obstacle(parent, blocked_lane, z, kind)
-		if challenge > 0.35 and rng.randf() < minf(0.26, challenge * 0.24):
-			var second_lane := (blocked_lane + rng.randi_range(1, 2)) % 3
-			var second_kind := "jump" if rng.randf() < 0.5 else "slide"
-			_add_obstacle(parent, second_lane, z - 0.5, second_kind)
-		var coin_lane := (blocked_lane + rng.randi_range(1, 2)) % 3
-		_add_coin_line(parent, coin_lane, z - 2.0, rng.randi_range(4, 6))
-		if rng.randf() < 0.30:
-			var bonus_lane := (coin_lane + 1) % 3
-			_add_coin_line(parent, bonus_lane, z - 6.0, 3)
+	# Hand-authored obstacle rhythms: every wave leaves at least one clean lane,
+	# with readable alternation between jump, slide, grind and ramp challenges.
+	var layouts: Array = [
+		[
+			{"lane": 1, "kind": "jump", "coin_lane": 0},
+			{"lane": 0, "kind": "slide", "coin_lane": 2},
+			{"lane": 2, "kind": "rail", "coin_lane": 1}
+		],
+		[
+			{"lane": 0, "kind": "wall", "coin_lane": 1},
+			{"lane": 2, "kind": "ramp", "coin_lane": 0},
+			{"lane": 1, "kind": "slide", "coin_lane": 2}
+		],
+		[
+			{"lane": 2, "kind": "jump", "coin_lane": 0},
+			{"lane": 1, "kind": "rail", "coin_lane": 2},
+			{"lane": 0, "kind": "ramp", "coin_lane": 1}
+		],
+		[
+			{"lane": 1, "kind": "slide", "coin_lane": 0},
+			{"lane": 0, "kind": "jump", "coin_lane": 2},
+			{"lane": 2, "kind": "wall", "coin_lane": 1}
+		],
+		[
+			{"lane": 0, "kind": "ramp", "coin_lane": 2},
+			{"lane": 2, "kind": "jump", "coin_lane": 1},
+			{"lane": 1, "kind": "rail", "coin_lane": 0}
+		]
+	]
+	var layout: Array = layouts[posmod(seed_index - 1, layouts.size())]
+	for wave in range(layout.size()):
+		var data: Dictionary = layout[wave]
+		var z := -7.0 - float(wave) * 10.4
+		var lane := int(data["lane"])
+		var kind := str(data["kind"])
+		_add_obstacle(parent, lane, z, kind)
+		_add_coin_line(parent, int(data["coin_lane"]), z - 2.0, 5)
+		if challenge > 0.72 and wave == 1:
+			# A late-run two-lane gate always leaves the third lane open.
+			var second_lane := (lane + 1) % 3
+			_add_obstacle(parent, second_lane, z - 0.45, "jump" if kind != "jump" else "slide")
+		if wave == 2 and seed_index % 2 == 0:
+			_add_coin_line(parent, (lane + 2) % 3, z - 5.5, 3)
 
 func _add_obstacle(parent: Node3D, lane: int, z: float, kind: String) -> void:
 	var root := Node3D.new()
@@ -250,11 +388,14 @@ func _add_obstacle(parent: Node3D, lane: int, z: float, kind: String) -> void:
 	parent.add_child(root)
 	match kind:
 		"jump":
+			# A high-contrast construction barrier with reflective diagonal tape.
 			_box(root, Vector3(2.12, 0.74, 0.48), Vector3(0.0, 0.38, 0.0), coral)
-			for stripe in range(5):
-				var sx := -0.78 + float(stripe) * 0.39
-				_box(root, Vector3(0.14, 0.76, 0.50), Vector3(sx, 0.38, -0.01), gold, Vector3(0.0, 0.0, 0.16))
+			for stripe in range(6):
+				var sx := -0.90 + float(stripe) * 0.36
+				_box(root, Vector3(0.13, 0.76, 0.52), Vector3(sx, 0.38, -0.01), gold if stripe % 2 == 0 else metal, Vector3(0.0, 0.0, 0.16))
 			_box(root, Vector3(2.24, 0.11, 0.58), Vector3(0.0, 0.78, 0.0), metal)
+			for bolt_x in [-0.98, 0.98]:
+				_cylinder(root, 0.055, 0.05, Vector3(bolt_x, 0.78, -0.30), gold, Vector3(PI * 0.5, 0.0, 0.0))
 		"slide":
 			_box(root, Vector3(2.24, 0.36, 0.40), Vector3(0.0, 1.66, 0.0), violet)
 			_box(root, Vector3(0.16, 1.75, 0.20), Vector3(-1.02, 0.93, 0.0), metal)
@@ -266,12 +407,12 @@ func _add_obstacle(parent: Node3D, lane: int, z: float, kind: String) -> void:
 			_box(root, Vector3(0.20, 1.82, 0.05), Vector3(-0.52, 0.95, -0.44), gold)
 			_box(root, Vector3(0.20, 1.82, 0.05), Vector3(0.52, 0.95, -0.44), gold)
 		"rail":
-			_cylinder(root, 0.065, 4.0, Vector3(0.0, 0.61, -0.10), gold, Vector3(PI * 0.5, 0.0, 0.0))
+			_cylinder(root, 0.065, 4.0, Vector3(0.0, 0.48, -0.10), gold, Vector3(PI * 0.5, 0.0, 0.0))
 			for support_z in [-1.8, 1.6]:
-				_cylinder(root, 0.055, 0.56, Vector3(0.0, 0.29, support_z), metal)
+				_cylinder(root, 0.055, 0.42, Vector3(0.0, 0.22, support_z), metal)
 				_box(root, Vector3(0.44, 0.08, 0.32), Vector3(0.0, 0.04, support_z), metal)
-			_cylinder(root, 0.082, 0.12, Vector3(0.0, 0.61, -2.05), coral, Vector3(PI * 0.5, 0.0, 0.0))
-			_cylinder(root, 0.082, 0.12, Vector3(0.0, 0.61, 1.85), coral, Vector3(PI * 0.5, 0.0, 0.0))
+			_cylinder(root, 0.082, 0.12, Vector3(0.0, 0.48, -2.05), coral, Vector3(PI * 0.5, 0.0, 0.0))
+			_cylinder(root, 0.082, 0.12, Vector3(0.0, 0.48, 1.85), coral, Vector3(PI * 0.5, 0.0, 0.0))
 		"ramp":
 			# Forward means negative Z in the runner; positive X rotation raises
 			# the far/forward lip so the skater climbs the ramp instead of hitting
@@ -282,6 +423,10 @@ func _add_obstacle(parent: Node3D, lane: int, z: float, kind: String) -> void:
 			_box(root, Vector3(0.12, 0.38, 2.45), Vector3(-1.08, 0.18, -0.20), coral, Vector3(ramp_angle, 0.0, 0.0))
 			_box(root, Vector3(0.12, 0.38, 2.45), Vector3(1.08, 0.18, -0.20), coral, Vector3(ramp_angle, 0.0, 0.0))
 			_box(root, Vector3(2.22, 0.11, 0.20), Vector3(0.0, 0.50, -1.35), metal)
+			# Grip ribs are tactile strips across the ramp face.
+			for rib_index in range(5):
+				var rib_z := -1.12 + float(rib_index) * 0.44
+				_box(root, Vector3(1.82, 0.025, 0.035), Vector3(0.0, 0.49, rib_z), metal, Vector3(ramp_angle, 0.0, 0.0))
 	root.set_meta("lane", lane)
 	root.set_meta("kind", kind)
 	root.set_meta("resolved", false)

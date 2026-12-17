@@ -39,6 +39,11 @@ func _run_runner_smoke() -> void:
 		return
 	var obstacle_records: Array = world.call("get_obstacle_records")
 	var coin_records: Array = world.call("get_coin_records")
+	var chunks: Array = world.get("chunks")
+	if chunks.size() < 7:
+		push_error("RUNNER_SMOKE_FAILED: road chunk count is too low to hide recycling")
+		quit(1)
+		return
 	if obstacle_records.size() < 8 or coin_records.size() < 12:
 		push_error("RUNNER_SMOKE_FAILED: generated street lacks obstacles or coins")
 		quit(1)
@@ -70,9 +75,40 @@ func _run_runner_smoke() -> void:
 		push_error("RUNNER_SMOKE_FAILED: ollie input failed")
 		quit(1)
 		return
-	instance.call("_request_trick")
-	if not bool(instance.get("trick_active")):
-		push_error("RUNNER_SMOKE_FAILED: air trick did not start")
+	var directions := [
+		{"delta": Vector2(-80.0, 0.0), "name": "POP SHOVE-IT"},
+		{"delta": Vector2(80.0, 0.0), "name": "KICKFLIP"},
+		{"delta": Vector2(0.0, -80.0), "name": "HEELFLIP"},
+		{"delta": Vector2(0.0, 80.0), "name": "360 FLIP"}
+	]
+	for direction_data in directions:
+		instance.set("trick_active", false)
+		skater.set("trick_active", false)
+		instance.set("gesture_consumed", false)
+		instance.call("_handle_gesture", direction_data["delta"])
+		if str(instance.get("trick_name")) != str(direction_data["name"]):
+			push_error("RUNNER_SMOKE_FAILED: directional air swipe selected the wrong trick")
+			quit(1)
+			return
+		if not bool(instance.get("trick_active")):
+			push_error("RUNNER_SMOKE_FAILED: directional air swipe did not start a trick")
+			quit(1)
+			return
+	# Rail mount must convert a valid jump into a grind without removing a life.
+	instance.set("trick_active", false)
+	skater.set("trick_active", false)
+	instance.set("lane_index", 1)
+	instance.set("jump_active", true)
+	instance.set("jump_height", 0.60)
+	var lives_before_rail: int = int(instance.get("lives"))
+	var fake_rail := Node3D.new()
+	fake_rail.position = Vector3(0.0, 0.0, 0.0)
+	instance.add_child(fake_rail)
+	var mutable_obstacles: Array = world.call("get_obstacle_records")
+	mutable_obstacles.append({"node": fake_rail, "chunk": world, "lane": 1, "kind": "rail"})
+	instance.call("_check_obstacles")
+	if float(instance.get("grind_timer")) <= 0.0 or int(instance.get("lives")) != lives_before_rail:
+		push_error("RUNNER_SMOKE_FAILED: valid rail jump caused damage instead of entering grind")
 		quit(1)
 		return
 	var camera := instance.get("camera") as Camera3D
