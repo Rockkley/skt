@@ -552,47 +552,47 @@ func _process(_delta: float) -> void:
 		_apply_air_trick_pose()
 
 func finish_runner_trick() -> void:
-	# The runner disables free-skate physics, so finalize the unwrapped deck pose
-	# explicitly and hold the catch until landing instead of easing a full turn back.
+	# Compute the exact completed trick orientation from its authored parameters.
+	# Never wrap the previous rendered frame: that was the source of the visible
+	# backwards snap when the catch happened between two process ticks.
 	if not is_instance_valid(board):
 		return
-	board.rotation.x = wrapf(board.rotation.x, -PI, PI)
-	board.rotation.y = wrapf(board.rotation.y, -PI, PI)
-	board.rotation.z = wrapf(board.rotation.z, -PI, PI)
+	board.rotation = Vector3(
+		0.0,
+		wrapf(TAU * trick_shove + PI * trick_spin + steering_yaw * 0.12, -PI, PI),
+		wrapf(TAU * trick_flip - steer_amount * 0.025, -PI, PI)
+	)
+	board.position.y = 0.23
+	if absf(trick_spin) > 0.001 and is_instance_valid(skater_visual):
+		skater_visual.rotation.y = wrapf(SKATE_STANCE_YAW + PI * trick_spin + steering_yaw * 0.45, -PI, PI)
 	runner_trick_catch_locked = true
 
 func _apply_runner_skate_overlays() -> void:
 	if not using_imported_hero or not is_instance_valid(hero_skeleton):
 		return
 	var crouch := clampf(runner_crouch, 0.0, 1.0)
-	var push := clampf(runner_push_amount, 0.0, 1.0)
-	var side := 1.0 if runner_push_side >= 0.0 else -1.0
-	# Knees flex independently, hips remain above the deck and the chest leans
-	# forward. Arms counterbalance rather than scaling the whole mesh.
-	var base_thigh := -0.18 - crouch * 0.16
-	var base_knee := 0.42 + crouch * 0.52
-	var left_push := push if side < 0.0 else 0.0
-	var right_push := push if side > 0.0 else 0.0
-	var left_thigh := base_thigh - left_push * 0.52
-	var right_thigh := base_thigh - right_push * 0.52
-	var left_knee := base_knee + left_push * 0.36
-	var right_knee := base_knee + right_push * 0.36
-	var left_ankle := -left_thigh - left_knee
-	var right_ankle := -right_thigh - right_knee
-	_set_hero_bone_pose("hips", Vector3(0.18 + crouch * 0.20, SKATE_STANCE_YAW * 0.68, -side * push * 0.045), 0.68)
-	_set_hero_bone_pose("spine", Vector3(0.24 + crouch * 0.22 + push * 0.06, -SKATE_STANCE_YAW * 0.22, side * push * 0.06), 0.58)
-	_set_hero_bone_pose("spine1", Vector3(0.08 + crouch * 0.08, -SKATE_STANCE_YAW * 0.10, 0.0), 0.52)
-	_set_hero_bone_pose("head", Vector3(0.02 + crouch * 0.04, 0.0, -side * push * 0.025), 0.48)
-	_set_hero_bone_pose("leftarm", Vector3(-0.08 - push * 0.08, -side * push * 0.06, -0.86 - crouch * 0.08), 0.62)
-	_set_hero_bone_pose("rightarm", Vector3(0.08 - push * 0.08, side * push * 0.06, 0.86 + crouch * 0.08), 0.62)
-	_set_hero_bone_pose("leftforearm", Vector3(-0.06, 0.0, -0.44 - crouch * 0.08), 0.60)
-	_set_hero_bone_pose("rightforearm", Vector3(-0.06, 0.0, 0.44 + crouch * 0.08), 0.60)
-	_set_hero_bone_pose("leftupleg", Vector3(left_thigh, -0.20 - left_push * 0.14, 0.02 - left_push * 0.12), 0.72)
-	_set_hero_bone_pose("rightupleg", Vector3(right_thigh, 0.16 + right_push * 0.14, -0.02 + right_push * 0.12), 0.72)
-	_set_hero_bone_pose("leftleg", Vector3(left_knee, 0.0, 0.0), 0.72)
-	_set_hero_bone_pose("rightleg", Vector3(right_knee, 0.0, 0.0), 0.72)
-	_set_hero_bone_pose("leftfoot", Vector3(left_ankle, 0.16, 0.025), 0.70)
-	_set_hero_bone_pose("rightfoot", Vector3(right_ankle, -0.12, -0.025), 0.70)
+	if crouch < 0.015:
+		return
+	# Knee-led compression: pelvis drops and moves over the front foot while the
+	# spine counterbalances. Arms stay close and elbows bend instead of flaring.
+	var blend := crouch * 0.78
+	var thigh := -0.18 - crouch * 0.22
+	var knee := 0.42 + crouch * 0.72
+	var ankle := -thigh - knee
+	_set_hero_bone_pose("hips", Vector3(0.19 + crouch * 0.24, SKATE_STANCE_YAW * 0.68, -0.025), blend)
+	_set_hero_bone_pose("spine", Vector3(0.25 + crouch * 0.25, -SKATE_STANCE_YAW * 0.20, 0.025), blend * 0.90)
+	_set_hero_bone_pose("spine1", Vector3(0.09 + crouch * 0.10, -SKATE_STANCE_YAW * 0.08, 0.0), blend * 0.72)
+	_set_hero_bone_pose("head", Vector3(0.035 + crouch * 0.08, 0.0, 0.0), blend * 0.66)
+	_set_hero_bone_pose("leftarm", Vector3(-0.08, 0.0, -0.34 - crouch * 0.10), blend * 0.72)
+	_set_hero_bone_pose("rightarm", Vector3(0.08, 0.0, 0.34 + crouch * 0.10), blend * 0.72)
+	_set_hero_bone_pose("leftforearm", Vector3(-0.12 - crouch * 0.10, 0.0, -0.26), blend * 0.68)
+	_set_hero_bone_pose("rightforearm", Vector3(-0.12 - crouch * 0.10, 0.0, 0.26), blend * 0.68)
+	_set_hero_bone_pose("leftupleg", Vector3(thigh, -0.20, 0.02), blend)
+	_set_hero_bone_pose("rightupleg", Vector3(thigh, 0.16, -0.02), blend)
+	_set_hero_bone_pose("leftleg", Vector3(knee, 0.0, 0.0), blend)
+	_set_hero_bone_pose("rightleg", Vector3(knee, 0.0, 0.0), blend)
+	_set_hero_bone_pose("leftfoot", Vector3(ankle, 0.16, 0.025), blend)
+	_set_hero_bone_pose("rightfoot", Vector3(ankle, -0.12, -0.025), blend)
 
 func _apply_air_trick_pose() -> void:
 	if not trick_active or not using_imported_hero or not is_instance_valid(hero_skeleton):
@@ -603,21 +603,25 @@ func _apply_air_trick_pose() -> void:
 	var flip_side := signf(trick_flip)
 	var shove_side := signf(trick_shove)
 	var spin_side := signf(trick_spin)
-	var tuck := peak * 0.18
-	var arm_reach := peak * 0.15
-	# Compact, balanced tuck keeps shoulders and knees close to the board.
-	_set_hero_bone_pose("hips", Vector3(0.16 + tuck * 0.22, SKATE_STANCE_YAW * 0.58 + counter * spin_side * 0.10, shove_side * peak * 0.07), 0.74)
-	_set_hero_bone_pose("spine", Vector3(0.22 + tuck * 0.12, -SKATE_STANCE_YAW * 0.22 - counter * spin_side * 0.07, -shove_side * peak * 0.05), 0.72)
-	_set_hero_bone_pose("spine1", Vector3(0.08 + tuck * 0.10, -counter * spin_side * 0.05, 0.0), 0.68)
-	_set_hero_bone_pose("leftarm", Vector3(-0.10 - arm_reach * 0.20, counter * 0.07, -0.58 - arm_reach + flip_side * peak * 0.05), 0.70)
-	_set_hero_bone_pose("rightarm", Vector3(-0.08 + arm_reach * 0.20, -counter * 0.07, 0.58 + arm_reach - flip_side * peak * 0.05), 0.70)
-	_set_hero_bone_pose("leftupleg", Vector3(-0.24 - tuck, -shove_side * peak * 0.08, -0.02), 0.68)
-	_set_hero_bone_pose("rightupleg", Vector3(-0.22 - tuck * 0.82, shove_side * peak * 0.08, 0.02), 0.68)
-	_set_hero_bone_pose("leftleg", Vector3(0.40 + tuck * 0.38, 0.0, 0.0), 0.68)
-	_set_hero_bone_pose("rightleg", Vector3(0.38 + tuck * 0.34, 0.0, 0.0), 0.68)
-	_set_hero_bone_pose("leftfoot", Vector3(-0.12 - peak * 0.07, 0.0, 0.0), 0.66)
-	_set_hero_bone_pose("rightfoot", Vector3(-0.11 - peak * 0.06, 0.0, 0.0), 0.66)
-	_set_hero_bone_pose("head", Vector3(-0.05, -counter * spin_side * 0.16, -shove_side * peak * 0.06), 0.64)
+	var tuck := peak * 0.24
+	var arm_counter := counter * 0.18
+	var flick := peak * 0.20
+	# The rider tucks the knees, leans into the rotation and counterbalances
+	# with bent arms. The planted catch pose is sampled at phase 1.0.
+	_set_hero_bone_pose("hips", Vector3(0.18 + tuck * 0.34, SKATE_STANCE_YAW * 0.56 + arm_counter * spin_side, shove_side * peak * 0.08), 0.80)
+	_set_hero_bone_pose("spine", Vector3(0.22 + tuck * 0.18, -SKATE_STANCE_YAW * 0.20 - arm_counter * spin_side * 0.55, -shove_side * peak * 0.06), 0.76)
+	_set_hero_bone_pose("spine1", Vector3(0.09 + tuck * 0.12, -arm_counter * spin_side * 0.30, 0.0), 0.70)
+	_set_hero_bone_pose("leftarm", Vector3(-0.10 - flick * 0.18, arm_counter, -0.42 - peak * 0.18), 0.72)
+	_set_hero_bone_pose("rightarm", Vector3(-0.08 - flick * 0.18, -arm_counter, 0.42 + peak * 0.18), 0.72)
+	_set_hero_bone_pose("leftforearm", Vector3(-0.12 - peak * 0.10, 0.0, -0.18), 0.64)
+	_set_hero_bone_pose("rightforearm", Vector3(-0.12 - peak * 0.10, 0.0, 0.18), 0.64)
+	_set_hero_bone_pose("leftupleg", Vector3(-0.28 - tuck, -shove_side * peak * 0.08, -0.02 - peak * 0.04), 0.76)
+	_set_hero_bone_pose("rightupleg", Vector3(-0.25 - tuck * 0.90, shove_side * peak * 0.08, 0.02 + peak * 0.04), 0.76)
+	_set_hero_bone_pose("leftleg", Vector3(0.46 + tuck * 0.44, 0.0, 0.0), 0.74)
+	_set_hero_bone_pose("rightleg", Vector3(0.43 + tuck * 0.40, 0.0, 0.0), 0.74)
+	_set_hero_bone_pose("leftfoot", Vector3(-0.15 - peak * 0.08, 0.0, 0.0), 0.68)
+	_set_hero_bone_pose("rightfoot", Vector3(-0.14 - peak * 0.08, 0.0, 0.0), 0.68)
+	_set_hero_bone_pose("head", Vector3(-0.06, -arm_counter * spin_side * 0.40, -shove_side * peak * 0.04), 0.66)
 
 
 func _get_visual_bounds(root_node: Node3D) -> AABB:

@@ -4,11 +4,13 @@ const RunnerWorldScript = preload("res://scripts/runner_world.gd")
 const SkaterScript = preload("res://scripts/skater_3d.gd")
 const LANE_WIDTH := 2.72
 const LANE_POSITIONS := [-LANE_WIDTH, 0.0, LANE_WIDTH]
-const BASE_SPEED := 6.8
-const MAX_SPEED := 10.5
-const JUMP_DURATION := 0.68
-const JUMP_HEIGHT := 0.92
+const BASE_SPEED := 8.8
+const MAX_SPEED := 13.6
+const JUMP_DURATION := 0.72
+const JUMP_HEIGHT := 1.02
 const SLIDE_DURATION := 0.78
+const TRICK_DURATION := 0.40
+const GRIND_RIDE_HEIGHT := 0.32
 
 var world: Node3D
 var skater: CharacterBody3D
@@ -123,7 +125,7 @@ func _build_environment() -> void:
 	environment.fog_mode = Environment.FOG_MODE_DEPTH
 	environment.fog_light_color = Color("#a8a49b")
 	environment.fog_depth_begin = 42.0
-	environment.fog_depth_end = 128.0
+	environment.fog_depth_end = 220.0
 	world_environment = WorldEnvironment.new()
 	world_environment.environment = environment
 	add_child(world_environment)
@@ -168,7 +170,7 @@ func _build_camera() -> void:
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	camera.size = 18.0
 	camera.near = 0.1
-	camera.far = 180.0
+	camera.far = 260.0
 	add_child(camera)
 	camera.global_position = Vector3(6.9, 11.6, 12.8)
 	camera.look_at(Vector3(-0.65, 1.0, -5.8), Vector3.UP)
@@ -179,7 +181,7 @@ func _process(delta: float) -> void:
 		return
 
 	run_clock += delta
-	scroll_speed = minf(MAX_SPEED, BASE_SPEED + distance_m * 0.008)
+	scroll_speed = minf(MAX_SPEED, BASE_SPEED + distance_m * 0.0085)
 	distance_m += scroll_speed * delta
 	score += int(scroll_speed * delta * 5.0)
 	invulnerability_timer = maxf(0.0, invulnerability_timer - delta)
@@ -271,11 +273,15 @@ func _handle_swipe(delta_value: Vector2) -> void:
 func _handle_gesture(delta_value: Vector2) -> void:
 	if game_state != "RUNNING" or gesture_consumed or delta_value.length() < 34.0:
 		return
-	# Diagonal flicks in the air trigger the next trick in the trick list.
-	if jump_active and absf(delta_value.x) > 22.0 and absf(delta_value.y) > 22.0:
-		_request_trick()
+	if jump_active:
+		# In the air all four swipe directions are trick inputs, never lane/ollie/slide.
+		if absf(delta_value.x) >= absf(delta_value.y):
+			_request_trick(-1 if delta_value.x < 0.0 else 1)
+		else:
+			_request_trick(-2 if delta_value.y < 0.0 else 2)
 		gesture_consumed = true
-	elif absf(delta_value.x) > absf(delta_value.y) * 1.12:
+		return
+	if absf(delta_value.x) > absf(delta_value.y) * 1.12:
 		_move_lane(-1 if delta_value.x < 0.0 else 1)
 		gesture_consumed = true
 	elif delta_value.y < -34.0:
@@ -316,7 +322,7 @@ func _release_slide() -> void:
 	slide_held = false
 	slide_timer = minf(slide_timer, 0.14)
 
-func _request_trick() -> void:
+func _request_trick(swipe_direction: int = 0) -> void:
 	if game_state != "RUNNING":
 		return
 	if not jump_active and grind_timer <= 0.0:
@@ -324,23 +330,34 @@ func _request_trick() -> void:
 		return
 	if trick_active:
 		return
-	if jump_active and JUMP_DURATION - jump_clock < 0.46:
-		return
-	var trick: Dictionary = TRICKS[trick_index % TRICKS.size()]
-	trick_index += 1
+
+	var trick: Dictionary
+	match swipe_direction:
+		-1:
+			trick = TRICKS[1] # Swipe left: pop shove-it.
+		1:
+			trick = TRICKS[0] # Swipe right: kickflip.
+		-2:
+			trick = TRICKS[2] # Swipe up: heelflip.
+		2:
+			trick = TRICKS[3] # Swipe down: 360 flip.
+		_:
+			trick = TRICKS[trick_index % TRICKS.size()]
+			trick_index += 1
+
 	trick_name = str(trick["name"])
 	trick_points = int(trick["points"])
 	trick_clock = 0.0
 	trick_active = true
 	skater.set("trick_active", true)
 	skater.set("trick_clock", 0.0)
-	skater.set("trick_duration", 0.42)
+	skater.set("trick_duration", TRICK_DURATION)
 	skater.set("runner_trick_catch_locked", false)
 	skater.set("trick_name", trick_name)
-	_play_runner_sound("pop", 0.38)
 	skater.set("trick_flip", float(trick["flip"]))
 	skater.set("trick_shove", float(trick["shove"]))
 	skater.set("trick_spin", float(trick["spin"]))
+	_play_runner_sound("pop", 0.42)
 	_set_message(trick_name, 0.75)
 
 func _update_lane(delta: float) -> void:
@@ -357,22 +374,28 @@ func _update_jump_and_slide(delta: float) -> void:
 		var progress := clampf(jump_clock / JUMP_DURATION, 0.0, 1.0)
 		jump_height = sin(progress * PI) * JUMP_HEIGHT
 		if progress >= 1.0:
-			jump_active = false
-			jump_height = 0.0
-			_play_runner_sound("landing", 0.70)
-			if combo_points > 0:
-				var landing_bonus := 110 + combo_points
-				if combo_count > 1:
-					landing_bonus = int(float(landing_bonus) * minf(2.5, 1.0 + float(combo_count - 1) * 0.22))
-				score += landing_bonus
-				_set_message("CLEAN LANDING  +%d" % landing_bonus, 1.0)
+			if trick_active:
+				# Do not cut off a trick if the swipe arrived late in the jump.
+				# Hold a small landing height until the deck and rider finish the catch.
+				jump_clock = JUMP_DURATION
+				jump_height = maxf(jump_height, 0.14)
 			else:
-				score += 35
-				_set_message("LANDED", 0.45)
-			combo_points = 0
-			combo_count = 0
-			trick_active = false
-			skater.set("trick_active", false)
+				jump_active = false
+				jump_height = 0.0
+				_play_runner_sound("landing", 0.70)
+				if combo_points > 0:
+					var landing_bonus := 110 + combo_points
+					if combo_count > 1:
+						landing_bonus = int(float(landing_bonus) * minf(2.5, 1.0 + float(combo_count - 1) * 0.22))
+					score += landing_bonus
+					_set_message("CLEAN LANDING  +%d" % landing_bonus, 1.0)
+				else:
+					score += 35
+					_set_message("LANDED", 0.45)
+				combo_points = 0
+				combo_count = 0
+				trick_active = false
+				skater.set("trick_active", false)
 	else:
 		jump_height = 0.0
 	if jump_active:
@@ -392,7 +415,7 @@ func _update_grind(delta: float) -> void:
 		return
 	grind_timer = maxf(0.0, grind_timer - delta)
 	if grind_timer > 0.0 and not jump_active:
-		skater.position.y = 0.42
+		skater.position.y = GRIND_RIDE_HEIGHT
 	grind_score_clock += delta
 	skater.set("grinding", grind_timer > 0.0)
 	skater.set("current_grind_style", "50-50 GRIND")
@@ -407,37 +430,41 @@ func _update_trick(delta: float) -> void:
 	if not trick_active:
 		return
 	trick_clock += delta
-	skater.set("trick_clock", trick_clock)
-	if trick_clock >= 0.42:
+	skater.set("trick_clock", minf(trick_clock, TRICK_DURATION))
+	if trick_clock >= TRICK_DURATION:
+		# Sample the exact end pose before switching the trick off. The old code
+		# wrapped the previous frame's partial rotation, making the deck appear
+		# to reverse direction just before the catch.
+		skater.set("trick_clock", TRICK_DURATION)
+		skater.call("_apply_air_trick_pose")
+		skater.call("finish_runner_trick")
 		trick_active = false
 		skater.set("trick_active", false)
-		skater.call("finish_runner_trick")
 		combo_points += trick_points
 		combo_count += 1
 		_set_message("%s  +%d" % [trick_name, trick_points], 0.75)
 
 func _update_skater_animation(delta: float) -> void:
-	push_clock += delta * 0.66
+	push_clock += delta * 0.78
 	var push_phase := fposmod(push_clock, 1.0)
-	# One grounded kick lasts roughly a third of a second; the other foot stays
-	# planted on the deck and the kick alternates sides on the next cycle.
 	var push_amount := smoothstep(0.10, 0.15, push_phase) * (1.0 - smoothstep(0.30, 0.38, push_phase))
 	var push_side := 1.0 if int(floor(push_clock)) % 2 == 0 else -1.0
 	skater.set("longitudinal_speed", scroll_speed)
 	skater.set("anim_clock", float(skater.get("anim_clock")) + delta)
 	skater.set("push_cycle", push_phase)
 	skater.set("push_side", push_side)
-	# Keep the authored rolling stance; a compact one-foot kick is layered over
-	# it instead of looping the full skate clip like a walking gait.
-	skater.set("pushing_requested", false)
-	skater.set("runner_push_amount", push_amount if not jump_active and slide_pose < 0.2 and grind_timer <= 0.0 else 0.0)
+	# Use the authored one-foot skate push clip instead of imitating a kick
+	# with an extra set of leg rotations layered over the standing animation.
+	var push_pose := not jump_active and slide_pose < 0.18 and grind_timer <= 0.0
+	skater.set("pushing_requested", push_pose)
+	skater.set("runner_push_amount", 0.0)
 	skater.set("runner_push_side", push_side)
 	skater.set("runner_crouch", slide_pose)
 	skater.set("air_time", jump_clock if jump_active else 0.0)
 	skater.set("steer_amount", lane_bank)
 	skater.call("_update_pose", delta, not jump_active)
-	if push_amount > 0.06 and previous_push_amount <= 0.06 and not jump_active and not slide_held:
-		_play_runner_sound("push", 0.26)
+	if push_pose and push_amount > 0.06 and previous_push_amount <= 0.06:
+		_play_runner_sound("push", 0.24)
 	previous_push_amount = push_amount
 	if is_instance_valid(skater_visual):
 		skater_visual.position.y = lerpf(skater_visual.position.y, 0.205, 1.0 - exp(-12.0 * delta))
@@ -450,20 +477,24 @@ func _update_skater_animation(delta: float) -> void:
 	skater.call("_update_rolling_audio", delta)
 
 func _check_obstacles() -> void:
+	# No obstacle may re-hit the rider while the board is locked onto a rail.
+	if grind_timer > 0.0:
+		return
 	for record in world.call("get_obstacle_records"):
 		var obstacle := record.get("node") as Node3D
 		if not is_instance_valid(obstacle) or bool(obstacle.get_meta("resolved", false)):
 			continue
+		var kind := str(record.get("kind", "wall"))
 		var z := obstacle.global_position.z
-		if z > 0.72:
+		var trigger_range := 1.05 if kind == "rail" else 0.72
+		if z > trigger_range:
 			obstacle.set_meta("resolved", true)
 			continue
-		if z < -0.58:
+		if z < -trigger_range:
 			continue
-		obstacle.set_meta("resolved", true)
 		if int(record.get("lane", 1)) != lane_index:
 			continue
-		var kind := str(record.get("kind", "wall"))
+		obstacle.set_meta("resolved", true)
 		match kind:
 			"jump":
 				if not jump_active or jump_height < 0.52:
@@ -474,19 +505,24 @@ func _check_obstacles() -> void:
 			"wall":
 				_hit_obstacle("BLOCKED!")
 			"rail":
-				if jump_active and jump_height >= 0.62:
-					grind_timer = 1.0
+				# A jump reaching the rail's deck height mounts it; it is never
+				# treated as a ground collision in the same trigger frame.
+				if jump_active and jump_height >= 0.30:
+					grind_timer = 1.18
 					grind_score_clock = 0.0
 					jump_active = false
 					jump_height = 0.0
-					skater.position.y = 0.42
+					skater.position.y = GRIND_RIDE_HEIGHT
+					skater.set("velocity", Vector3(0.0, 0.0, -scroll_speed))
 					skater.set("grinding", true)
-					_play_runner_sound("grind", 0.66)
+					skater.set("pushing_requested", false)
+					_play_runner_sound("grind", 0.68)
 					_set_message("50-50 GRIND!", 0.8)
+					return
 				else:
 					_hit_obstacle("RAIL")
 			"ramp":
-				if not jump_active and slide_timer <= 0.05:
+				if not jump_active and slide_pose < 0.25:
 					_request_jump()
 					score += 80
 					_set_message("RAMP BOOST  +80", 0.8)
