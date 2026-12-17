@@ -334,7 +334,7 @@ func _request_trick() -> void:
 	trick_active = true
 	skater.set("trick_active", true)
 	skater.set("trick_clock", 0.0)
-	skater.set("trick_duration", 0.52)
+	skater.set("trick_duration", 0.42)
 	skater.set("runner_trick_catch_locked", false)
 	skater.set("trick_name", trick_name)
 	_play_runner_sound("pop", 0.38)
@@ -408,7 +408,7 @@ func _update_trick(delta: float) -> void:
 		return
 	trick_clock += delta
 	skater.set("trick_clock", trick_clock)
-	if trick_clock >= 0.52:
+	if trick_clock >= 0.42:
 		trick_active = false
 		skater.set("trick_active", false)
 		skater.call("finish_runner_trick")
@@ -417,9 +417,11 @@ func _update_trick(delta: float) -> void:
 		_set_message("%s  +%d" % [trick_name, trick_points], 0.75)
 
 func _update_skater_animation(delta: float) -> void:
-	push_clock += delta * 0.52
+	push_clock += delta * 0.66
 	var push_phase := fposmod(push_clock, 1.0)
-	var push_amount := smoothstep(0.10, 0.21, push_phase) * (1.0 - smoothstep(0.43, 0.60, push_phase))
+	# One grounded kick lasts roughly a third of a second; the other foot stays
+	# planted on the deck and the kick alternates sides on the next cycle.
+	var push_amount := smoothstep(0.10, 0.15, push_phase) * (1.0 - smoothstep(0.30, 0.38, push_phase))
 	var push_side := 1.0 if int(floor(push_clock)) % 2 == 0 else -1.0
 	skater.set("longitudinal_speed", scroll_speed)
 	skater.set("anim_clock", float(skater.get("anim_clock")) + delta)
