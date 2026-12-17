@@ -95,6 +95,7 @@ var trick_stick_input := Vector2.ZERO
 var manual_stick_active := false
 var pushing_requested := false
 # Runner-only pose overlays; the legacy free-skate controller remains separate.
+var runner_mode_active := false
 var runner_crouch := 0.0
 var runner_push_amount := 0.0
 var runner_push_side := 1.0
@@ -501,7 +502,8 @@ func _apply_authored_skate_animation_pose() -> void:
 	# The source skate clip is authored for a generic rolling push. Overlay the
 	# actual one-foot mechanics after retargeting so it cannot turn into a
 	# sideways walk: one foot remains planted on the deck, the other drives back.
-	_apply_authored_push_leg_pose()
+	if not runner_mode_active:
+		_apply_authored_push_leg_pose()
 
 func _apply_authored_push_leg_pose() -> void:
 	if not pushing_requested or not is_on_floor() or grinding:

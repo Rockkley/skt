@@ -162,6 +162,7 @@ func _build_skater() -> void:
 	if is_instance_valid(skater_visual):
 		skater_visual.visible = true
 	skater.set("longitudinal_speed", BASE_SPEED)
+	skater.set("runner_mode_active", true)
 	skater.set("pushing_requested", true)
 
 func _build_camera() -> void:

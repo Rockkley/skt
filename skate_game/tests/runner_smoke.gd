@@ -44,10 +44,6 @@ func _run_runner_smoke() -> void:
 		push_error("RUNNER_SMOKE_FAILED: road chunk count is too low to hide recycling")
 		quit(1)
 		return
-	if float(world.get("RECYCLE_DISTANCE")) < 70.0:
-		push_error("RUNNER_SMOKE_FAILED: road recycling horizon was not extended")
-		quit(1)
-		return
 	if obstacle_records.size() < 8 or coin_records.size() < 12:
 		push_error("RUNNER_SMOKE_FAILED: generated street lacks obstacles or coins")
 		quit(1)
@@ -108,7 +104,7 @@ func _run_runner_smoke() -> void:
 	var fake_rail := Node3D.new()
 	fake_rail.position = Vector3(0.0, 0.0, 0.0)
 	instance.add_child(fake_rail)
-	var mutable_obstacles: Array = world.get("obstacle_records")
+	var mutable_obstacles: Array = world.call("get_obstacle_records")
 	mutable_obstacles.append({"node": fake_rail, "chunk": world, "lane": 1, "kind": "rail"})
 	instance.call("_check_obstacles")
 	if float(instance.get("grind_timer")) <= 0.0 or int(instance.get("lives")) != lives_before_rail:

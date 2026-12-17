@@ -147,18 +147,20 @@ func _build_landmark_set(parent: Node3D, block_id: int) -> void:
 			for crate_index in range(3):
 				_box(parent, Vector3(0.46, 0.42, 0.44), Vector3(-8.1 + float(crate_index) * 0.54, 0.24, -12.5), brick if crate_index % 2 == 0 else gold)
 		1:
-			# Small plaza block: trees and a bench sit outside the playable pavement.
-			for side in [-1.0, 1.0]:
-				var tree_x: float = side * 6.8
-				_cylinder(parent, 0.14, 2.7, Vector3(tree_x, 1.28, -17.0), brick)
-				var canopy := SphereMesh.new()
-				canopy.radius = 0.82
-				canopy.height = 1.35
-				canopy.radial_segments = 8
-				canopy.rings = 5
-				_mesh(parent, canopy, teal if side < 0.0 else violet, Vector3(tree_x, 3.0, -17.0))
-				_box(parent, Vector3(1.5, 0.10, 0.42), Vector3(tree_x, 0.48, -25.0), brick)
-				_box(parent, Vector3(1.55, 0.08, 0.44), Vector3(tree_x, 0.34, -25.0), metal)
+			# Plaza block: tall foliage stays on the left; the right side uses low
+			# furniture so the camera's approach view to the right lane stays clear.
+			var plaza_tree_x := -6.8
+			_cylinder(parent, 0.14, 2.7, Vector3(plaza_tree_x, 1.28, -17.0), brick)
+			var canopy := SphereMesh.new()
+			canopy.radius = 0.82
+			canopy.height = 1.35
+			canopy.radial_segments = 8
+			canopy.rings = 5
+			_mesh(parent, canopy, teal, Vector3(plaza_tree_x, 3.0, -17.0))
+			_box(parent, Vector3(1.5, 0.10, 0.42), Vector3(plaza_tree_x, 0.48, -25.0), brick)
+			_box(parent, Vector3(1.55, 0.08, 0.44), Vector3(plaza_tree_x, 0.34, -25.0), metal)
+			_box(parent, Vector3(0.72, 0.62, 0.70), Vector3(6.4, 0.31, -15.0), concrete)
+			_cylinder(parent, 0.20, 0.50, Vector3(6.4, 0.79, -15.0), violet)
 		2:
 			# Workshop/loading dock: ribbed shutter, service pipes and bollards.
 			var dock_x := -7.0
