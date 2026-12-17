@@ -27,6 +27,16 @@ var teal: StandardMaterial3D
 var coral: StandardMaterial3D
 var violet: StandardMaterial3D
 var lamp_glow: StandardMaterial3D
+var pavers: StandardMaterial3D
+var plaza_surface: StandardMaterial3D
+var skatepark_surface: StandardMaterial3D
+var tile_joint: StandardMaterial3D
+var micro_grain_texture: Texture2D
+var district_sequence: Array[int] = [0, 1, 2, 3]
+var run_seed: int = 0
+var super_jump_pending := false
+var super_jump_root: Node3D
+var super_jump_marker: Node3D
 
 func build() -> void:
 	rng.randomize()
@@ -40,8 +50,27 @@ func build() -> void:
 		_build_chunk(chunk, 0.0)
 
 func reset_world() -> void:
+	var previous_seed := run_seed
+	rng.randomize()
+	run_seed = int(rng.seed)
+	if run_seed == previous_seed:
+		run_seed += 1
+	rng.seed = run_seed
+	district_sequence = [0, 1, 2, 3]
+	district_sequence.shuffle()
 	generation_index = 0
 	difficulty = 0.0
+	super_jump_pending = false
+	if is_instance_valid(super_jump_root):
+		super_jump_root.queue_free()
+	super_jump_root = null
+	super_jump_marker = null
+	for record in obstacle_records:
+		var node := record.get("node") as Node3D
+		if is_instance_valid(node) and node.get_parent() == self:
+			node.queue_free()
+	obstacle_records.clear()
+	coin_records.clear()
 	for index in range(chunks.size()):
 		var chunk := chunks[index]
 		chunk.position = Vector3(0.0, 0.0, -1.0 - float(index) * CHUNK_LENGTH)
@@ -63,6 +92,22 @@ func advance(delta: float, speed: float, difficulty_value: float) -> void:
 		if is_instance_valid(coin):
 			coin.rotation.y += delta * 2.8
 			coin.rotation.z = sin(Time.get_ticks_msec() * 0.002 + coin.position.z) * 0.10
+	for record in obstacle_records:
+		if str(record.get("kind", "")) != "pedestrian":
+			continue
+		var pedestrian := record.get("node") as Node3D
+		if not is_instance_valid(pedestrian) or bool(pedestrian.get_meta("falling", false)):
+			continue
+		var direction := float(pedestrian.get_meta("move_direction", 1.0))
+		pedestrian.position.x += direction * (2.55 + difficulty * 0.75) * delta
+		if pedestrian.position.x > 3.55:
+			pedestrian.position.x = 3.55
+			pedestrian.set_meta("move_direction", -1.0)
+		elif pedestrian.position.x < -3.55:
+			pedestrian.position.x = -3.55
+			pedestrian.set_meta("move_direction", 1.0)
+	if super_jump_pending and is_instance_valid(super_jump_root):
+		super_jump_root.position.z += speed * delta
 
 func get_obstacle_records() -> Array[Dictionary]:
 	return obstacle_records
@@ -70,25 +115,120 @@ func get_obstacle_records() -> Array[Dictionary]:
 func get_coin_records() -> Array[Dictionary]:
 	return coin_records
 
-func _build_materials() -> void:
-	asphalt = _mat(Color("#343a43"), 0.94)
-	asphalt.albedo_texture = _noise_texture(71, Color("#252a31"), Color("#596069"), 128)
-	asphalt.uv1_scale = Vector3(7.0, 1.0, 25.0)
+func _district_for_generation(index: int) -> int:
+	var segment := int(floor(float(maxi(index - 1, 0)) / 4.0))
+	return district_sequence[posmod(segment, district_sequence.size())]
 
+func get_current_district() -> String:
+	var chunk := _get_chunk_under_player()
+	var district := int(chunk.get_meta("district_id", 0)) if is_instance_valid(chunk) else 0
+	return ["SAN TELMO", "MARKET QUARTER", "PLAZA DISTRICT", "SKATE PARK"][posmod(district, 4)]
+
+func get_current_surface_type() -> String:
+	var chunk := _get_chunk_under_player()
+	return str(chunk.get_meta("surface_type", "concrete")) if is_instance_valid(chunk) else "concrete"
+
+func _get_chunk_under_player() -> Node3D:
+	var selected: Node3D
+	var best_distance := INF
+	for chunk in chunks:
+		var distance := absf(chunk.position.z - CHUNK_LENGTH * 0.5)
+		if distance < best_distance:
+			best_distance = distance
+			selected = chunk
+	return selected
+
+func spawn_super_jump() -> void:
+	if super_jump_pending:
+		return
+	var root := Node3D.new()
+	root.name = "SuperJumpStaircase"
+	root.position = Vector3(0.0, 0.0, -48.0)
+	add_child(root)
+	super_jump_root = root
+	super_jump_pending = true
+	var stair_side := _mat(Color("#b9b2a2"), 0.82)
+	var stair_front := _mat(Color("#d7cdbc"), 0.86)
+	var warning := _mat(Color("#e7a64d"), 0.55, 0.08, Color("#e68d35"), 0.14)
+	for step in range(8):
+		var height := 0.22 * float(step + 1)
+		var z := 2.20 - float(step) * 0.72
+		var width := 10.7
+		_box(root, Vector3(width, height, 0.74), Vector3(0.0, height * 0.5 - 0.02, z), stair_side)
+		_box(root, Vector3(width - 0.08, 0.035, 0.12), Vector3(0.0, height + 0.012, z + 0.30), stair_front)
+		if step % 2 == 0:
+			_box(root, Vector3(width - 0.35, 0.025, 0.045), Vector3(0.0, height + 0.035, z - 0.22), warning)
+	for x in [-5.35, 5.35]:
+		_cylinder(root, 0.07, 3.0, Vector3(x, 0.80, -0.30), metal)
+		_box(root, Vector3(0.16, 0.14, 6.2), Vector3(x, 1.55, -0.30), gold)
+	var marker := Node3D.new()
+	marker.name = "SuperJumpTrigger"
+	marker.position = Vector3(0.0, 0.0, 2.20)
+	marker.set_meta("resolved", false)
+	root.add_child(marker)
+	super_jump_marker = marker
+	obstacle_records.append({"node": marker, "chunk": null, "lane": -1, "kind": "super_jump"})
+
+func is_super_jump_approaching() -> bool:
+	if not super_jump_pending or not is_instance_valid(super_jump_marker):
+		return false
+	return super_jump_marker.global_position.z >= -10.5 and super_jump_marker.global_position.z <= -7.0
+
+func resolve_super_jump(marker: Node3D) -> void:
+	if is_instance_valid(marker):
+		marker.set_meta("resolved", true)
+		var keep: Array[Dictionary] = []
+		for record in obstacle_records:
+			if record.get("node") != marker:
+				keep.append(record)
+		obstacle_records = keep
+	if is_instance_valid(super_jump_root):
+		super_jump_root.queue_free()
+	super_jump_root = null
+	super_jump_marker = null
+	super_jump_pending = false
+
+func animate_pedestrian_fall(pedestrian: Node3D) -> void:
+	if not is_instance_valid(pedestrian) or bool(pedestrian.get_meta("falling", false)):
+		return
+	pedestrian.set_meta("falling", true)
+	var pivot := pedestrian.get_node_or_null("FallPivot") as Node3D
+	if pivot == null:
+		return
+	var direction := float(pedestrian.get_meta("move_direction", 1.0))
+	var tween := pedestrian.create_tween()
+	tween.set_parallel(true)
+	tween.tween_property(pivot, "rotation:z", -direction * 1.42, 0.42).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	tween.tween_property(pivot, "position:y", -0.40, 0.42).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	tween.tween_property(pedestrian, "position:x", pedestrian.position.x + direction * 0.25, 0.42)
+
+
+func _build_materials() -> void:
+	micro_grain_texture = _noise_texture(990, Color("#77736b"), Color("#aaa59a"), 128)
+	asphalt = _mat(Color("#777b7d"), 0.94)
+	asphalt.albedo_texture = _noise_texture(71, Color("#55595d"), Color("#858a8c"), 128)
+	asphalt.uv1_scale = Vector3(7.0, 1.0, 25.0)
 	sidewalk = _mat(Color("#c0b9aa"), 0.94)
 	sidewalk.albedo_texture = _noise_texture(72, Color("#9b9a92"), Color("#d3cbb9"), 128)
 	sidewalk.uv1_scale = Vector3(5.0, 1.0, 20.0)
-
+	pavers = _mat(Color("#a19a8d"), 0.91)
+	pavers.albedo_texture = _noise_texture(74, Color("#777b79"), Color("#c3b8a5"), 128)
+	pavers.uv1_scale = Vector3(9.0, 1.0, 13.0)
+	plaza_surface = _mat(Color("#a8a28f"), 0.88)
+	plaza_surface.albedo_texture = _noise_texture(75, Color("#777e7b"), Color("#c8c0aa"), 128)
+	plaza_surface.uv1_scale = Vector3(5.5, 1.0, 12.0)
+	skatepark_surface = _mat(Color("#92999a"), 0.86)
+	skatepark_surface.albedo_texture = _noise_texture(76, Color("#686e72"), Color("#b0b6b4"), 128)
+	skatepark_surface.uv1_scale = Vector3(6.0, 1.0, 16.0)
+	tile_joint = _mat(Color("#666b69"), 0.96)
 	curb = _mat(Color("#e1d6c2"), 0.86)
 	lane_paint = _mat(Color("#e7d8bb"), 0.52, 0.0, Color("#a78a5c"), 0.12)
 	concrete = _mat(Color("#8d9292"), 0.90)
 	concrete.albedo_texture = _noise_texture(73, Color("#6e7778"), Color("#b4b7b1"), 128)
 	concrete.uv1_scale = Vector3(4.0, 1.0, 6.0)
-
 	brick = _mat(Color("#a86f5a"), 0.94)
 	brick.albedo_texture = _brick_texture()
 	brick.uv1_scale = Vector3(3.0, 1.0, 8.0)
-
 	glass_a = _mat(Color("#35596a"), 0.32, 0.22, Color("#3c91aa"), 0.20)
 	glass_b = _mat(Color("#e3b779"), 0.30, 0.08, Color("#e3b779"), 0.22)
 	metal = _mat(Color("#35414a"), 0.34, 0.78)
@@ -132,63 +272,63 @@ func _brick_texture() -> Texture2D:
 	return ImageTexture.create_from_image(image)
 
 func _build_landmark_set(parent: Node3D, block_id: int) -> void:
-	var accent: Material = [coral, teal, violet, gold][block_id % 4]
-	match block_id % 4:
+	var district := _district_for_generation(block_id)
+	var accent: Material = [coral, teal, violet, gold][district]
+	match district:
 		0:
-			# Compact market frontage: striped awning, windows and stacked crates.
-			var market_x := -7.1
-			_box(parent, Vector3(3.4, 3.2, 0.24), Vector3(market_x, 1.55, -18.0), brick)
-			_box(parent, Vector3(3.0, 1.25, 0.10), Vector3(market_x, 1.35, -17.82), glass_a)
-			_box(parent, Vector3(3.6, 0.16, 0.88), Vector3(market_x, 2.46, -17.4), accent)
-			for stripe in range(6):
-				var stripe_x := market_x - 1.35 + float(stripe) * 0.54
-				_box(parent, Vector3(0.26, 0.16, 0.90), Vector3(stripe_x, 2.47, -17.35), coral if stripe % 2 == 0 else gold)
-			_box(parent, Vector3(3.2, 0.12, 0.88), Vector3(market_x, 2.02, -17.0), metal)
-			for crate_index in range(3):
-				_box(parent, Vector3(0.46, 0.42, 0.44), Vector3(-8.1 + float(crate_index) * 0.54, 0.24, -12.5), brick if crate_index % 2 == 0 else gold)
+			var frontage_x := -7.1
+			_box(parent, Vector3(3.8, 3.6, 0.30), Vector3(frontage_x, 1.72, -18.0), brick)
+			_box(parent, Vector3(3.2, 1.35, 0.08), Vector3(frontage_x, 1.35, -17.78), glass_a)
+			_box(parent, Vector3(4.1, 0.18, 0.98), Vector3(frontage_x, 2.62, -17.30), accent)
+			for stripe in range(8):
+				var stripe_x := frontage_x - 1.65 + float(stripe) * 0.47
+				_box(parent, Vector3(0.20, 0.18, 1.0), Vector3(stripe_x, 2.63, -17.28), coral if stripe % 2 == 0 else gold)
+			_box(parent, Vector3(3.4, 0.12, 0.12), Vector3(frontage_x, 2.03, -17.72), metal)
+			for level in range(2):
+				for balcony_post in [-0.72, 0.0, 0.72]:
+					_box(parent, Vector3(0.05, 0.55, 0.05), Vector3(frontage_x + balcony_post, 3.25 + float(level) * 0.55, -17.42), metal)
 		1:
-			# Plaza block: tall foliage stays on the left; the right side uses low
-			# furniture so the camera's approach view to the right lane stays clear.
-			var plaza_tree_x := -6.8
-			_cylinder(parent, 0.14, 2.7, Vector3(plaza_tree_x, 1.28, -17.0), brick)
+			var market_x := -7.0
+			_box(parent, Vector3(3.8, 3.5, 0.28), Vector3(market_x, 1.68, -18.0), brick)
+			_box(parent, Vector3(3.5, 1.1, 0.08), Vector3(market_x, 1.4, -17.80), glass_b)
+			_box(parent, Vector3(4.2, 0.16, 0.96), Vector3(market_x, 2.48, -17.32), gold)
+			for stripe in range(7):
+				_box(parent, Vector3(0.32, 0.13, 0.98), Vector3(market_x - 1.55 + float(stripe) * 0.52, 2.50, -17.26), coral if stripe % 2 == 0 else teal)
+			for crate_index in range(4):
+				var crate_x := -8.3 + float(crate_index % 2) * 0.58
+				var crate_z := -12.2 - float(crate_index / 2) * 0.58
+				_box(parent, Vector3(0.52, 0.48, 0.5), Vector3(crate_x, 0.24, crate_z), brick if crate_index % 2 == 0 else gold)
+		2:
+			var plaza_x := -7.0
+			_box(parent, Vector3(3.8, 3.8, 0.3), Vector3(plaza_x, 1.82, -18.0), concrete)
+			for trim in range(4):
+				_box(parent, Vector3(3.9, 0.09, 0.12), Vector3(plaza_x, 0.75 + float(trim) * 0.78, -17.78), curb)
+			_cylinder(parent, 0.14, 2.7, Vector3(6.8, 1.28, -17.0), brick)
 			var canopy := SphereMesh.new()
 			canopy.radius = 0.82
 			canopy.height = 1.35
-			canopy.radial_segments = 8
-			canopy.rings = 5
-			_mesh(parent, canopy, teal, Vector3(plaza_tree_x, 3.0, -17.0))
-			_box(parent, Vector3(1.5, 0.10, 0.42), Vector3(plaza_tree_x, 0.48, -25.0), brick)
-			_box(parent, Vector3(1.55, 0.08, 0.44), Vector3(plaza_tree_x, 0.34, -25.0), metal)
-			_box(parent, Vector3(0.72, 0.62, 0.70), Vector3(6.4, 0.31, -15.0), concrete)
-			_cylinder(parent, 0.20, 0.50, Vector3(6.4, 0.79, -15.0), violet)
-		2:
-			# Workshop/loading dock: ribbed shutter, service pipes and bollards.
-			var dock_x := -7.0
-			_box(parent, Vector3(3.6, 3.2, 0.28), Vector3(dock_x, 1.55, -18.0), concrete)
-			for shutter_line in range(10):
-				var shutter_y := 0.35 + float(shutter_line) * 0.24
-				_box(parent, Vector3(3.15, 0.035, 0.06), Vector3(dock_x, shutter_y, -17.80), metal)
-			for pipe_x in [-8.25, -5.75]:
-				_cylinder(parent, 0.055, 3.4, Vector3(pipe_x, 1.7, -17.64), gold)
-			for bollard_index in range(3):
-				var bollard_x := 5.4 + float(bollard_index) * 0.62
-				_cylinder(parent, 0.10, 0.72, Vector3(bollard_x, 0.36, -21.0), coral)
+			canopy.radial_segments = 12
+			canopy.rings = 7
+			_mesh(parent, canopy, teal, Vector3(6.8, 3.0, -17.0))
+			_cylinder(parent, 0.78, 0.42, Vector3(5.9, 0.20, -25.0), metal)
+			_cylinder(parent, 0.62, 0.18, Vector3(5.9, 0.48, -25.0), glass_a)
 		_:
-			# Transit stop: low kiosk and illuminated wayfinding; right-side props
-			# stay below the camera's obstacle sightline.
-			_box(parent, Vector3(1.1, 2.2, 0.16), Vector3(-7.3, 1.05, -18.0), metal)
-			_box(parent, Vector3(0.84, 1.45, 0.06), Vector3(-7.3, 1.06, -17.88), glass_b)
-			_box(parent, Vector3(1.34, 0.18, 0.28), Vector3(-7.3, 2.20, -17.80), accent)
-			for post_x in [6.65, 7.45]:
-				_box(parent, Vector3(0.06, 2.0, 0.06), Vector3(post_x, 1.0, -18.0), metal)
-			_box(parent, Vector3(1.12, 0.72, 0.10), Vector3(7.05, 2.05, -18.0), glass_a)
-			_box(parent, Vector3(1.28, 0.12, 0.22), Vector3(7.05, 2.45, -18.0), accent)
+			_box(parent, Vector3(4.1, 2.2, 0.30), Vector3(-7.0, 1.05, -18.0), skatepark_surface)
+			for line in range(7):
+				_box(parent, Vector3(3.8, 0.035, 0.05), Vector3(-7.0, 0.35 + float(line) * 0.28, -17.78), metal)
+			for rail_x in [5.8, 6.8, 7.8]:
+				_cylinder(parent, 0.055, 2.7, Vector3(rail_x, 1.25, -18.0), metal)
+			_box(parent, Vector3(2.2, 0.12, 0.26), Vector3(6.8, 2.55, -18.0), coral)
 
 func _mat(color: Color, roughness: float = 0.8, metallic_value: float = 0.0, emission: Color = Color.BLACK, energy: float = 0.0) -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
 	material.albedo_color = color
 	material.roughness = roughness
 	material.metallic = metallic_value
+	if micro_grain_texture != null:
+		material.albedo_texture = micro_grain_texture
+		material.uv1_triplanar = true
+		material.uv1_scale = Vector3(1.6, 1.6, 1.6)
 	if energy > 0.0:
 		material.emission_enabled = true
 		material.emission = emission
@@ -205,11 +345,17 @@ func _build_chunk(chunk: Node3D, challenge: float) -> void:
 	content.name = "Content"
 	chunk.add_child(content)
 	generation_index += 1
+	var district := _district_for_generation(generation_index)
+	var surface_names := ["concrete", "pavers", "plaza", "skatepark"]
+	chunk.set_meta("district_id", district)
+	chunk.set_meta("surface_type", surface_names[district])
 	_build_road(content)
 	_build_city_edge(content)
 	_build_street_details(content)
 	_build_landmark_set(content, generation_index)
-	_build_wave_set(content, challenge, generation_index)
+	# Give the player at least three seconds of clear path at run start.
+	if generation_index > 1:
+		_build_wave_set(content, challenge, generation_index)
 
 func _remove_chunk_records(chunk: Node3D) -> void:
 	var keep_obstacles: Array[Dictionary] = []
@@ -247,157 +393,148 @@ func _cylinder(parent: Node3D, radius: float, height: float, position_value: Vec
 	return _mesh(parent, mesh_value, material, position_value, rotation_value)
 
 func _build_road(parent: Node3D) -> void:
-	_box(parent, Vector3(8.25, 0.24, CHUNK_LENGTH), Vector3(0.0, -0.14, -CHUNK_LENGTH * 0.5), asphalt)
-	_box(parent, Vector3(2.0, 0.22, CHUNK_LENGTH), Vector3(-5.12, -0.15, -CHUNK_LENGTH * 0.5), sidewalk)
-	_box(parent, Vector3(2.0, 0.22, CHUNK_LENGTH), Vector3(5.12, -0.15, -CHUNK_LENGTH * 0.5), sidewalk)
-	_box(parent, Vector3(0.22, 0.32, CHUNK_LENGTH), Vector3(-4.12, -0.07, -CHUNK_LENGTH * 0.5), curb)
-	_box(parent, Vector3(0.22, 0.32, CHUNK_LENGTH), Vector3(4.12, -0.07, -CHUNK_LENGTH * 0.5), curb)
-	_box(parent, Vector3(26.0, 0.12, CHUNK_LENGTH), Vector3(0.0, -0.31, -CHUNK_LENGTH * 0.5), _mat(Color("#687a73"), 1.0))
-	for divider_x in [-LANE_WIDTH * 0.5, LANE_WIDTH * 0.5]:
-		for dash in range(6):
-			var z := -2.5 - float(dash) * 5.8
-			_box(parent, Vector3(0.045, 0.018, 1.75), Vector3(divider_x, 0.004, z), lane_paint)
-	for mark in range(5):
-		var z := -5.0 - float(mark) * 7.0
-		_box(parent, Vector3(0.10, 0.018, 1.4), Vector3(0.0, 0.005, z), _mat(Color("#58616b"), 0.9))
-	# Manholes, repair patches and drain grates repeat on a deliberate cadence.
-	for cover_z in [-2.0, -12.0, -22.0, -32.0]:
+	var district := _district_for_generation(generation_index)
+	var riding_surface: Material = [concrete, pavers, plaza_surface, skatepark_surface][district]
+	# Broad concrete pedestrian plaza replaces the car-lane asphalt road.
+	_box(parent, Vector3(12.6, 0.24, CHUNK_LENGTH), Vector3(0.0, -0.14, -CHUNK_LENGTH * 0.5), riding_surface)
+	_box(parent, Vector3(2.6, 0.22, CHUNK_LENGTH), Vector3(-7.55, -0.15, -CHUNK_LENGTH * 0.5), sidewalk)
+	_box(parent, Vector3(2.6, 0.22, CHUNK_LENGTH), Vector3(7.55, -0.15, -CHUNK_LENGTH * 0.5), sidewalk)
+	_box(parent, Vector3(0.22, 0.30, CHUNK_LENGTH), Vector3(-6.25, -0.08, -CHUNK_LENGTH * 0.5), curb)
+	_box(parent, Vector3(0.22, 0.30, CHUNK_LENGTH), Vector3(6.25, -0.08, -CHUNK_LENGTH * 0.5), curb)
+	_box(parent, Vector3(28.0, 0.12, CHUNK_LENGTH), Vector3(0.0, -0.31, -CHUNK_LENGTH * 0.5), _mat(Color("#687a73"), 1.0))
+	if district == 1:
+		# Paving slabs with visible grout joints.
+		for row in range(19):
+			var z := -1.0 - float(row) * 1.82
+			_box(parent, Vector3(12.42, 0.012, 0.045), Vector3(0.0, 0.004, z), tile_joint)
+		for column in range(7):
+			var x := -5.35 + float(column) * 1.78
+			for row in range(18):
+				var z := -1.9 - float(row) * 1.82
+				_box(parent, Vector3(0.035, 0.013, 1.72), Vector3(x, 0.006, z), tile_joint)
+	else:
+		for row in range(6):
+			var z := -3.0 - float(row) * 6.1
+			_box(parent, Vector3(12.4, 0.012, 0.035), Vector3(0.0, 0.004, z), tile_joint)
+	for cover_z in [-4.0, -16.0, -28.0]:
 		var manhole := CylinderMesh.new()
 		manhole.top_radius = 0.34
 		manhole.bottom_radius = 0.34
 		manhole.height = 0.028
 		manhole.radial_segments = 24
-		_mesh(parent, manhole, metal, Vector3(-3.32, 0.006, cover_z))
+		_mesh(parent, manhole, metal, Vector3(-4.8, 0.006, cover_z))
 		for grate_index in range(4):
-			_box(parent, Vector3(0.42, 0.012, 0.025), Vector3(3.42, 0.008, cover_z - 0.15 + float(grate_index) * 0.10), gold)
-	for patch_z in [-7.0, -18.0, -29.0]:
-		_box(parent, Vector3(1.35, 0.012, 0.48), Vector3(3.25, 0.002, patch_z), concrete)
-		_box(parent, Vector3(0.08, 0.015, 0.54), Vector3(3.25, 0.006, patch_z), asphalt)
+			_box(parent, Vector3(0.42, 0.012, 0.025), Vector3(4.95, 0.008, cover_z - 0.15 + float(grate_index) * 0.10), gold)
+	for patch_z in [-9.0, -22.0]:
+		_box(parent, Vector3(1.35, 0.012, 0.48), Vector3(2.6, 0.002, patch_z), concrete)
+		_box(parent, Vector3(0.08, 0.015, 0.54), Vector3(2.6, 0.006, patch_z), asphalt)
 
 func _build_city_edge(parent: Node3D) -> void:
-	# Tall facades remain only on the far left side. The right side stays open so
-	# the camera never looks through a building to read the obstacle lanes.
-	var theme := generation_index % 4
-	var wall_colors := [Color("#7c7775"), Color("#4c6871"), Color("#9a765e"), Color("#62617d")]
-	var window_material: Material = [glass_a, glass_b, teal, violet][theme]
-	var side := -1.0
-	var x := side * (11.1 + rng.randf_range(0.0, 0.8))
-	var width := rng.randf_range(4.1, 5.2)
-	var height := rng.randf_range(6.0, 9.0)
-	var building_material := _mat(wall_colors[theme].darkened(rng.randf_range(0.0, 0.16)), 0.92)
-	var facade_z := -2.82
-	_box(parent, Vector3(width, height, 30.0), Vector3(x, height * 0.5 - 0.12, -18.0), building_material)
-	for floor_index in range(1, 4):
-		var window_y := 0.80 + float(floor_index) * (height / 4.5)
-		for window_index in range(3):
-			var window_x := x + (float(window_index) - 1.0) * (width * 0.29)
-			_box(parent, Vector3(0.68, 0.82, 0.055), Vector3(window_x, window_y, facade_z - 0.035), metal)
-			_box(parent, Vector3(0.54, 0.67, 0.035), Vector3(window_x, window_y, facade_z - 0.075), window_material)
-			_box(parent, Vector3(0.72, 0.07, 0.10), Vector3(window_x, window_y - 0.42, facade_z - 0.10), curb)
-			_box(parent, Vector3(0.07, 0.82, 0.08), Vector3(window_x - 0.31, window_y, facade_z - 0.09), curb)
-			_box(parent, Vector3(0.07, 0.82, 0.08), Vector3(window_x + 0.31, window_y, facade_z - 0.09), curb)
-		_box(parent, Vector3(width * 1.02, 0.13, 0.18), Vector3(x, window_y - 0.57, facade_z - 0.12), metal)
-	var balcony_x := x - width * 0.28
-	var balcony_y := 2.05 + height * 0.42
-	_box(parent, Vector3(1.55, 0.10, 0.62), Vector3(balcony_x, balcony_y, facade_z - 0.28), metal)
-	_box(parent, Vector3(1.55, 0.07, 0.08), Vector3(balcony_x, balcony_y + 0.34, facade_z - 0.55), curb)
-	for rail_x in [-0.70, 0.0, 0.70]:
-		_box(parent, Vector3(0.045, 0.36, 0.045), Vector3(balcony_x + rail_x, balcony_y + 0.18, facade_z - 0.55), metal)
-	_box(parent, Vector3(0.62, 0.34, 0.30), Vector3(x + width * 0.29, 2.22, facade_z - 0.24), metal)
-	_box(parent, Vector3(0.48, 0.22, 0.06), Vector3(x + width * 0.29, 2.22, facade_z - 0.42), glass_a)
-	var sign_material: Material = [coral, teal, violet, gold][theme]
-	_box(parent, Vector3(width * 0.62, 0.58, 0.24), Vector3(x, 1.48, facade_z - 0.26), sign_material)
-	_box(parent, Vector3(width * 0.68, 0.08, 0.28), Vector3(x, 1.16, facade_z - 0.30), metal)
+	var theme := _district_for_generation(generation_index)
+	var wall_colors := [Color("#9a765e"), Color("#7c7775"), Color("#a6a08d"), Color("#6d797d")]
+	var window_material: Material = [glass_b, glass_a, teal, violet][theme]
+	var sign_material: Material = [coral, teal, gold, violet][theme]
+	for side in [-1.0, 1.0]:
+		var x := side * (10.75 + rng.randf_range(0.0, 0.70))
+		var width := rng.randf_range(4.0, 5.3)
+		var height := rng.randf_range(5.2, 9.2)
+		var building_material := _mat(wall_colors[theme].darkened(rng.randf_range(0.0, 0.18)), 0.92)
+		_box(parent, Vector3(width, height, 30.0), Vector3(x, height * 0.5 - 0.12, -18.0), building_material)
+		# Street-facing facade: shopfront glazing, window reveals, lintels and sills.
+		for floor_index in range(1, 4):
+			var window_y := 0.82 + float(floor_index) * (height / 4.5)
+			for window_index in range(3):
+				var window_x := x + (float(window_index) - 1.0) * (width * 0.29)
+				_box(parent, Vector3(0.72, 0.88, 0.055), Vector3(window_x, window_y, -2.855), metal)
+				_box(parent, Vector3(0.58, 0.72, 0.035), Vector3(window_x, window_y, -2.895), window_material)
+				_box(parent, Vector3(0.78, 0.07, 0.10), Vector3(window_x, window_y - 0.46, -2.92), curb)
+				_box(parent, Vector3(0.07, 0.88, 0.08), Vector3(window_x - 0.34, window_y, -2.92), curb)
+				_box(parent, Vector3(0.07, 0.88, 0.08), Vector3(window_x + 0.34, window_y, -2.92), curb)
+			_box(parent, Vector3(width * 1.02, 0.13, 0.18), Vector3(x, window_y - 0.60, -2.94), metal)
+		# Side elevations have their own window grid, so the block has depth from
+		# the player's oblique approach rather than a single flat painted wall.
+		var inner_face_x := x - side * (width * 0.5 + 0.035)
+		for side_window in range(4):
+			var window_z := -5.0 - float(side_window) * 7.0
+			for floor_index in range(2):
+				var window_y := 1.45 + float(floor_index) * 2.3
+				_box(parent, Vector3(0.055, 0.82, 0.94), Vector3(inner_face_x, window_y, window_z), metal)
+				_box(parent, Vector3(0.035, 0.68, 0.78), Vector3(inner_face_x - side * 0.035, window_y, window_z), window_material)
+				_box(parent, Vector3(0.07, 0.07, 1.02), Vector3(inner_face_x - side * 0.05, window_y - 0.44, window_z), curb)
+		# Separate projecting balcony and a signboard for each district.
+		var balcony_z := -11.5 if side < 0.0 else -22.5
+		_box(parent, Vector3(width * 0.45, 0.10, 0.72), Vector3(x, 2.50, balcony_z), metal)
+		_box(parent, Vector3(width * 0.45, 0.07, 0.08), Vector3(x, 2.84, balcony_z - 0.30), curb)
+		for post in range(4):
+			var post_x := x - width * 0.20 + float(post) * width * 0.13
+			_box(parent, Vector3(0.045, 0.34, 0.045), Vector3(post_x, 2.68, balcony_z - 0.30), metal)
+		_box(parent, Vector3(width * 0.58, 0.56, 0.20), Vector3(x, 1.55, -2.98), sign_material)
+		_box(parent, Vector3(width * 0.62, 0.08, 0.24), Vector3(x, 1.23, -3.00), metal)
+		for ac_index in range(2):
+			var ac_z := -8.0 - float(ac_index) * 13.0
+			_box(parent, Vector3(0.54, 0.34, 0.38), Vector3(inner_face_x - side * 0.18, 3.85, ac_z), concrete)
+			_box(parent, Vector3(0.42, 0.22, 0.06), Vector3(inner_face_x - side * 0.39, 3.85, ac_z), metal)
 
 func _build_street_details(parent: Node3D) -> void:
+	var theme := _district_for_generation(generation_index)
 	for side in [-1.0, 1.0]:
 		for lamp_index in range(2):
 			var z := -6.0 - float(lamp_index) * 22.0
-			var x: float = side * 5.65
+			var x: float = side * 6.8
 			_cylinder(parent, 0.075, 3.8, Vector3(x, 1.82, z), metal)
 			_box(parent, Vector3(0.48, 0.10, 0.18), Vector3(x - side * 0.20, 3.65, z), metal, Vector3(0.0, 0.0, side * 0.16))
 			_box(parent, Vector3(0.34, 0.08, 0.20), Vector3(x - side * 0.36, 3.55, z), lamp_glow)
 			_cylinder(parent, 0.045, 0.24, Vector3(x, 3.45, z), gold)
-		var prop_z := -14.0 - float(side > 0.0) * 8.0
-		_box(parent, Vector3(0.72, 0.74, 0.68), Vector3(side * 5.22, 0.27, prop_z), metal)
-		_box(parent, Vector3(0.76, 0.08, 0.72), Vector3(side * 5.22, 0.68, prop_z), teal)
-		# Bench, backrest and feet.
-		_box(parent, Vector3(1.48, 0.10, 0.42), Vector3(side * 5.55, 0.46, -27.0), brick)
-		_box(parent, Vector3(1.48, 0.10, 0.42), Vector3(side * 5.55, 0.86, -27.12), brick)
-		_box(parent, Vector3(1.52, 0.07, 0.46), Vector3(side * 5.55, 0.34, -27.0), metal)
+		var prop_z := -13.0 - float(side > 0.0) * 10.0
+		_box(parent, Vector3(0.72, 0.74, 0.68), Vector3(side * 7.35, 0.27, prop_z), metal)
+		_box(parent, Vector3(0.76, 0.08, 0.72), Vector3(side * 7.35, 0.68, prop_z), [coral, teal, gold, violet][theme])
+		_box(parent, Vector3(1.48, 0.10, 0.42), Vector3(side * 7.35, 0.46, -27.0), brick)
+		_box(parent, Vector3(1.48, 0.10, 0.42), Vector3(side * 7.35, 0.86, -27.12), brick)
+		_box(parent, Vector3(1.52, 0.07, 0.46), Vector3(side * 7.35, 0.34, -27.0), metal)
 		for leg_x in [-0.58, 0.58]:
-			_box(parent, Vector3(0.08, 0.48, 0.08), Vector3(side * 5.55 + leg_x, 0.20, -27.0), metal)
-		var planter_x: float = side * 5.92
-		_box(parent, Vector3(0.62, 0.34, 0.80), Vector3(planter_x, 0.16, -8.0), concrete)
-		_cylinder(parent, 0.22, 0.54, Vector3(planter_x, 0.56, -8.0), teal)
-		_cylinder(parent, 0.18, 0.42, Vector3(planter_x - side * 0.16, 0.52, -8.15), violet)
-		_box(parent, Vector3(0.10, 1.35, 2.9), Vector3(side * 7.05, 1.05, -17.0), [coral, teal, violet, gold][generation_index % 4])
-		_box(parent, Vector3(0.12, 0.10, 3.05), Vector3(side * 7.05, 1.78, -17.0), curb)
-		_box(parent, Vector3(0.12, 0.12, 0.32), Vector3(side * 7.05, 1.12, -16.2), gold)
-		_box(parent, Vector3(0.12, 0.12, 0.32), Vector3(side * 7.05, 0.85, -18.0), coral)
+			_box(parent, Vector3(0.08, 0.48, 0.08), Vector3(side * 7.35 + leg_x, 0.20, -27.0), metal)
+		_cylinder(parent, 0.22, 0.54, Vector3(side * 7.8, 0.56, -8.0), teal)
+		_cylinder(parent, 0.18, 0.42, Vector3(side * 7.64, 0.52, -8.15), violet)
+		if theme == 1:
+			for crate_index in range(3):
+				_box(parent, Vector3(0.48, 0.42, 0.46), Vector3(side * (6.9 + float(crate_index) * 0.55), 0.22, -19.0 - float(crate_index) * 0.38), brick)
 
 func _build_wave_set(parent: Node3D, challenge: float, seed_index: int) -> void:
-	# Hand-authored obstacle rhythms: every wave leaves at least one clean lane,
-	# with readable alternation between jump, slide, grind and ramp challenges.
-	var layouts: Array = [
-		[
-			{"lane": 1, "kind": "jump", "coin_lane": 0},
-			{"lane": 0, "kind": "slide", "coin_lane": 2},
-			{"lane": 2, "kind": "rail", "coin_lane": 1}
-		],
-		[
-			{"lane": 0, "kind": "wall", "coin_lane": 1},
-			{"lane": 2, "kind": "ramp", "coin_lane": 0},
-			{"lane": 1, "kind": "slide", "coin_lane": 2}
-		],
-		[
-			{"lane": 2, "kind": "jump", "coin_lane": 0},
-			{"lane": 1, "kind": "rail", "coin_lane": 2},
-			{"lane": 0, "kind": "ramp", "coin_lane": 1}
-		],
-		[
-			{"lane": 1, "kind": "slide", "coin_lane": 0},
-			{"lane": 0, "kind": "jump", "coin_lane": 2},
-			{"lane": 2, "kind": "wall", "coin_lane": 1}
-		],
-		[
-			{"lane": 0, "kind": "ramp", "coin_lane": 2},
-			{"lane": 2, "kind": "jump", "coin_lane": 1},
-			{"lane": 1, "kind": "rail", "coin_lane": 0}
-		]
-	]
-	var layout: Array = layouts[posmod(seed_index - 1, layouts.size())]
-	for wave in range(layout.size()):
-		var data: Dictionary = layout[wave]
-		var z := -7.0 - float(wave) * 10.4
-		var lane := int(data["lane"])
-		var kind := str(data["kind"])
+	# New random hazard sequence on every newly generated section and every run.
+	var used_lanes: Array[int] = []
+	var kinds: Array[String] = ["jump", "slide", "wall", "rail", "ramp", "bin", "bench", "barrier"]
+	for wave in range(3):
+		var lane := rng.randi_range(0, 2)
+		var attempts := 0
+		while used_lanes.has(lane) and attempts < 6:
+			lane = rng.randi_range(0, 2)
+			attempts += 1
+		used_lanes.append(lane)
+		var kind := kinds[rng.randi_range(0, kinds.size() - 1)]
+		var z := -7.0 - float(wave) * 10.5 + rng.randf_range(-1.1, 1.1)
 		_add_obstacle(parent, lane, z, kind)
-		_add_coin_line(parent, int(data["coin_lane"]), z - 2.0, 5)
-		if challenge > 0.72 and wave == 1:
-			# A late-run two-lane gate always leaves the third lane open.
+		var coin_lane := (lane + rng.randi_range(1, 2)) % 3
+		_add_coin_line(parent, coin_lane, z - 2.0, rng.randi_range(3, 5))
+		if challenge > 0.72 and wave == 1 and rng.randf() < 0.48:
 			var second_lane := (lane + 1) % 3
-			_add_obstacle(parent, second_lane, z - 0.45, "jump" if kind != "jump" else "slide")
-		if wave == 2 and seed_index % 2 == 0:
-			_add_coin_line(parent, (lane + 2) % 3, z - 5.5, 3)
+			_add_obstacle(parent, second_lane, z - 0.75, "jump" if kind != "jump" else "slide")
+	if rng.randf() < 0.34:
+		_add_obstacle(parent, 1, -13.0 - rng.randf_range(0.0, 10.0), "pedestrian")
 
 func _add_obstacle(parent: Node3D, lane: int, z: float, kind: String) -> void:
 	var root := Node3D.new()
 	root.name = "Obstacle_" + kind.to_upper()
 	root.position = Vector3(float(LANE_X[lane]), 0.0, z)
 	parent.add_child(root)
+	var record_lane := lane
 	match kind:
-		"jump":
-			# A high-contrast construction barrier with reflective diagonal tape.
-			_box(root, Vector3(2.12, 0.74, 0.48), Vector3(0.0, 0.38, 0.0), coral)
+		"jump", "barrier":
+			_box(root, Vector3(2.0, 0.68, 0.48), Vector3(0.0, 0.34, 0.0), coral if kind == "barrier" else gold)
+			_box(root, Vector3(2.12, 0.10, 0.56), Vector3(0.0, 0.72, 0.0), metal)
 			for stripe in range(6):
-				var sx := -0.90 + float(stripe) * 0.36
-				_box(root, Vector3(0.13, 0.76, 0.52), Vector3(sx, 0.38, -0.01), gold if stripe % 2 == 0 else metal, Vector3(0.0, 0.0, 0.16))
-			_box(root, Vector3(2.24, 0.11, 0.58), Vector3(0.0, 0.78, 0.0), metal)
-			for bolt_x in [-0.98, 0.98]:
-				_cylinder(root, 0.055, 0.05, Vector3(bolt_x, 0.78, -0.30), gold, Vector3(PI * 0.5, 0.0, 0.0))
+				_box(root, Vector3(0.12, 0.70, 0.52), Vector3(-0.84 + float(stripe) * 0.34, 0.35, -0.015), gold if stripe % 2 == 0 else coral, Vector3(0.0, 0.0, 0.18))
 		"slide":
-			_box(root, Vector3(2.24, 0.36, 0.40), Vector3(0.0, 1.66, 0.0), violet)
+			_box(root, Vector3(2.22, 0.36, 0.40), Vector3(0.0, 1.66, 0.0), violet)
 			_box(root, Vector3(0.16, 1.75, 0.20), Vector3(-1.02, 0.93, 0.0), metal)
 			_box(root, Vector3(0.16, 1.75, 0.20), Vector3(1.02, 0.93, 0.0), metal)
 			_box(root, Vector3(2.38, 0.12, 0.5), Vector3(0.0, 1.91, 0.0), gold)
@@ -411,26 +548,78 @@ func _add_obstacle(parent: Node3D, lane: int, z: float, kind: String) -> void:
 			for support_z in [-1.8, 1.6]:
 				_cylinder(root, 0.055, 0.42, Vector3(0.0, 0.22, support_z), metal)
 				_box(root, Vector3(0.44, 0.08, 0.32), Vector3(0.0, 0.04, support_z), metal)
-			_cylinder(root, 0.082, 0.12, Vector3(0.0, 0.48, -2.05), coral, Vector3(PI * 0.5, 0.0, 0.0))
-			_cylinder(root, 0.082, 0.12, Vector3(0.0, 0.48, 1.85), coral, Vector3(PI * 0.5, 0.0, 0.0))
+		"bin":
+			var body := CylinderMesh.new()
+			body.top_radius = 0.34
+			body.bottom_radius = 0.29
+			body.height = 0.92
+			body.radial_segments = 20
+			_mesh(root, body, metal, Vector3(0.0, 0.47, 0.0))
+			_cylinder(root, 0.37, 0.10, Vector3(0.0, 0.96, 0.0), gold)
+			_box(root, Vector3(0.58, 0.10, 0.58), Vector3(0.0, 1.04, 0.0), coral, Vector3(0.0, 0.0, 0.04))
+			for rib in range(8):
+				var angle := TAU * float(rib) / 8.0
+				_box(root, Vector3(0.035, 0.72, 0.045), Vector3(cos(angle) * 0.30, 0.48, sin(angle) * 0.30), concrete, Vector3(0.0, -angle, 0.0))
+			_box(root, Vector3(0.22, 0.06, 0.10), Vector3(0.0, 0.12, 0.34), metal)
+		"bench":
+			for slat in range(5):
+				var z_slat := -0.32 + float(slat) * 0.16
+				_box(root, Vector3(1.92, 0.10, 0.13), Vector3(0.0, 0.48, z_slat), brick)
+				_box(root, Vector3(1.92, 0.10, 0.13), Vector3(0.0, 0.92, z_slat - 0.28), brick)
+			for leg_x in [-0.72, 0.72]:
+				_box(root, Vector3(0.10, 0.72, 0.10), Vector3(leg_x, 0.42, 0.0), metal)
+				_box(root, Vector3(0.12, 0.10, 0.70), Vector3(leg_x, 0.10, 0.0), metal)
+				_box(root, Vector3(0.10, 0.78, 0.10), Vector3(leg_x, 0.86, -0.42), metal)
 		"ramp":
-			# Forward means negative Z in the runner; positive X rotation raises
-			# the far/forward lip so the skater climbs the ramp instead of hitting
-			# its steep rear face.
-			var ramp_angle := 0.22
-			_box(root, Vector3(2.16, 0.42, 2.65), Vector3(0.0, 0.19, -0.2), teal, Vector3(ramp_angle, 0.0, 0.0))
-			_box(root, Vector3(2.08, 0.08, 2.24), Vector3(0.0, 0.39, -0.34), gold, Vector3(ramp_angle, 0.0, 0.0))
-			_box(root, Vector3(0.12, 0.38, 2.45), Vector3(-1.08, 0.18, -0.20), coral, Vector3(ramp_angle, 0.0, 0.0))
-			_box(root, Vector3(0.12, 0.38, 2.45), Vector3(1.08, 0.18, -0.20), coral, Vector3(ramp_angle, 0.0, 0.0))
-			_box(root, Vector3(2.22, 0.11, 0.20), Vector3(0.0, 0.50, -1.35), metal)
-			# Grip ribs are tactile strips across the ramp face.
-			for rib_index in range(5):
-				var rib_z := -1.12 + float(rib_index) * 0.44
-				_box(root, Vector3(1.82, 0.025, 0.035), Vector3(0.0, 0.49, rib_z), metal, Vector3(ramp_angle, 0.0, 0.0))
-	root.set_meta("lane", lane)
+			var variant := rng.randi_range(0, 2)
+			var ramp_color: Material = [teal, coral, violet][variant]
+			match variant:
+				0:
+					_box(root, Vector3(2.45, 0.72, 2.8), Vector3(0.0, 0.34, -0.22), ramp_color, Vector3(0.28, 0.0, 0.0))
+					_box(root, Vector3(2.38, 0.08, 2.55), Vector3(0.0, 0.70, -0.42), gold, Vector3(0.28, 0.0, 0.0))
+					for side in [-1.0, 1.0]:
+						_box(root, Vector3(0.15, 0.78, 2.65), Vector3(side * 1.20, 0.33, -0.22), metal, Vector3(0.28, 0.0, 0.0))
+					_cylinder(root, 0.07, 2.52, Vector3(0.0, 0.79, -1.55), metal, Vector3(PI * 0.5, 0.0, 0.0))
+				1:
+					# DIY plywood plank laid over two fallen waste bins.
+					_cylinder(root, 0.34, 0.84, Vector3(-0.48, 0.42, 0.22), metal)
+					_cylinder(root, 0.34, 0.84, Vector3(0.48, 0.42, 0.22), metal)
+					_box(root, Vector3(2.65, 0.16, 2.85), Vector3(0.0, 0.74, -0.12), brick, Vector3(0.20, 0.0, 0.0))
+					_box(root, Vector3(2.50, 0.025, 2.62), Vector3(0.0, 0.84, -0.22), gold, Vector3(0.20, 0.0, 0.0))
+					for stripe in range(6):
+						_box(root, Vector3(2.30, 0.016, 0.035), Vector3(0.0, 0.86, -1.20 + float(stripe) * 0.39), metal)
+				_:
+					_box(root, Vector3(2.45, 0.42, 1.85), Vector3(0.0, 0.20, -0.10), ramp_color, Vector3(0.34, 0.0, 0.0))
+					_box(root, Vector3(2.38, 0.08, 1.56), Vector3(0.0, 0.43, -0.28), gold, Vector3(0.34, 0.0, 0.0))
+					for rib_index in range(5):
+						_box(root, Vector3(2.10, 0.025, 0.035), Vector3(0.0, 0.49, -0.85 + float(rib_index) * 0.32), metal)
+		"pedestrian":
+			record_lane = -1
+			root.position.x = rng.randf_range(-3.3, 3.3)
+			root.set_meta("move_direction", -1.0 if rng.randf() < 0.5 else 1.0)
+			var pivot := Node3D.new()
+			pivot.name = "FallPivot"
+			pivot.position.y = 1.0
+			root.add_child(pivot)
+			_box(pivot, Vector3(0.54, 0.70, 0.30), Vector3(0.0, -0.02, 0.0), violet, Vector3(0.0, 0.0, -0.08))
+			_box(pivot, Vector3(0.58, 0.12, 0.34), Vector3(0.0, 0.31, -0.015), gold)
+			var head := SphereMesh.new()
+			head.radius = 0.20
+			head.height = 0.40
+			_mesh(pivot, head, curb, Vector3(0.0, 0.52, 0.0))
+			_cylinder(pivot, 0.15, 0.11, Vector3(0.0, 0.70, 0.0), brick)
+			_cylinder(pivot, 0.09, 0.16, Vector3(0.0, 0.60, 0.15), coral)
+			for arm_side in [-1.0, 1.0]:
+				_cylinder(pivot, 0.065, 0.52, Vector3(arm_side * 0.34, -0.06, 0.02), coral, Vector3(0.0, 0.0, arm_side * 0.38))
+			for leg_side in [-1.0, 1.0]:
+				_cylinder(pivot, 0.085, 0.46, Vector3(leg_side * 0.15, -0.56, 0.0), metal, Vector3(0.0, 0.0, leg_side * 0.06))
+				_cylinder(pivot, 0.075, 0.43, Vector3(leg_side * 0.16, -0.90, 0.0), gold)
+				_box(pivot, Vector3(0.14, 0.16, 0.28), Vector3(leg_side * 0.16, -1.16, -0.08), metal)
+			_box(pivot, Vector3(0.26, 0.34, 0.16), Vector3(-0.43, -0.18, -0.12), brick)
+	root.set_meta("lane", record_lane)
 	root.set_meta("kind", kind)
 	root.set_meta("resolved", false)
-	obstacle_records.append({"node": root, "chunk": parent.get_parent(), "lane": lane, "kind": kind})
+	obstacle_records.append({"node": root, "chunk": parent.get_parent(), "lane": record_lane, "kind": kind})
 
 func _add_coin_line(parent: Node3D, lane: int, start_z: float, count: int) -> void:
 	for index in range(count):

@@ -8,8 +8,12 @@ const BASE_SPEED := 8.8
 const MAX_SPEED := 13.6
 const JUMP_DURATION := 0.72
 const JUMP_HEIGHT := 1.02
+const SUPER_JUMP_DURATION := 1.24
+const SUPER_JUMP_HEIGHT := 2.45
+const FIRST_SUPER_JUMP_SCORE := 1800
+const SUPER_JUMP_SCORE_INTERVAL := 3600
 const SLIDE_DURATION := 0.78
-const TRICK_DURATION := 0.40
+const TRICK_DURATION := 0.54
 const GRIND_RIDE_HEIGHT := 0.32
 
 var world: Node3D
@@ -36,6 +40,11 @@ var camera_shake := 0.0
 var jump_active := false
 var jump_clock := 0.0
 var jump_height := 0.0
+var active_jump_duration := JUMP_DURATION
+var active_jump_height := JUMP_HEIGHT
+var super_jump_active := false
+var next_super_jump_score := FIRST_SUPER_JUMP_SCORE
+var tile_haptic_clock := 0.0
 var slide_timer := 0.0
 var slide_held := false
 var slide_pose := 0.0
@@ -164,6 +173,7 @@ func _build_skater() -> void:
 	skater.set("longitudinal_speed", BASE_SPEED)
 	skater.set("runner_mode_active", true)
 	skater.set("pushing_requested", true)
+	skater.set("air_duration_estimate", JUMP_DURATION)
 
 func _build_camera() -> void:
 	camera = Camera3D.new()
@@ -190,6 +200,12 @@ func _process(delta: float) -> void:
 
 	var difficulty := clampf(distance_m / 520.0, 0.0, 1.0)
 	world.call("advance", delta, scroll_speed, difficulty)
+	if score >= next_super_jump_score and not bool(world.get("super_jump_pending")):
+		world.call("spawn_super_jump")
+		super_jump_active = true
+		next_super_jump_score += SUPER_JUMP_SCORE_INTERVAL
+		_set_message("STAIR DROP INCOMING", 1.8)
+	_update_surface_haptics(delta)
 	_update_lane(delta)
 	_update_jump_and_slide(delta)
 	_update_grind(delta)
@@ -309,8 +325,12 @@ func _request_jump() -> void:
 	jump_active = true
 	jump_clock = 0.0
 	jump_height = 0.0
+	super_jump_active = bool(world.call("is_super_jump_approaching"))
+	active_jump_duration = SUPER_JUMP_DURATION if super_jump_active else JUMP_DURATION
+	active_jump_height = SUPER_JUMP_HEIGHT if super_jump_active else JUMP_HEIGHT
+	skater.set("air_duration_estimate", active_jump_duration)
 	_play_runner_sound("pop", 0.62)
-	_set_message("OLLIE!", 0.55)
+	_set_message("SUPER OLLIE!" if super_jump_active else "OLLIE!", 0.72)
 
 func _request_slide() -> void:
 	if game_state != "RUNNING" or jump_active or slide_held:
@@ -372,18 +392,18 @@ func _update_jump_and_slide(delta: float) -> void:
 	var previous_height := jump_height
 	if jump_active:
 		jump_clock += delta
-		var progress := clampf(jump_clock / JUMP_DURATION, 0.0, 1.0)
-		jump_height = sin(progress * PI) * JUMP_HEIGHT
+		var progress := clampf(jump_clock / maxf(active_jump_duration, 0.01), 0.0, 1.0)
+		# Smooth take-off and landing; the super jump gets a longer, higher arc.
+		jump_height = pow(maxf(0.0, sin(progress * PI)), 0.92) * active_jump_height
 		if progress >= 1.0:
 			if trick_active:
-				# Do not cut off a trick if the swipe arrived late in the jump.
-				# Hold a small landing height until the deck and rider finish the catch.
-				jump_clock = JUMP_DURATION
+				jump_clock = active_jump_duration
 				jump_height = maxf(jump_height, 0.14)
 			else:
 				jump_active = false
 				jump_height = 0.0
 				_play_runner_sound("landing", 0.70)
+				Input.vibrate_handheld(22)
 				if combo_points > 0:
 					var landing_bonus := 110 + combo_points
 					if combo_count > 1:
@@ -397,6 +417,9 @@ func _update_jump_and_slide(delta: float) -> void:
 				combo_count = 0
 				trick_active = false
 				skater.set("trick_active", false)
+				active_jump_duration = JUMP_DURATION
+				active_jump_height = JUMP_HEIGHT
+				skater.set("air_duration_estimate", JUMP_DURATION)
 	else:
 		jump_height = 0.0
 	if jump_active:
@@ -449,7 +472,8 @@ func _update_skater_animation(delta: float) -> void:
 	push_clock += delta * 0.78
 	var push_phase := fposmod(push_clock, 1.0)
 	var push_amount := smoothstep(0.10, 0.15, push_phase) * (1.0 - smoothstep(0.30, 0.38, push_phase))
-	var push_side := 1.0 if int(floor(push_clock)) % 2 == 0 else -1.0
+	# Regular stance: right foot stays planted around the deck centre; left foot performs every push.
+	var push_side := -1.0
 	skater.set("longitudinal_speed", scroll_speed)
 	skater.set("anim_clock", float(skater.get("anim_clock")) + delta)
 	skater.set("push_cycle", push_phase)
@@ -462,6 +486,7 @@ func _update_skater_animation(delta: float) -> void:
 	skater.set("runner_push_side", push_side)
 	skater.set("runner_crouch", slide_pose)
 	skater.set("air_time", jump_clock if jump_active else 0.0)
+	skater.set("runner_grounded", not jump_active)
 	skater.set("steer_amount", lane_bank)
 	skater.call("_update_pose", delta, not jump_active)
 	if push_pose and push_amount > 0.06 and previous_push_amount <= 0.06:
@@ -478,7 +503,6 @@ func _update_skater_animation(delta: float) -> void:
 	skater.call("_update_rolling_audio", delta)
 
 func _check_obstacles() -> void:
-	# No obstacle may re-hit the rider while the board is locked onto a rail.
 	if grind_timer > 0.0:
 		return
 	for record in world.call("get_obstacle_records"):
@@ -487,32 +511,58 @@ func _check_obstacles() -> void:
 			continue
 		var kind := str(record.get("kind", "wall"))
 		var z := obstacle.global_position.z
-		var trigger_range := 1.05 if kind == "rail" else 0.72
+		var trigger_range := 1.05 if kind == "rail" else 0.82
+		if kind == "super_jump":
+			if z > trigger_range:
+				obstacle.set_meta("resolved", true)
+				_fail_super_jump("MISSED THE STAIR DROP")
+				return
+			if z < -trigger_range:
+				continue
+			obstacle.set_meta("resolved", true)
+			if jump_active and super_jump_active and active_jump_duration >= SUPER_JUMP_DURATION * 0.95 and jump_height >= 0.40:
+				world.call("resolve_super_jump", obstacle)
+				super_jump_active = false
+				score += 1200
+				_set_message("STAIR DROP CLEARED  +1200", 1.4)
+				camera_shake = maxf(camera_shake, 0.20)
+			else:
+				_fail_super_jump("JUMP THE STAIRS OR WIPE OUT")
+				return
+			continue
 		if z > trigger_range:
 			obstacle.set_meta("resolved", true)
 			continue
 		if z < -trigger_range:
 			continue
+		if kind == "pedestrian":
+			if absf(skater.position.x - obstacle.global_position.x) > 0.92:
+				continue
+			obstacle.set_meta("resolved", true)
+			world.call("animate_pedestrian_fall", obstacle)
+			_hit_obstacle("PEDESTRIAN")
+			continue
 		if int(record.get("lane", 1)) != lane_index:
 			continue
 		obstacle.set_meta("resolved", true)
 		match kind:
-			"jump":
+			"jump", "barrier", "bin", "bench":
 				if not jump_active or jump_height < 0.52:
-					_hit_obstacle("BARRIER")
+					_hit_obstacle("TRASH" if kind == "bin" else ("BENCH" if kind == "bench" else "BARRIER"))
 			"slide":
 				if slide_pose < 0.72:
 					_hit_obstacle("LOW SIGN")
 			"wall":
 				_hit_obstacle("BLOCKED!")
 			"rail":
-				# A jump reaching the rail's deck height mounts it; it is never
-				# treated as a ground collision in the same trigger frame.
 				if jump_active and jump_height >= 0.30:
 					grind_timer = 1.18
 					grind_score_clock = 0.0
 					jump_active = false
 					jump_height = 0.0
+					active_jump_duration = JUMP_DURATION
+					active_jump_height = JUMP_HEIGHT
+					skater.set("air_duration_estimate", JUMP_DURATION)
 					skater.position.y = GRIND_RIDE_HEIGHT
 					skater.set("velocity", Vector3(0.0, 0.0, -scroll_speed))
 					skater.set("grinding", true)
@@ -556,12 +606,41 @@ func _hit_obstacle(reason: String) -> void:
 	lives -= 1
 	invulnerability_timer = 1.45
 	camera_shake = 0.7
+	Input.vibrate_handheld(48)
 	_play_runner_sound("bail", 0.48)
 	_set_message("%s  ·  -1 HEART" % reason, 1.0)
 	if is_instance_valid(skater_visual):
 		skater_visual.rotation.z = 0.42
 	if lives <= 0:
 		_game_over()
+
+func _fail_super_jump(reason: String) -> void:
+	if game_state != "RUNNING":
+		return
+	lives = 0
+	camera_shake = 1.0
+	Input.vibrate_handheld(90)
+	_set_message(reason, 1.5)
+	game_state = "SUPER_FALL"
+	if is_instance_valid(skater_visual):
+		var fall_tween := create_tween()
+		fall_tween.set_parallel(true)
+		fall_tween.tween_property(skater_visual, "position:y", -1.35, 0.46).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+		fall_tween.tween_property(skater_visual, "rotation:z", 1.35, 0.46).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	await get_tree().create_timer(0.50).timeout
+	_game_over()
+
+func _update_surface_haptics(delta: float) -> void:
+	if game_state != "RUNNING" or jump_active or grind_timer > 0.0:
+		return
+	var surface := str(world.call("get_current_surface_type"))
+	if surface == "pavers":
+		tile_haptic_clock += delta
+		if tile_haptic_clock >= 0.28:
+			tile_haptic_clock = 0.0
+			Input.vibrate_handheld(13)
+	else:
+		tile_haptic_clock = 0.0
 
 func _update_camera(delta: float) -> void:
 	if not is_instance_valid(camera):
@@ -774,6 +853,11 @@ func _show_title() -> void:
 func _start_run() -> void:
 	game_state = "RUNNING"
 	world.call("reset_world")
+	next_super_jump_score = FIRST_SUPER_JUMP_SCORE
+	super_jump_active = false
+	tile_haptic_clock = 0.0
+	active_jump_duration = JUMP_DURATION
+	active_jump_height = JUMP_HEIGHT
 	lane_index = 1
 	lane_position = 0.0
 	lane_bank = 0.0
@@ -788,6 +872,9 @@ func _start_run() -> void:
 	jump_active = false
 	jump_clock = 0.0
 	jump_height = 0.0
+	active_jump_duration = JUMP_DURATION
+	active_jump_height = JUMP_HEIGHT
+	skater.set("air_duration_estimate", JUMP_DURATION)
 	slide_timer = 0.0
 	slide_held = false
 	slide_pose = 0.0
