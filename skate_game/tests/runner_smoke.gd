@@ -26,11 +26,6 @@ func _run_runner_smoke() -> void:
 		push_error("RUNNER_SMOKE_FAILED: skater animation retargeting process is disabled")
 		quit(1)
 		return
-	var skater := instance.get("skater") as CharacterBody3D
-	if skater == null or not skater.is_processing():
-		push_error("RUNNER_SMOKE_FAILED: skater animation retargeting process is disabled")
-		quit(1)
-		return
 	var hud := instance.get("hud_root") as Control
 	if hud == null or hud.find_children("*", "Button", true, false).size() != 1:
 		push_error("RUNNER_SMOKE_FAILED: gameplay HUD still contains bottom control buttons")

@@ -214,7 +214,7 @@ func _build_street_details(parent: Node3D) -> void:
 		_box(parent, Vector3(1.52, 0.07, 0.46), Vector3(side * 5.55, 0.34, -27.0), metal)
 		for leg_x in [-0.58, 0.58]:
 			_box(parent, Vector3(0.08, 0.48, 0.08), Vector3(side * 5.55 + leg_x, 0.20, -27.0), metal)
-		var planter_x := side * 5.92
+		var planter_x: float = side * 5.92
 		_box(parent, Vector3(0.62, 0.34, 0.80), Vector3(planter_x, 0.16, -8.0), concrete)
 		_cylinder(parent, 0.22, 0.54, Vector3(planter_x, 0.56, -8.0), teal)
 		_cylinder(parent, 0.18, 0.42, Vector3(planter_x - side * 0.16, 0.52, -8.15), violet)
