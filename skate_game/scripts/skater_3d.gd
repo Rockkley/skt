@@ -597,9 +597,10 @@ func _apply_runner_skate_overlays() -> void:
 	_set_hero_bone_pose("rightfoot", Vector3(ankle, -0.12, -0.025), blend)
 
 func _apply_air_trick_pose() -> void:
-	if not trick_active or not using_imported_hero or not is_instance_valid(hero_skeleton):
+	if (not trick_active and not runner_trick_catch_locked) or not using_imported_hero or not is_instance_valid(hero_skeleton):
 		return
-	var phase := clampf(trick_clock / maxf(trick_duration, 0.01), 0.0, 1.0)
+	# Keep the sampled catch pose until the runner reports a landing.
+	var phase := 1.0 if runner_trick_catch_locked and not trick_active else clampf(trick_clock / maxf(trick_duration, 0.01), 0.0, 1.0)
 	var peak := sin(phase * PI)
 	var counter := sin(phase * TAU)
 	var flip_side := signf(trick_flip)
