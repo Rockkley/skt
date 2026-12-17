@@ -5,6 +5,15 @@ const CHUNK_COUNT := 7
 const RECYCLE_DISTANCE := CHUNK_LENGTH * 2.0
 const LANE_WIDTH := 2.72
 const LANE_X := [-LANE_WIDTH, 0.0, LANE_WIDTH]
+const STAIR_STEP_COUNT := 8
+const STAIR_STEP_HEIGHT := 0.22
+const STAIR_STEP_DEPTH := 0.72
+const STAIR_ENTRY_EDGE_Z := 3.60
+const STAIR_RUN_LENGTH := STAIR_STEP_COUNT * STAIR_STEP_DEPTH
+const STAIR_EXIT_HEIGHT := -STAIR_STEP_COUNT * STAIR_STEP_HEIGHT
+const STAIR_RAMP_START_Z := -11.0
+const STAIR_RAMP_END_Z := -19.0
+const STAIR_PIT_WIDTH := 10.9
 
 var chunks: Array[Node3D] = []
 var obstacle_records: Array[Dictionary] = []
@@ -37,6 +46,7 @@ var run_seed: int = 0
 var super_jump_pending := false
 var super_jump_root: Node3D
 var super_jump_marker: Node3D
+var super_jump_cleared := false
 
 func build() -> void:
 	rng.randomize()
@@ -61,6 +71,7 @@ func reset_world() -> void:
 	generation_index = 0
 	difficulty = 0.0
 	super_jump_pending = false
+	super_jump_cleared = false
 	if is_instance_valid(super_jump_root):
 		super_jump_root.queue_free()
 	super_jump_root = null
@@ -106,8 +117,6 @@ func advance(delta: float, speed: float, difficulty_value: float) -> void:
 		elif pedestrian.position.x < -3.55:
 			pedestrian.position.x = -3.55
 			pedestrian.set_meta("move_direction", 1.0)
-	if super_jump_pending and is_instance_valid(super_jump_root):
-		super_jump_root.position.z += speed * delta
 
 func get_obstacle_records() -> Array[Dictionary]:
 	return obstacle_records
@@ -139,64 +148,230 @@ func _get_chunk_under_player() -> Node3D:
 	return selected
 
 func spawn_super_jump() -> void:
-	if super_jump_pending:
+	if super_jump_pending or chunks.is_empty():
 		return
+
+	# Keep the drop attached to the road chunk so every piece moves together
+	# and the road cut-out remains aligned with the staircase.
+	var spawn_world_z := -48.0
+	var carrier: Node3D
+	var root_local_z := 0.0
+	for chunk in chunks:
+		var candidate_local_z := spawn_world_z - chunk.position.z
+		if candidate_local_z <= 0.0 and candidate_local_z >= -CHUNK_LENGTH:
+			carrier = chunk
+			root_local_z = candidate_local_z
+			break
+	if carrier == null:
+		return
+	var content := carrier.get_node_or_null("Content") as Node3D
+	if content == null:
+		return
+
+	_clear_stair_drop_lane(carrier, root_local_z)
+	_cut_road_for_stair_drop(content, root_local_z)
+
 	var root := Node3D.new()
 	root.name = "SuperJumpStaircase"
-	root.position = Vector3(0.0, 0.0, -48.0)
-	add_child(root)
+	root.position = Vector3(0.0, 0.0, root_local_z)
+	content.add_child(root)
 	super_jump_root = root
 	super_jump_pending = true
-	var stair_side := _mat(Color("#b9b2a2"), 0.82)
-	var stair_front := _mat(Color("#d7cdbc"), 0.86)
+	super_jump_cleared = false
+
+	var stair_side := _mat(Color("#9d998f"), 0.88)
+	var stair_front := _mat(Color("#d4cbbb"), 0.90)
 	var warning := _mat(Color("#e7a64d"), 0.55, 0.08, Color("#e68d35"), 0.14)
+	var retaining := _mat(Color("#777d7b"), 0.88)
+	var rail := _mat(Color("#3c464b"), 0.38, 0.66)
 	root.set_meta("stair_direction", "down")
-	var entry_height := 0.22 * 8.0
-	var exit_height := 0.22
-	root.set_meta("entry_height", entry_height)
-	root.set_meta("exit_height", exit_height)
-	for step in range(8):
-		# The rider enters from +Z and travels toward -Z. The highest tread
-		# is at the entrance; each successive tread drops toward the exit.
-		var height := 0.22 * float(8 - step)
-		var z := 2.20 - float(step) * 0.72
-		var width := 10.7
-		var riser := _box(root, Vector3(width, height, 0.74), Vector3(0.0, height * 0.5 - 0.02, z), stair_side)
-		riser.name = "DescendingStairStep_%02d" % step
-		riser.set_meta("stair_step_index", step)
-		riser.set_meta("stair_step_top", height)
-		_box(root, Vector3(width - 0.08, 0.035, 0.12), Vector3(0.0, height + 0.012, z + 0.30), stair_front)
+	root.set_meta("stair_entry_height", 0.0)
+	root.set_meta("stair_exit_height", STAIR_EXIT_HEIGHT)
+	root.set_meta("stair_entry_edge_z", STAIR_ENTRY_EDGE_Z)
+	root.set_meta("stair_run_length", STAIR_RUN_LENGTH)
+	root.set_meta("stair_ramp_start_z", STAIR_RAMP_START_Z)
+	root.set_meta("stair_ramp_end_z", STAIR_RAMP_END_Z)
+
+	# The upper street ends flush with the first riser. Each tread drops by
+	# 22 cm, and the final tread meets the lower road at -1.76 m.
+	for step in range(STAIR_STEP_COUNT):
+		var top_y := -STAIR_STEP_HEIGHT * float(step + 1)
+		var z := STAIR_ENTRY_EDGE_Z - STAIR_STEP_DEPTH * 0.5 - float(step) * STAIR_STEP_DEPTH
+		var body_height := maxf(top_y - STAIR_EXIT_HEIGHT - 0.09, 0.0)
+		if body_height > 0.01:
+			var body := _box(
+				root,
+				Vector3(STAIR_PIT_WIDTH - 0.25, body_height, STAIR_STEP_DEPTH),
+				Vector3(0.0, STAIR_EXIT_HEIGHT + 0.03 + body_height * 0.5, z),
+				stair_side
+			)
+			body.name = "StairRiser_%02d" % step
+		var tread := _box(
+			root,
+			Vector3(STAIR_PIT_WIDTH - 0.18, 0.06, STAIR_STEP_DEPTH),
+			Vector3(0.0, top_y - 0.03, z),
+			stair_front
+		)
+		tread.name = "StairTread_%02d" % step
+		tread.set_meta("stair_step_index", step)
+		tread.set_meta("stair_step_top", top_y)
 		if step % 2 == 0:
-			_box(root, Vector3(width - 0.35, 0.025, 0.045), Vector3(0.0, height + 0.035, z - 0.22), warning)
-	for x in [-5.35, 5.35]:
-		_cylinder(root, 0.07, 3.0, Vector3(x, 0.80, -0.30), metal)
-		_box(root, Vector3(0.16, 0.14, 6.2), Vector3(x, 1.55, -0.30), gold)
+			_box(root, Vector3(STAIR_PIT_WIDTH - 0.42, 0.018, 0.045), Vector3(0.0, top_y + 0.008, z - 0.20), warning)
+
+	# Low retaining walls expose the depth of the cut while keeping the riding
+	# corridor visually framed; these are outside the skateable 3-lane area.
+	var wall_length := STAIR_ENTRY_EDGE_Z - STAIR_RAMP_END_Z
+	var wall_center_z := (STAIR_ENTRY_EDGE_Z + STAIR_RAMP_END_Z) * 0.5
+	for side in [-1.0, 1.0]:
+		_box(root, Vector3(0.24, 1.92, wall_length), Vector3(side * 5.43, -0.96, wall_center_z), retaining)
+		_box(root, Vector3(0.32, 0.08, wall_length), Vector3(side * 5.43, 0.02, wall_center_z), rail)
+
 	var marker := Node3D.new()
 	marker.name = "SuperJumpTrigger"
-	marker.position = Vector3(0.0, 0.0, 2.20)
+	marker.position = Vector3(0.0, 0.0, STAIR_ENTRY_EDGE_Z + 0.65)
 	marker.set_meta("resolved", false)
 	root.add_child(marker)
 	super_jump_marker = marker
-	obstacle_records.append({"node": marker, "chunk": null, "lane": -1, "kind": "super_jump"})
+	obstacle_records.append({"node": marker, "chunk": carrier, "lane": -1, "kind": "super_jump"})
+
+func _cut_road_for_stair_drop(content: Node3D, root_local_z: float) -> void:
+	var road := content.get_node_or_null("MainRoadSurface") as MeshInstance3D
+	if road == null:
+		push_warning("STAIR_DROP: main road mesh was not found; visual cut-out could not be made")
+		return
+	var road_material := road.material_override
+	road.visible = false
+	road.set_meta("stair_drop_cutout", true)
+
+	var side_width := (12.6 - STAIR_PIT_WIDTH) * 0.5
+	for side in [-1.0, 1.0]:
+		var side_road := _box(
+			content,
+			Vector3(side_width, 0.24, CHUNK_LENGTH),
+			Vector3(side * (STAIR_PIT_WIDTH * 0.5 + side_width * 0.5), -0.14, -CHUNK_LENGTH * 0.5),
+			road_material
+		)
+		side_road.name = "StairDropRoadShoulder"
+
+	var entry_chunk_z := root_local_z + STAIR_ENTRY_EDGE_Z
+	var lower_start_chunk_z := root_local_z + STAIR_ENTRY_EDGE_Z - STAIR_RUN_LENGTH
+	var ramp_start_chunk_z := root_local_z + STAIR_RAMP_START_Z
+	var ramp_end_chunk_z := root_local_z + STAIR_RAMP_END_Z
+
+	# Preserve the upper road before the lip and the normal-height road after
+	# the exit ramp, while replacing the middle with a real recessed corridor.
+	var upper_length := maxf(0.0, -entry_chunk_z)
+	if upper_length > 0.05:
+		var upper := _box(content, Vector3(STAIR_PIT_WIDTH, 0.24, upper_length), Vector3(0.0, -0.14, entry_chunk_z * 0.5), road_material)
+		upper.name = "StairApproachSurface"
+
+	var lower_length := maxf(0.0, lower_start_chunk_z - ramp_start_chunk_z)
+	if lower_length > 0.05:
+		var lower := _box(
+			content,
+			Vector3(STAIR_PIT_WIDTH, 0.24, lower_length),
+			Vector3(0.0, STAIR_EXIT_HEIGHT - 0.12, (lower_start_chunk_z + ramp_start_chunk_z) * 0.5),
+			road_material
+		)
+		lower.name = "LowerRoadSurface"
+
+	var ramp_length := absf(ramp_start_chunk_z - ramp_end_chunk_z)
+	var ramp_angle := atan(absf(STAIR_EXIT_HEIGHT) / ramp_length)
+	var ramp := _box(
+		content,
+		Vector3(STAIR_PIT_WIDTH, 0.16, ramp_length),
+		Vector3(0.0, STAIR_EXIT_HEIGHT * 0.5, (ramp_start_chunk_z + ramp_end_chunk_z) * 0.5),
+		road_material,
+		Vector3(ramp_angle, 0.0, 0.0)
+	)
+	ramp.name = "StairDropExitRamp"
+
+	var after_length := maxf(0.0, ramp_end_chunk_z + CHUNK_LENGTH)
+	if after_length > 0.05:
+		var after := _box(
+			content,
+			Vector3(STAIR_PIT_WIDTH, 0.24, after_length),
+			Vector3(0.0, -0.14, (-CHUNK_LENGTH + ramp_end_chunk_z) * 0.5),
+			road_material
+		)
+		after.name = "StairDropExitSurface"
+
+func _clear_stair_drop_lane(carrier: Node3D, root_local_z: float) -> void:
+	var entry_z := root_local_z + STAIR_ENTRY_EDGE_Z
+	var end_z := root_local_z + STAIR_RAMP_END_Z
+	var kept_obstacles: Array[Dictionary] = []
+	for record in obstacle_records:
+		var obstacle := record.get("node") as Node3D
+		if record.get("chunk") == carrier and is_instance_valid(obstacle):
+			if obstacle.position.z >= end_z and obstacle.position.z <= entry_z and absf(obstacle.position.x) <= 5.4:
+				obstacle.queue_free()
+				continue
+		kept_obstacles.append(record)
+	obstacle_records = kept_obstacles
+
+	var kept_coins: Array[Dictionary] = []
+	for record in coin_records:
+		var coin := record.get("node") as Node3D
+		if record.get("chunk") == carrier and is_instance_valid(coin):
+			if coin.position.z >= end_z and coin.position.z <= entry_z and absf(coin.position.x) <= 5.4:
+				coin.queue_free()
+				continue
+		kept_coins.append(record)
+	coin_records = kept_coins
 
 func is_super_jump_approaching() -> bool:
-	if not super_jump_pending or not is_instance_valid(super_jump_marker):
+	if not super_jump_pending or super_jump_cleared or not is_instance_valid(super_jump_marker):
 		return false
-	return super_jump_marker.global_position.z >= -10.5 and super_jump_marker.global_position.z <= -7.0
+	return super_jump_marker.global_position.z >= -7.5 and super_jump_marker.global_position.z <= -4.2
 
-func resolve_super_jump(marker: Node3D) -> void:
-	if is_instance_valid(marker):
-		marker.set_meta("resolved", true)
-		var keep: Array[Dictionary] = []
-		for record in obstacle_records:
-			if record.get("node") != marker:
-				keep.append(record)
-		obstacle_records = keep
-	if is_instance_valid(super_jump_root):
-		super_jump_root.queue_free()
+func begin_super_jump_descent(marker: Node3D) -> bool:
+	if not super_jump_pending or super_jump_cleared or not is_instance_valid(marker) or marker != super_jump_marker:
+		return false
+	marker.set_meta("resolved", true)
+	var keep: Array[Dictionary] = []
+	for record in obstacle_records:
+		if record.get("node") != marker:
+			keep.append(record)
+	obstacle_records = keep
+	super_jump_cleared = true
+	return true
+
+func get_super_jump_ground_height() -> float:
+	if not super_jump_pending or not super_jump_cleared or not is_instance_valid(super_jump_root):
+		return 0.0
+
+	# The player is fixed at world Z=0; converting that position into the
+	# moving staircase's local space gives the exact section under the board.
+	var local_player_z := -super_jump_root.global_position.z
+	var entry_z := float(super_jump_root.get_meta("stair_entry_edge_z", STAIR_ENTRY_EDGE_Z))
+	var stair_length := float(super_jump_root.get_meta("stair_run_length", STAIR_RUN_LENGTH))
+	var lower_y := float(super_jump_root.get_meta("stair_exit_height", STAIR_EXIT_HEIGHT))
+	var ramp_start_z := float(super_jump_root.get_meta("stair_ramp_start_z", STAIR_RAMP_START_Z))
+	var ramp_end_z := float(super_jump_root.get_meta("stair_ramp_end_z", STAIR_RAMP_END_Z))
+
+	if local_player_z >= entry_z:
+		return 0.0
+	var drop_progress := clampf((entry_z - local_player_z) / stair_length, 0.0, 1.0)
+	if drop_progress < 1.0:
+		return lower_y * smoothstep(0.0, 1.0, drop_progress)
+	if local_player_z >= ramp_start_z:
+		return lower_y
+	if local_player_z > ramp_end_z:
+		var ramp_progress := clampf((ramp_start_z - local_player_z) / (ramp_start_z - ramp_end_z), 0.0, 1.0)
+		return lower_y * (1.0 - smoothstep(0.0, 1.0, ramp_progress))
+
+	# The return ramp has passed. The lower-road section stays in the chunk;
+	# only the staircase mesh and its temporary trigger are removed.
+	super_jump_root.queue_free()
 	super_jump_root = null
 	super_jump_marker = null
 	super_jump_pending = false
+	super_jump_cleared = false
+	return 0.0
+
+func resolve_super_jump(marker: Node3D) -> void:
+	# Compatibility entry point for older test/build scripts.
+	begin_super_jump_descent(marker)
 
 func animate_pedestrian_fall(pedestrian: Node3D) -> void:
 	if not is_instance_valid(pedestrian) or bool(pedestrian.get_meta("falling", false)):
@@ -406,7 +581,8 @@ func _build_road(parent: Node3D) -> void:
 	var district := _district_for_generation(generation_index)
 	var riding_surface: Material = [concrete, pavers, plaza_surface, skatepark_surface][district]
 	# Broad concrete pedestrian plaza replaces the car-lane asphalt road.
-	_box(parent, Vector3(12.6, 0.24, CHUNK_LENGTH), Vector3(0.0, -0.14, -CHUNK_LENGTH * 0.5), riding_surface)
+	var main_road := _box(parent, Vector3(12.6, 0.24, CHUNK_LENGTH), Vector3(0.0, -0.14, -CHUNK_LENGTH * 0.5), riding_surface)
+	main_road.name = "MainRoadSurface"
 	_box(parent, Vector3(2.6, 0.22, CHUNK_LENGTH), Vector3(-7.55, -0.15, -CHUNK_LENGTH * 0.5), sidewalk)
 	_box(parent, Vector3(2.6, 0.22, CHUNK_LENGTH), Vector3(7.55, -0.15, -CHUNK_LENGTH * 0.5), sidewalk)
 	_box(parent, Vector3(0.22, 0.30, CHUNK_LENGTH), Vector3(-6.25, -0.08, -CHUNK_LENGTH * 0.5), curb)
