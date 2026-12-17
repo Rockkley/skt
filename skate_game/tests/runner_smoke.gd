@@ -187,7 +187,8 @@ func _run_runner_smoke() -> void:
 		quit(1)
 		return
 	var lower_road_mesh := lower_road.mesh as BoxMesh
-	if lower_road_mesh == null or lower_road.position.z + lower_road_mesh.size.z * 0.5 > bottom_z + 0.02:
+	var bottom_chunk_z := staircase.position.z + bottom_z
+	if lower_road_mesh == null or lower_road.position.z + lower_road_mesh.size.z * 0.5 > bottom_chunk_z + 0.02:
 		push_error("RUNNER_SMOKE_FAILED: lower road does not start flush with the last stair tread")
 		quit(1)
 		return
