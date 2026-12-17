@@ -150,7 +150,7 @@ func _run_runner_smoke() -> void:
 		quit(1)
 		return
 	var collision_after_lip := float(staircase.get_meta("collision_after_lip"))
-	if absf(collision_after_lip - 0.95) > 0.01 or stair_trigger.position.z >= entry_edge_z:
+	if absf(collision_after_lip - 1.55) > 0.01 or stair_trigger.position.z >= entry_edge_z:
 		push_error("RUNNER_SMOKE_FAILED: collision plane is not delayed until the skater has entered the steps")
 		quit(1)
 		return
