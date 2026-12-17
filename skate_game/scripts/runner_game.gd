@@ -144,7 +144,10 @@ func _build_skater() -> void:
 	# Keep the authored character, board, and animation rig, but replace the
 	# free-skate physics controller with the runner's lane and jump controller.
 	skater.set_physics_process(false)
-	skater.set_process(false)
+	# Keep the skater animation bridge running: _process() retargets the
+	# authored skate clips onto the visible production skeleton. Only the
+	# free-skate physics controller is disabled in runner mode.
+	skater.set_process(true)
 	skater.collision_layer = 0
 	skater.collision_mask = 0
 	skater.position = Vector3.ZERO
