@@ -50,6 +50,69 @@ func _run_runner_smoke() -> void:
 		return
 
 	instance.call("_start_run")
+	var first_run_seed := int(world.get("run_seed"))
+	var nearest_initial_obstacle := -INF
+	for record in world.call("get_obstacle_records"):
+		if str(record.get("kind", "")) == "super_jump":
+			continue
+		var obstacle_node := record.get("node") as Node3D
+		if is_instance_valid(obstacle_node):
+			nearest_initial_obstacle = maxf(nearest_initial_obstacle, obstacle_node.global_position.z)
+	if nearest_initial_obstacle > -35.0:
+		push_error("RUNNER_SMOKE_FAILED: the first three seconds are not obstacle-free")
+		quit(1)
+		return
+	var initial_surface := str(world.call("get_current_surface_type"))
+	if initial_surface not in ["concrete", "pavers", "plaza", "skatepark"]:
+		push_error("RUNNER_SMOKE_FAILED: the player path has no valid district surface")
+		quit(1)
+		return
+	var textured_mesh_count := 0
+	for chunk in chunks:
+		for mesh_node in chunk.find_children("*", "MeshInstance3D", true, false):
+			var mesh_instance := mesh_node as MeshInstance3D
+			if mesh_instance.material_override is StandardMaterial3D:
+				var standard_material := mesh_instance.material_override as StandardMaterial3D
+				if standard_material.albedo_texture == null:
+					push_error("RUNNER_SMOKE_FAILED: a generated world object has no material texture: " + mesh_node.name)
+					quit(1)
+					return
+				textured_mesh_count += 1
+	if textured_mesh_count < 40:
+		push_error("RUNNER_SMOKE_FAILED: generated district has too few textured meshes")
+		quit(1)
+		return
+	var staircase_world := world
+	staircase_world.call("spawn_super_jump")
+	if not bool(staircase_world.get("super_jump_pending")):
+		push_error("RUNNER_SMOKE_FAILED: score-triggered staircase did not spawn")
+		quit(1)
+		return
+	var staircase := staircase_world.get_node_or_null("SuperJumpStaircase") as Node3D
+	if staircase == null:
+		push_error("RUNNER_SMOKE_FAILED: staircase mesh set is missing")
+		quit(1)
+		return
+	var stair_trigger := staircase.get_node_or_null("SuperJumpTrigger") as Node3D
+	if stair_trigger == null:
+		push_error("RUNNER_SMOKE_FAILED: staircase timing trigger is missing")
+		quit(1)
+		return
+	staircase.position.z = -10.0
+	if not bool(staircase_world.call("is_super_jump_approaching")):
+		push_error("RUNNER_SMOKE_FAILED: staircase warning window is not reachable")
+		quit(1)
+		return
+	staircase_world.call("resolve_super_jump", stair_trigger)
+	if bool(staircase_world.get("super_jump_pending")):
+		push_error("RUNNER_SMOKE_FAILED: resolved staircase remained pending")
+		quit(1)
+		return
+	instance.call("_start_run")
+	if int(world.get("run_seed")) == first_run_seed:
+		push_error("RUNNER_SMOKE_FAILED: restarting did not randomize the new district run")
+		quit(1)
+		return
 	instance.call("_move_lane", -1)
 	if int(instance.get("lane_index")) != 0:
 		push_error("RUNNER_SMOKE_FAILED: first lane shift failed")
