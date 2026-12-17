@@ -306,7 +306,7 @@ func _run_runner_smoke() -> void:
 			quit(1)
 			return
 
-	instance.call("_start_run")	instance.call("_start_run")
+	instance.call("_start_run")
 	if int(world.get("run_seed")) == first_run_seed:
 		push_error("RUNNER_SMOKE_FAILED: restarting did not randomize the new district run")
 		quit(1)
