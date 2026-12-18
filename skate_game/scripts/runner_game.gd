@@ -695,6 +695,8 @@ func _check_obstacles() -> void:
 					_request_jump()
 					score += 80
 					_set_message("RAMP BOOST  +80", 0.8)
+	_check_stair_landing()
+
 
 func _check_coins() -> void:
 	for record in world.call("get_coin_records"):
@@ -717,8 +719,6 @@ func _check_coins() -> void:
 		if coins % 5 == 0:
 			_set_message("COIN STREAK  +500", 0.65)
 			score += 500
-
-	_check_stair_landing()
 
 
 func _check_stair_landing() -> void:
