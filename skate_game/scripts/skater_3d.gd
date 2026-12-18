@@ -552,7 +552,11 @@ func _apply_authored_push_leg_pose() -> void:
 	_set_hero_bone_pose("spine", Vector3(0.27 - drive * 0.08, -SKATE_STANCE_YAW * 0.22, side_sign * 0.07), 0.30)
 
 func _process(delta: float) -> void:
-	# AnimationPlayers run first; the sampled source pose is retargeted to the production rig.
+	# The fall clip owns the full body during a bail. Reapplying the normal
+	# runner stance on top of it was partially cancelling the fall motion.
+	if bailed_state:
+		_apply_authored_skate_animation_pose()
+		return
 	if recovery_active:
 		_apply_ground_getup_animation_pose()
 	else:
@@ -870,6 +874,36 @@ func _play_skate_sfx(sound_name: String, intensity: float = 0.55) -> void:
 			base_frequency = 880.0
 			sweep = 360.0
 			noise_amount = 0.025
+		"turn":
+			duration = 0.13
+			base_frequency = 410.0
+			sweep = -230.0
+			noise_amount = 0.42
+		"scrape":
+			duration = 0.24
+			base_frequency = 320.0
+			sweep = 175.0
+			noise_amount = 0.62
+		"stair":
+			duration = 0.24
+			base_frequency = 58.0
+			sweep = -20.0
+			noise_amount = 0.50
+		"trash":
+			duration = 0.30
+			base_frequency = 145.0
+			sweep = -65.0
+			noise_amount = 0.72
+		"clack":
+			duration = 0.075
+			base_frequency = 560.0
+			sweep = -280.0
+			noise_amount = 0.24
+		"rattle":
+			duration = 0.18
+			base_frequency = 460.0
+			sweep = -190.0
+			noise_amount = 0.66
 	var sample_count := int(sample_rate * duration)
 	var pcm := PackedByteArray()
 	pcm.resize(sample_count * 2)
@@ -1944,7 +1978,7 @@ func _update_pose(delta: float, grounded: bool) -> void:
 		if right_knee != null:
 			right_knee.rotation.x = lerpf(right_knee.rotation.x, push_recover * 0.80 if right_active else 0.0, push_blend)
 	var steer_speed := clampf(absf(longitudinal_speed) / MAX_SPEED, 0.0, 1.0)
-	steering_yaw = -steer_amount * lerpf(0.12, 0.24, steer_speed)
+	steering_yaw = -steer_amount * lerpf(0.18, 0.34, steer_speed)
 	if trick_active:
 		var phase := clampf(trick_clock / trick_duration, 0.0, 1.0)
 		# A fast flick at the beginning followed by a controlled catch near landing.
@@ -1962,7 +1996,7 @@ func _update_pose(delta: float, grounded: bool) -> void:
 		board.position.y = lerpf(board.position.y, 0.23, 1.0 - exp(-10.0 * delta))
 	else:
 		runner_trick_catch_locked = false
-		var target_roll := -steer_amount * (0.14 + steer_speed * 0.10)
+		var target_roll := -steer_amount * (0.22 + steer_speed * 0.17)
 		var target_pitch := -0.16 if grounded and (Input.is_action_pressed("manual") or manual_stick_active) else 0.0
 		if not grounded:
 			target_pitch = clampf(-velocity.y * 0.008, -0.10, 0.12)
@@ -1987,8 +2021,8 @@ func _update_pose(delta: float, grounded: bool) -> void:
 		var tail_pivot_lift := sin(runner_ollie_pitch) * RUNNER_OLLIE_TAIL_PIVOT_Z
 		board.rotation.x = lerpf(board.rotation.x, target_pitch + pop_pitch + runner_ollie_pitch, blend)
 		board.position.y = lerpf(board.position.y, target_deck_height + pop_snap * 0.045 + runner_deck_bob + tail_pivot_lift, 1.0 - exp(-12.0 * delta))
-		skater_visual.rotation.y = lerp_angle(skater_visual.rotation.y, SKATE_STANCE_YAW + steering_yaw * 0.42, 1.0 - exp(-7.0 * delta))
-		skater_visual.rotation.z = lerpf(skater_visual.rotation.z, -steer_amount * 0.075, blend)
+		skater_visual.rotation.y = lerp_angle(skater_visual.rotation.y, SKATE_STANCE_YAW + steering_yaw * 0.78, 1.0 - exp(-7.0 * delta))
+		skater_visual.rotation.z = lerpf(skater_visual.rotation.z, -steer_amount * 0.15, blend)
 	if grinding:
 		var grind_phase := sin(anim_clock * 7.2) * 0.035
 		match current_grind_style:
@@ -2047,9 +2081,12 @@ func _trigger_bail(reason: String, impact_velocity: Vector3 = Vector3.ZERO) -> v
 		player_collision.disabled = true
 	collision_layer = 0
 	collision_mask = 0
-	bail_clock = 2.45
+	bail_clock = 4.20
 	_spawn_flying_board(inherited_velocity)
 	_play_stable_wipeout()
+	# Keep the authored fall readable for a moment before transferring to the
+	# physical ragdoll. The runner's game-over delay is longer than this blend.
+	call_deferred("_start_authored_fall_then_ragdoll", inherited_velocity)
 	combo_points = 0
 	combo_names.clear()
 
@@ -2071,7 +2108,7 @@ func _play_stable_wipeout() -> void:
 func _start_authored_fall_then_ragdoll(inherited_velocity: Vector3) -> void:
 	# Let the authored fall motion establish the impact silhouette before the
 	# physical skeleton takes over. The ragdoll then inherits the same momentum.
-	await get_tree().create_timer(0.20).timeout
+	await get_tree().create_timer(0.58).timeout
 	if not bailed_state or not is_instance_valid(hero_skeleton):
 		return
 	if is_instance_valid(authored_animation_player):
@@ -2099,7 +2136,7 @@ func _spawn_flying_board(inherited_velocity: Vector3 = Vector3.ZERO) -> void:
 	flying.add_child(collision)
 	flying.apply_central_impulse(inherited_velocity * 0.48 + Vector3(randf_range(-2.5, 2.5), 3.0, randf_range(-2.8, 2.8)))
 	flying.apply_torque_impulse(Vector3(randf_range(-2.0, 2.0), randf_range(-4.0, 4.0), randf_range(-2.0, 2.0)))
-	var timer := get_tree().create_timer(2.1)
+	var timer := get_tree().create_timer(4.20)
 	timer.timeout.connect(func():
 		if is_instance_valid(flying):
 			flying.queue_free()

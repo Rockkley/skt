@@ -54,6 +54,31 @@ func _run_runner_smoke() -> void:
 		quit(1)
 		return
 	grandma_preview.queue_free()
+	var mother_root := Node3D.new()
+	var mother_pivot := Node3D.new()
+	mother_pivot.name = "FallPivot"
+	mother_pivot.position.y = 1.0
+	mother_root.add_child(mother_pivot)
+	instance.add_child(mother_root)
+	world.call("_build_mother_with_stroller", mother_root, mother_pivot)
+	var stroller := mother_root.get_node_or_null("Stroller") as Node3D
+	var stroller_wheels := stroller.find_children("StrollerWheel*", "MeshInstance3D", true, false) if is_instance_valid(stroller) else []
+	if stroller == null or stroller_wheels.size() != 4 or mother_pivot.get_node_or_null("WalkLeftLeg") == null or mother_pivot.get_node_or_null("WalkRightArm") == null:
+		push_error("RUNNER_SMOKE_FAILED: mother-with-stroller model is incomplete")
+		quit(1)
+		return
+	mother_root.queue_free()
+	var road_concrete := world.get("concrete") as StandardMaterial3D
+	var road_sidewalk := world.get("sidewalk") as StandardMaterial3D
+	if road_concrete == null or road_concrete.albedo_texture == null or road_concrete.albedo_texture.get_width() < 512 or road_sidewalk == null or road_sidewalk.albedo_texture == null or road_sidewalk.albedo_texture.get_width() < 384:
+		push_error("RUNNER_SMOKE_FAILED: visibly detailed road and sidewalk textures are not assigned")
+		quit(1)
+		return
+	for obstacle_record in obstacle_records:
+		if str(obstacle_record.get("kind", "")) in ["pit_jump", "pothole"]:
+			push_error("RUNNER_SMOKE_FAILED: old pit or pothole hazard is still present")
+			quit(1)
+			return
 	if chunks.size() < 7:
 		push_error("RUNNER_SMOKE_FAILED: road chunk count is too low to hide recycling")
 		quit(1)
@@ -65,7 +90,7 @@ func _run_runner_smoke() -> void:
 
 	instance.call("_start_run")
 	if int(instance.get("next_super_jump_score")) != 20000:
-		push_error("RUNNER_SMOKE_FAILED: first stair/pit event is not scheduled at 20000 points")
+		push_error("RUNNER_SMOKE_FAILED: first stair event is not scheduled at 20000 points")
 		quit(1)
 		return
 	instance.set("score", 19999)
@@ -543,70 +568,7 @@ func _run_runner_smoke() -> void:
 			push_error("RUNNER_SMOKE_FAILED: directional air swipe did not start a trick")
 			quit(1)
 			return
-	# Pits alternate with stair drops and must also cut every opaque surface
-	# above the gap, including the wide ground underlay and road decals.
-	# Restart the runner as well as the world so the earlier trick-input test
-	# does not leave an active jump that blocks the pit Ollie request.
-	instance.call("_start_run")
-	if not bool(world.call("spawn_pit_jump")):
-		push_error("RUNNER_SMOKE_FAILED: pit jump feature did not spawn")
-		quit(1)
-		return
-	if str(world.get("next_traversal_kind")) != "stairs":
-		push_error("RUNNER_SMOKE_FAILED: pit event did not schedule the next staircase")
-		quit(1)
-		return
-	var pit_root := world.get("super_jump_root") as Node3D
-	if pit_root == null or str(pit_root.get_meta("feature_type", "")) != "pit":
-		push_error("RUNNER_SMOKE_FAILED: pit feature root is missing or has the wrong type")
-		quit(1)
-		return
-	var pit_content := pit_root.get_parent() as Node3D
-	var pit_road := pit_content.get_node_or_null("MainRoadSurface") as MeshInstance3D
-	var pit_ground := pit_content.get_node_or_null("GroundUnderlay") as MeshInstance3D
-	var pit_details := pit_content.get_node_or_null("RoadSurfaceDetails") as Node3D
-	if pit_road == null or pit_road.visible or pit_ground == null or pit_ground.visible or pit_details == null or pit_details.visible:
-		push_error("RUNNER_SMOKE_FAILED: pit is still covered by an opaque road layer")
-		quit(1)
-		return
-	if pit_root.get_node_or_null("PitTakeoffRamp") == null or pit_root.get_node_or_null("PitLandingRamp") == null or pit_root.get_node_or_null("PitBottom") == null:
-		push_error("RUNNER_SMOKE_FAILED: pit ramps or lowered pit bottom are missing")
-		quit(1)
-		return
-	var pit_approach := pit_root.get_node_or_null("PitApproachTrigger") as Node3D
-	var pit_gap := pit_root.get_node_or_null("PitGapTrigger") as Node3D
-	if pit_approach == null or pit_gap == null:
-		push_error("RUNNER_SMOKE_FAILED: pit approach or gap trigger is missing")
-		quit(1)
-		return
-	var pit_root_global := pit_root.global_position
-	pit_root_global.z = -5.8 - pit_approach.position.z
-	pit_root.global_position = pit_root_global
-	if str(world.call("get_approaching_traversal_type")) != "pit":
-		push_error("RUNNER_SMOKE_FAILED: pit ollie cue is not reachable before the take-off ramp")
-		quit(1)
-		return
-	instance.call("_request_jump")
-	var expected_pit_duration := clampf(20.5 / maxf(float(instance.get("scroll_speed")), 1.0), 1.52, 2.30)
-	if not bool(instance.get("jump_active")) or str(instance.get("active_traversal_kind")) != "pit" or absf(float(instance.get("active_jump_duration")) - expected_pit_duration) > 0.02:
-		push_error("RUNNER_SMOKE_FAILED: pit Ollie is not using the speed-adjusted gap flight arc")
-		quit(1)
-		return
-	if not bool(world.call("begin_pit_jump", pit_gap)):
-		push_error("RUNNER_SMOKE_FAILED: a valid pit jump did not resolve the gap trigger")
-		quit(1)
-		return
-	pit_root_global = pit_root.global_position
-	pit_root_global.z = 8.0
-	pit_root.global_position = pit_root_global
-	world.call("advance", 0.0, 8.8, 0.0)
-	if bool(world.get("super_jump_pending")):
-		push_error("RUNNER_SMOKE_FAILED: cleared pit feature did not release its traversal lock after landing")
-		quit(1)
-		return
-	instance.call("_start_run")
-
-	# Rail mount must convert a valid jump into a grind without removing a life.
+		# Rail mount must convert a valid jump into a grind without removing a life.
 	instance.set("trick_active", true)
 	instance.set("trick_name", "POP SHOVE-IT")
 	instance.set("trick_points", 230)
@@ -697,7 +659,12 @@ func _run_runner_smoke() -> void:
 		push_error("RUNNER_SMOKE_FAILED: final life did not start the authored fall and wipeout screen")
 		quit(1)
 		return
-	await create_timer(2.85).timeout
+	await create_timer(2.90).timeout
+	if str(instance.get("game_state")) != "CRASH_SEQUENCE":
+		push_error("RUNNER_SMOKE_FAILED: game-over summary interrupted the wipeout animation too early")
+		quit(1)
+		return
+	await create_timer(2.00).timeout
 	var game_over_panel := instance.get("game_over_overlay") as Control
 	if str(instance.get("game_state")) != "GAME_OVER" or game_over_panel == null or not game_over_panel.visible:
 		push_error("RUNNER_SMOKE_FAILED: wipeout sequence did not resolve into the game-over summary")
@@ -716,6 +683,10 @@ func _run_runner_smoke() -> void:
 	var skater_model := instance.get("skater_visual") as Node3D
 	if skater_model == null or not skater_model.visible or skater_model.get_parent() != skater:
 		push_error("RUNNER_SMOKE_FAILED: restarted skater model did not return to its rider root")
+		quit(1)
+		return
+	if absf(skater.position.y) > 0.02 or absf(skateboard.position.y - 0.16) > 0.01 or absf(skater_model.position.y - 0.205) > 0.02 or absf(skater_model.rotation.y - 0.488692) > 0.02:
+		push_error("RUNNER_SMOKE_FAILED: restart did not restore the board on the ground and the rider's normal stance")
 		quit(1)
 		return
 	await create_timer(0.08).timeout
@@ -753,7 +724,7 @@ func _run_runner_smoke() -> void:
 		push_error("RUNNER_SMOKE_FAILED: grounded rider pose stayed static instead of subtly swaying")
 		quit(1)
 		return
-	print("RUNNER_SMOKE_OK: smooth lane transitions, grounded riding sway, compact downward arms, board restoration after wipeout, traversal features, Ollie, boardslide and wipeout sequence")
+	print("RUNNER_SMOKE_OK: smooth lane transitions, grounded riding sway, compact downward arms, board restoration after wipeout, stair traversal, Ollie, boardslide and wipeout sequence")
 	quit(0)
 
 # CI validation marker: compile runner pose and generated district tests.

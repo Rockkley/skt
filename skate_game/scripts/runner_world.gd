@@ -17,17 +17,6 @@ const STAIR_CONTACT_AFTER_LIP := 0.30
 const STAIR_DROP_HEIGHT := STAIR_STEP_HEIGHT * float(STAIR_STEP_COUNT)
 const STAIR_ORIGIN_REBASE_INTERVAL := 2
 const STAIR_CLEARANCE_AFTER_LAST_STEP := 0.65
-const PIT_APPROACH_RAMP_Z := 2.30
-const PIT_APPROACH_RAMP_LENGTH := 2.10
-const PIT_GAP_START_Z := 1.20
-const PIT_GAP_END_Z := -4.50
-const PIT_GAP_TRIGGER_Z := -1.65
-const PIT_APPROACH_TRIGGER_Z := 5.00
-const PIT_LANDING_RAMP_Z := -5.55
-const PIT_LANDING_RAMP_LENGTH := 2.10
-const PIT_LANDING_END_Z := -6.65
-const PIT_DEPTH := 2.30
-const PIT_WIDTH := 10.70
 
 var chunks: Array[Node3D] = []
 var obstacle_records: Array[Dictionary] = []
@@ -35,6 +24,7 @@ var coin_records: Array[Dictionary] = []
 var rng := RandomNumberGenerator.new()
 var generation_index := 0
 var difficulty := 0.0
+var sidewalk_pedestrian_spawn_index := 0
 
 var asphalt: StandardMaterial3D
 var sidewalk: StandardMaterial3D
@@ -80,6 +70,7 @@ func build() -> void:
 		_build_chunk(chunk, 0.0)
 
 func reset_world() -> void:
+	sidewalk_pedestrian_spawn_index = 0
 	current_terrain_level = 0
 	terrain_generation_level = 0
 	terrain_origin_level = 0
@@ -115,14 +106,6 @@ func reset_world() -> void:
 
 func advance(delta: float, speed: float, difficulty_value: float) -> void:
 	difficulty = difficulty_value
-	if super_jump_pending and super_jump_cleared and is_instance_valid(super_jump_root) and str(super_jump_root.get_meta("feature_type", "stairs")) == "pit":
-		var pit_local_player_z := -super_jump_root.global_position.z
-		if pit_local_player_z < PIT_LANDING_END_Z - 1.0:
-			super_jump_pending = false
-			super_jump_cleared = false
-			super_jump_root = null
-			super_jump_marker = null
-			super_jump_approach_marker = null
 	for chunk in chunks:
 		chunk.position.z += speed * delta
 		if chunk.position.z > RECYCLE_DISTANCE:
@@ -138,16 +121,19 @@ func advance(delta: float, speed: float, difficulty_value: float) -> void:
 			coin.rotation.y += delta * 2.8
 			coin.rotation.z = sin(Time.get_ticks_msec() * 0.002 + coin.position.z) * 0.10
 	for record in obstacle_records:
-		if str(record.get("kind", "")) != "pedestrian":
+		var walker_kind := str(record.get("kind", ""))
+		if walker_kind not in ["pedestrian", "mother_stroller"]:
 			continue
 		var pedestrian := record.get("node") as Node3D
 		if not is_instance_valid(pedestrian) or bool(pedestrian.get_meta("falling", false)):
 			continue
 		var direction := float(pedestrian.get_meta("move_direction", 1.0))
-		pedestrian.position.x += direction * (0.48 + difficulty * 0.10) * delta
-		var walk_clock := float(pedestrian.get_meta("walk_clock", 0.0)) + delta * 7.0
+		# Walk across the sidewalk instead of oscillating in a tiny patch.
+		pedestrian.position.x += direction * (1.15 + difficulty * 0.12) * delta
+		var walk_clock := float(pedestrian.get_meta("walk_clock", 0.0)) + delta * 8.4
 		pedestrian.set_meta("walk_clock", walk_clock)
-		var walk_swing := sin(walk_clock) * 0.22
+		var walk_swing := sin(walk_clock) * 0.34
+		var fall_pivot := pedestrian.get_node_or_null("FallPivot") as Node3D
 		var left_leg := pedestrian.get_node_or_null("FallPivot/WalkLeftLeg") as Node3D
 		var right_leg := pedestrian.get_node_or_null("FallPivot/WalkRightLeg") as Node3D
 		var left_arm := pedestrian.get_node_or_null("FallPivot/WalkLeftArm") as Node3D
@@ -156,20 +142,28 @@ func advance(delta: float, speed: float, difficulty_value: float) -> void:
 			left_leg.rotation.z = walk_swing
 		if is_instance_valid(right_leg):
 			right_leg.rotation.z = -walk_swing
+		var arm_swing := 0.08 if walker_kind == "mother_stroller" else 0.20
 		if is_instance_valid(left_arm):
-			left_arm.rotation.z = -walk_swing * 0.55
+			left_arm.rotation.z = -walk_swing * arm_swing
 		if is_instance_valid(right_arm):
-			right_arm.rotation.z = walk_swing * 0.55
-		var walk_min := float(pedestrian.get_meta("walk_min_x", pedestrian.position.x - 0.30))
-		var walk_max := float(pedestrian.get_meta("walk_max_x", pedestrian.position.x + 0.30))
+			right_arm.rotation.z = walk_swing * arm_swing
+		if is_instance_valid(fall_pivot):
+			fall_pivot.position.y = 1.0 + absf(sin(walk_clock * 2.0)) * 0.018
+			fall_pivot.rotation.z = sin(walk_clock) * 0.012
+		if walker_kind == "mother_stroller":
+			for wheel in pedestrian.find_children("*", "MeshInstance3D", true, false):
+				if wheel.name.begins_with("StrollerWheel"):
+					wheel.rotation.x += direction * delta * 4.8
+		var walk_min := float(pedestrian.get_meta("walk_min_x", pedestrian.position.x - 0.65))
+		var walk_max := float(pedestrian.get_meta("walk_max_x", pedestrian.position.x + 0.65))
 		if pedestrian.position.x > walk_max:
 			pedestrian.position.x = walk_max
 			pedestrian.set_meta("move_direction", -1.0)
-			pedestrian.rotation.y = -PI * 0.5
+			pedestrian.rotation.y = PI * 0.5
 		elif pedestrian.position.x < walk_min:
 			pedestrian.position.x = walk_min
 			pedestrian.set_meta("move_direction", 1.0)
-			pedestrian.rotation.y = PI * 0.5
+			pedestrian.rotation.y = -PI * 0.5
 
 func get_obstacle_records() -> Array[Dictionary]:
 	return obstacle_records
@@ -304,7 +298,7 @@ func spawn_super_jump(alternative_lane: int = -1, alternative_kind: String = "")
 	_add_stair_alternative(root, marker, carrier, assist_lane, assist_kind)
 
 	_lower_downstream_chunk_content(content, root_local_z + STAIR_ENTRY_EDGE_Z - STAIR_RUN_LENGTH)
-	next_traversal_kind = "pit"
+	next_traversal_kind = "stairs"
 	return true
 
 
@@ -409,124 +403,7 @@ func _cut_road_for_stair_drop(content: Node3D, root_local_z: float) -> void:
 func spawn_next_traversal_feature() -> String:
 	if super_jump_pending:
 		return ""
-	if next_traversal_kind == "stairs":
-		return "stairs" if spawn_super_jump() else ""
-	return "pit" if spawn_pit_jump() else ""
-
-func spawn_pit_jump() -> bool:
-	if super_jump_pending or chunks.is_empty():
-		return false
-	var spawn_world_z := -48.0
-	var carrier: Node3D
-	var root_local_z := 0.0
-	for chunk in chunks:
-		var candidate_local_z := spawn_world_z - chunk.position.z
-		var chunk_level := int(chunk.get_meta("terrain_level", current_terrain_level))
-		if chunk_level == current_terrain_level and candidate_local_z <= 0.0 and candidate_local_z >= -CHUNK_LENGTH:
-			carrier = chunk
-			root_local_z = candidate_local_z
-			break
-	if carrier == null:
-		return false
-	var content := carrier.get_node_or_null("Content") as Node3D
-	if content == null:
-		return false
-
-	_clear_stair_drop_lane(carrier, root_local_z, PIT_APPROACH_RAMP_Z + PIT_APPROACH_RAMP_LENGTH * 0.5, PIT_LANDING_END_Z)
-	_cut_road_for_pit_jump(content, root_local_z)
-
-	var root := Node3D.new()
-	root.name = "PitJumpFeature"
-	root.position = Vector3(0.0, 0.0, root_local_z)
-	root.set_meta("feature_type", "pit")
-	root.set_meta("gap_start_z", PIT_GAP_START_Z)
-	root.set_meta("gap_end_z", PIT_GAP_END_Z)
-	content.add_child(root)
-	super_jump_root = root
-	super_jump_pending = true
-	super_jump_cleared = false
-
-	var ramp_material := _mat(Color("#4c8f8b"), 0.72)
-	var ramp_edge := _mat(Color("#edb55f"), 0.58, 0.05, Color("#c98c3f"), 0.10)
-	var pit_wall := _mat(Color("#42494c"), 0.96)
-	var pit_floor := _mat(Color("#252d32"), 1.0)
-	var hazard_marking := _mat(Color("#e7a64d"), 0.58, 0.04, Color("#d78b37"), 0.10)
-
-	# Take-off and landing ramps make the gap a visible, traversable jump.
-	var takeoff_ramp := _box(root, Vector3(4.35, 0.18, PIT_APPROACH_RAMP_LENGTH), Vector3(0.0, 0.15, PIT_APPROACH_RAMP_Z), ramp_material, Vector3(0.22, 0.0, 0.0))
-	takeoff_ramp.name = "PitTakeoffRamp"
-	_box(root, Vector3(4.42, 0.045, 0.12), Vector3(0.0, 0.38, PIT_APPROACH_RAMP_Z - 0.92), ramp_edge, Vector3(0.22, 0.0, 0.0))
-	var landing_ramp := _box(root, Vector3(4.35, 0.18, PIT_LANDING_RAMP_LENGTH), Vector3(0.0, 0.15, PIT_LANDING_RAMP_Z), ramp_material, Vector3(-0.22, 0.0, 0.0))
-	landing_ramp.name = "PitLandingRamp"
-	_box(root, Vector3(4.42, 0.045, 0.12), Vector3(0.0, 0.38, PIT_LANDING_RAMP_Z + 0.92), ramp_edge, Vector3(-0.22, 0.0, 0.0))
-
-	var gap_center_z := (PIT_GAP_START_Z + PIT_GAP_END_Z) * 0.5
-	var gap_length := PIT_GAP_START_Z - PIT_GAP_END_Z
-	var gap_floor := _box(root, Vector3(PIT_WIDTH, 0.18, gap_length), Vector3(0.0, -PIT_DEPTH, gap_center_z), pit_floor)
-	gap_floor.name = "PitBottom"
-	for side in [-1.0, 1.0]:
-		_box(root, Vector3(0.22, PIT_DEPTH + 0.55, gap_length + 0.55), Vector3(side * (PIT_WIDTH * 0.5 + 0.10), -PIT_DEPTH * 0.5, gap_center_z), pit_wall)
-		_box(root, Vector3(0.28, 0.05, gap_length + 0.55), Vector3(side * (PIT_WIDTH * 0.5 + 0.10), 0.05, gap_center_z), hazard_marking)
-	for debris_index in range(4):
-		var debris_z := PIT_GAP_START_Z - 0.7 - float(debris_index) * 1.15
-		var debris_x := -2.0 if debris_index % 2 == 0 else 1.8
-		_box(root, Vector3(0.42, 0.12, 0.32), Vector3(debris_x, -PIT_DEPTH + 0.14, debris_z), pit_wall, Vector3(0.0, float(debris_index) * 0.32, 0.12))
-
-	var approach_marker := Node3D.new()
-	approach_marker.name = "PitApproachTrigger"
-	approach_marker.position = Vector3(0.0, 0.0, PIT_APPROACH_TRIGGER_Z)
-	root.add_child(approach_marker)
-	super_jump_approach_marker = approach_marker
-
-	var gap_marker := Node3D.new()
-	gap_marker.name = "PitGapTrigger"
-	gap_marker.position = Vector3(0.0, 0.0, PIT_GAP_TRIGGER_Z)
-	gap_marker.set_meta("resolved", false)
-	root.add_child(gap_marker)
-	super_jump_marker = gap_marker
-	obstacle_records.append({"node": gap_marker, "chunk": carrier, "lane": -1, "kind": "pit_jump"})
-	next_traversal_kind = "stairs"
-	return true
-
-func _cut_road_for_pit_jump(content: Node3D, root_local_z: float) -> void:
-	var road := content.get_node_or_null("MainRoadSurface") as MeshInstance3D
-	if road == null:
-		push_warning("PIT_JUMP: main road mesh was not found")
-		return
-	var road_material := road.material_override
-	road.visible = false
-	var ground := content.get_node_or_null("GroundUnderlay") as MeshInstance3D
-	var ground_material: Material = ground.material_override if ground != null else _mat(Color("#687a73"), 1.0)
-	if ground != null:
-		ground.visible = false
-	var details := content.get_node_or_null("RoadSurfaceDetails") as Node3D
-	if details != null:
-		details.visible = false
-
-	var side_width := (12.6 - STAIR_PIT_WIDTH) * 0.5
-	var side_ground_width := (28.0 - STAIR_PIT_WIDTH) * 0.5
-	for side in [-1.0, 1.0]:
-		_box(content, Vector3(side_width, 0.24, CHUNK_LENGTH), Vector3(side * (STAIR_PIT_WIDTH * 0.5 + side_width * 0.5), -0.14, -CHUNK_LENGTH * 0.5), road_material)
-		_box(content, Vector3(side_ground_width, 0.12, CHUNK_LENGTH), Vector3(side * (STAIR_PIT_WIDTH * 0.5 + side_ground_width * 0.5), -0.31, -CHUNK_LENGTH * 0.5), ground_material)
-
-	var approach_end := root_local_z + PIT_APPROACH_RAMP_Z + PIT_APPROACH_RAMP_LENGTH * 0.5
-	var approach_length := maxf(0.0, -approach_end)
-	if approach_length > 0.05:
-		_box(content, Vector3(STAIR_PIT_WIDTH, 0.24, approach_length), Vector3(0.0, -0.14, approach_end * 0.5), road_material)
-	var landing_start := root_local_z + PIT_LANDING_END_Z
-	var landing_length := maxf(0.0, landing_start + CHUNK_LENGTH)
-	if landing_length > 0.05:
-		_box(content, Vector3(STAIR_PIT_WIDTH, 0.24, landing_length), Vector3(0.0, -0.14, (landing_start - CHUNK_LENGTH) * 0.5), road_material)
-
-func _lower_downstream_chunk_content(content: Node3D, lower_start_chunk_z: float) -> void:
-	for child in content.get_children():
-		if not child is Node3D:
-			continue
-		if child.name in ["SuperJumpStaircase", "PitJumpFeature", "LowerRoadSurface", "StairDropRoadShoulder", "StairDropGroundShoulder", "MainRoadSurface", "GroundUnderlay", "RoadSurfaceDetails"]:
-			continue
-		var scene_node := child as Node3D
-		if scene_node.position.z <= lower_start_chunk_z:
-			scene_node.position.y -= STAIR_DROP_HEIGHT
+	return "stairs" if spawn_super_jump() else ""
 
 func _clear_stair_drop_lane(
 	carrier: Node3D,
@@ -570,35 +447,17 @@ func is_player_on_stair_steps() -> bool:
 func get_approaching_traversal_type() -> String:
 	if not super_jump_pending or super_jump_cleared or not is_instance_valid(super_jump_root):
 		return ""
-	var feature_type := str(super_jump_root.get_meta("feature_type", "stairs"))
 	var marker := super_jump_approach_marker if is_instance_valid(super_jump_approach_marker) else super_jump_marker
 	if not is_instance_valid(marker):
 		return ""
 	var marker_z := marker.global_position.z
-	if feature_type == "pit":
-		return "pit" if marker_z >= -9.2 and marker_z <= -4.5 else ""
 	return "stairs" if marker_z >= -7.5 and marker_z <= -4.2 else ""
 
 func is_super_jump_approaching() -> bool:
 	return get_approaching_traversal_type() == "stairs"
 
-func is_pit_jump_approaching() -> bool:
-	return get_approaching_traversal_type() == "pit"
-
 func begin_super_jump_descent(marker: Node3D) -> bool:
 	if not super_jump_pending or super_jump_cleared or not is_instance_valid(super_jump_root) or str(super_jump_root.get_meta("feature_type", "stairs")) != "stairs" or not is_instance_valid(marker) or marker != super_jump_marker:
-		return false
-	marker.set_meta("resolved", true)
-	var keep: Array[Dictionary] = []
-	for record in obstacle_records:
-		if record.get("node") != marker:
-			keep.append(record)
-	obstacle_records = keep
-	super_jump_cleared = true
-	return true
-
-func begin_pit_jump(marker: Node3D) -> bool:
-	if not super_jump_pending or super_jump_cleared or not is_instance_valid(super_jump_root) or str(super_jump_root.get_meta("feature_type", "")) != "pit" or not is_instance_valid(marker) or marker != super_jump_marker:
 		return false
 	marker.set_meta("resolved", true)
 	var keep: Array[Dictionary] = []
@@ -687,32 +546,40 @@ func animate_pedestrian_fall(pedestrian: Node3D) -> void:
 	tween.tween_property(pivot, "rotation:z", -direction * 1.42, 0.42).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
 	tween.tween_property(pivot, "position:y", -0.40, 0.42).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
 	tween.tween_property(pedestrian, "position:x", pedestrian.position.x + direction * 0.25, 0.42)
+	var stroller := pedestrian.get_node_or_null("Stroller") as Node3D
+	if is_instance_valid(stroller):
+		tween.tween_property(stroller, "rotation:z", -0.28, 0.42).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
 
 
 func _build_materials() -> void:
 	micro_grain_texture = _noise_texture(990, Color("#77736b"), Color("#aaa59a"), 128)
 	asphalt = _mat(Color("#777b7d"), 0.94)
-	asphalt.albedo_texture = _build_asphalt_texture(384)
+	asphalt.albedo_texture = _build_asphalt_texture(512)
 	asphalt.uv1_triplanar = true
-	asphalt.uv1_scale = Vector3(5.0, 1.0, 5.0)
+	asphalt.uv1_scale = Vector3(2.8, 1.0, 5.5)
 	sidewalk = _mat(Color("#c0b9aa"), 0.94)
-	sidewalk.albedo_texture = _noise_texture(72, Color("#9b9a92"), Color("#d3cbb9"), 128)
-	sidewalk.uv1_scale = Vector3(5.0, 1.0, 20.0)
+	sidewalk.albedo_texture = _build_worn_concrete_texture(384, 72, true)
+	sidewalk.uv1_triplanar = true
+	sidewalk.uv1_scale = Vector3(2.0, 1.0, 3.8)
 	pavers = _mat(Color("#a19a8d"), 0.91)
-	pavers.albedo_texture = _noise_texture(74, Color("#777b79"), Color("#c3b8a5"), 128)
-	pavers.uv1_scale = Vector3(9.0, 1.0, 13.0)
+	pavers.albedo_texture = _build_worn_concrete_texture(384, 74, true)
+	pavers.uv1_triplanar = true
+	pavers.uv1_scale = Vector3(3.2, 1.0, 4.8)
 	plaza_surface = _mat(Color("#a8a28f"), 0.88)
-	plaza_surface.albedo_texture = _noise_texture(75, Color("#777e7b"), Color("#c8c0aa"), 128)
-	plaza_surface.uv1_scale = Vector3(5.5, 1.0, 12.0)
+	plaza_surface.albedo_texture = _build_worn_concrete_texture(384, 75, false)
+	plaza_surface.uv1_triplanar = true
+	plaza_surface.uv1_scale = Vector3(2.8, 1.0, 4.2)
 	skatepark_surface = _mat(Color("#92999a"), 0.86)
-	skatepark_surface.albedo_texture = _noise_texture(76, Color("#686e72"), Color("#b0b6b4"), 128)
-	skatepark_surface.uv1_scale = Vector3(6.0, 1.0, 16.0)
+	skatepark_surface.albedo_texture = asphalt.albedo_texture
+	skatepark_surface.uv1_triplanar = true
+	skatepark_surface.uv1_scale = Vector3(2.6, 1.0, 5.2)
 	tile_joint = _mat(Color("#666b69"), 0.96)
 	curb = _mat(Color("#e1d6c2"), 0.86)
 	lane_paint = _mat(Color("#e7d8bb"), 0.52, 0.0, Color("#a78a5c"), 0.12)
 	concrete = _mat(Color("#8d9292"), 0.90)
-	concrete.albedo_texture = _noise_texture(73, Color("#6e7778"), Color("#b4b7b1"), 128)
-	concrete.uv1_scale = Vector3(4.0, 1.0, 6.0)
+	concrete.albedo_texture = _build_worn_concrete_texture(512, 73, false)
+	concrete.uv1_triplanar = true
+	concrete.uv1_scale = Vector3(2.6, 1.0, 4.4)
 	brick = _mat(Color("#a86f5a"), 0.94)
 	brick.albedo_texture = _brick_texture()
 	brick.uv1_scale = Vector3(3.0, 1.0, 8.0)
@@ -768,6 +635,39 @@ func _build_asphalt_texture(size: int = 384) -> Texture2D:
 			var color := Color("#34383b").lerp(Color("#8a8981"), value)
 			if crack_line < 0.012 and broad < -0.12:
 				color = color.darkened(0.34)
+			image.set_pixel(x, y, color)
+	return ImageTexture.create_from_image(image)
+
+
+func _build_worn_concrete_texture(size: int, seed_value: int, tile_pattern: bool) -> Texture2D:
+	var stains := FastNoiseLite.new()
+	stains.seed = seed_value
+	stains.noise_type = FastNoiseLite.TYPE_SIMPLEX
+	stains.frequency = 0.035
+	stains.fractal_octaves = 4
+	stains.fractal_gain = 0.55
+	var aggregate := FastNoiseLite.new()
+	aggregate.seed = seed_value + 311
+	aggregate.noise_type = FastNoiseLite.TYPE_CELLULAR
+	aggregate.frequency = 0.17
+	var grit := FastNoiseLite.new()
+	grit.seed = seed_value + 719
+	grit.noise_type = FastNoiseLite.TYPE_SIMPLEX
+	grit.frequency = 0.62
+	var image := Image.create(size, size, false, Image.FORMAT_RGBA8)
+	for y in range(size):
+		for x in range(size):
+			var px := float(x)
+			var py := float(y)
+			var broad := stains.get_noise_2d(px, py)
+			var stones := aggregate.get_noise_2d(px, py)
+			var grain := grit.get_noise_2d(px, py)
+			var value := clampf(0.50 + broad * 0.24 + stones * 0.17 + grain * 0.085, 0.0, 1.0)
+			var color := Color("#484b49").lerp(Color("#aaa79b"), value)
+			if tile_pattern and (posmod(x, 96) < 3 or posmod(y, 96) < 3):
+				color = Color("#393d3d").lerp(color, 0.16)
+			elif absf(stains.get_noise_2d(px * 0.23 + 31.0, py * 0.23 - 17.0)) < 0.018 and broad < 0.0:
+				color = color.darkened(0.28)
 			image.set_pixel(x, y, color)
 	return ImageTexture.create_from_image(image)
 
@@ -1001,8 +901,6 @@ func _build_city_edge(parent: Node3D) -> void:
 			var ac_z := -8.0 - float(ac_index) * 13.0
 			_box(parent, Vector3(0.54, 0.34, 0.38), Vector3(inner_face_x - side * 0.18, 3.85, ac_z), concrete)
 			_box(parent, Vector3(0.42, 0.22, 0.06), Vector3(inner_face_x - side * 0.39, 3.85, ac_z), metal)
-		_build_graffiti_tag(parent, Vector3(x - side * width * 0.22, 1.08, -2.82))
-		_build_graffiti_tag(parent, Vector3(x - side * width * 0.22, 1.08, -2.875))
 		_build_graffiti_tag(parent, Vector3(x - side * width * 0.22, 1.08, -2.875))
 
 func _build_street_details(parent: Node3D) -> void:
@@ -1082,7 +980,7 @@ func _build_seated_skater(parent: Node3D, side: float, z: float) -> void:
 func _build_wave_set(parent: Node3D, challenge: float, seed_index: int) -> void:
 	# New random hazard sequence on every newly generated section and every run.
 	var used_lanes: Array[int] = []
-	var kinds: Array[String] = ["jump", "slide", "wall", "rail", "ramp", "bin", "bench", "barrier", "cone", "pothole", "debris"]
+	var kinds: Array[String] = ["jump", "slide", "wall", "rail", "ramp", "bin", "bench", "barrier", "cone", "debris"]
 	for wave in range(3):
 		var lane := rng.randi_range(0, 2)
 		var attempts := 0
@@ -1099,15 +997,9 @@ func _build_wave_set(parent: Node3D, challenge: float, seed_index: int) -> void:
 			var second_lane := (lane + 1) % 3
 			_add_obstacle(parent, second_lane, z - 0.75, "jump" if kind != "jump" else "slide")
 	if rng.randf() < 0.34:
-		_add_obstacle(parent, 1, -13.0 - rng.randf_range(0.0, 10.0), "pedestrian")
-		var pedestrian := obstacle_records.back().get("node") as Node3D
-		if is_instance_valid(pedestrian):
-			var side := -1.0 if rng.randf() < 0.5 else 1.0
-			var center_x := side * 5.45
-			pedestrian.position.x = center_x
-			pedestrian.set_meta("walk_min_x", center_x - 0.30)
-			pedestrian.set_meta("walk_max_x", center_x + 0.30)
-			pedestrian.rotation.y = -float(pedestrian.get_meta("move_direction", 1.0)) * PI * 0.5
+		var walker_kind := "pedestrian" if sidewalk_pedestrian_spawn_index % 2 == 0 else "mother_stroller"
+		sidewalk_pedestrian_spawn_index += 1
+		_add_obstacle(parent, 1, -13.0 - rng.randf_range(0.0, 10.0), walker_kind)
 
 func _add_obstacle(parent: Node3D, lane: int, z: float, kind: String) -> void:
 	var root := Node3D.new()
@@ -1137,18 +1029,39 @@ func _add_obstacle(parent: Node3D, lane: int, z: float, kind: String) -> void:
 				_cylinder(root, 0.055, 0.42, Vector3(0.0, 0.22, support_z), metal)
 				_box(root, Vector3(0.44, 0.08, 0.32), Vector3(0.0, 0.04, support_z), metal)
 		"bin":
-			# Municipal waste bin tipped onto its side; maximum height is its radius.
+			# Rolled on its side with the opening pointing right. Its lid lies
+			# separately and a randomized spill changes on every generated bin.
 			var body := CylinderMesh.new()
-			body.top_radius = 0.34
-			body.bottom_radius = 0.34
-			body.height = 0.92
-			body.radial_segments = 24
-			_mesh(root, body, metal, Vector3(0.0, 0.35, 0.0), Vector3(PI * 0.5, 0.0, 0.12))
-			_cylinder(root, 0.37, 0.08, Vector3(0.0, 0.35, -0.48), gold, Vector3(PI * 0.5, 0.0, 0.0))
-			_box(root, Vector3(0.62, 0.045, 0.54), Vector3(0.0, 0.045, -0.46), coral)
-			for rib in range(7):
-				var rib_x := -0.27 + float(rib) * 0.09
-				_box(root, Vector3(0.035, 0.045, 0.72), Vector3(rib_x, 0.35, 0.0), concrete)
+			body.top_radius = 0.35
+			body.bottom_radius = 0.35
+			body.height = 0.98
+			body.radial_segments = 28
+			_mesh(root, body, metal, Vector3(-0.04, 0.36, 0.0), Vector3(0.0, 0.0, -PI * 0.5))
+			_cylinder(root, 0.285, 0.025, Vector3(0.455, 0.36, 0.0), _mat(Color("#171d20"), 0.98), Vector3(0.0, 0.0, -PI * 0.5))
+			_cylinder(root, 0.37, 0.065, Vector3(0.83, 0.038, 0.38), gold)
+			_box(root, Vector3(0.19, 0.045, 0.055), Vector3(0.83, 0.082, 0.38), metal)
+			for rib in range(10):
+				var angle := TAU * float(rib) / 10.0
+				_box(root, Vector3(0.045, 0.045, 0.76), Vector3(-0.04, 0.36 + cos(angle) * 0.33, sin(angle) * 0.33), concrete)
+			for piece_index in range(rng.randi_range(4, 8)):
+				var piece_size := rng.randf_range(0.12, 0.30)
+				var piece_position := Vector3(rng.randf_range(0.40, 1.30), 0.025 + piece_size * 0.10, rng.randf_range(-0.58, 0.58))
+				match rng.randi_range(0, 3):
+					0:
+						var bag_mesh := SphereMesh.new()
+						bag_mesh.radius = piece_size * 0.62
+						bag_mesh.height = piece_size * 1.20
+						var bag_node := _mesh(root, bag_mesh, _mat(Color("#273438") if rng.randf() < 0.5 else Color("#49565a"), 0.98), piece_position)
+						bag_node.scale = Vector3(1.3, 0.78, 1.0)
+					1:
+						_box(root, Vector3(piece_size * 1.7, 0.018, piece_size * 1.1), piece_position, curb, Vector3(rng.randf_range(-0.12, 0.12), rng.randf_range(-PI, PI), rng.randf_range(-0.15, 0.15)))
+					2:
+						_cylinder(root, piece_size * 0.25, piece_size * 0.8, piece_position, coral if rng.randf() < 0.5 else gold, Vector3(0.0, 0.0, rng.randf_range(-0.5, 0.5)))
+					_:
+						var fruit := SphereMesh.new()
+						fruit.radius = piece_size * 0.34
+						fruit.height = piece_size * 0.62
+						_mesh(root, fruit, teal if rng.randf() < 0.5 else coral, piece_position)
 		"cone":
 			var cone_mesh := CylinderMesh.new()
 			cone_mesh.top_radius = 0.035
@@ -1157,19 +1070,6 @@ func _add_obstacle(parent: Node3D, lane: int, z: float, kind: String) -> void:
 			cone_mesh.radial_segments = 20
 			_mesh(root, cone_mesh, coral, Vector3(0.0, 0.31, 0.0))
 			_box(root, Vector3(0.50, 0.055, 0.50), Vector3(0.0, 0.035, 0.0), metal)
-		"pothole":
-			var rim := CylinderMesh.new()
-			rim.top_radius = 0.54
-			rim.bottom_radius = 0.48
-			rim.height = 0.07
-			rim.radial_segments = 28
-			_mesh(root, rim, concrete, Vector3(0.0, 0.018, 0.0))
-			var hole := CylinderMesh.new()
-			hole.top_radius = 0.43
-			hole.bottom_radius = 0.40
-			hole.height = 0.035
-			hole.radial_segments = 28
-			_mesh(root, hole, _mat(Color("#22272b"), 1.0), Vector3(0.0, -0.025, 0.0))
 		"debris":
 			for piece in range(5):
 				var size := rng.randf_range(0.18, 0.42)
@@ -1206,18 +1106,25 @@ func _add_obstacle(parent: Node3D, lane: int, z: float, kind: String) -> void:
 					_box(root, Vector3(2.38, 0.08, 1.56), Vector3(0.0, 0.43, -0.28), gold, Vector3(0.34, 0.0, 0.0))
 					for rib_index in range(5):
 						_box(root, Vector3(2.10, 0.025, 0.035), Vector3(0.0, 0.49, -0.85 + float(rib_index) * 0.32), metal)
-		"pedestrian":
+		"pedestrian", "mother_stroller":
 			record_lane = -1
-			root.position.x = rng.randf_range(-3.3, 3.3)
-			root.set_meta("move_direction", -1.0 if rng.randf() < 0.5 else 1.0)
+			var walker_side := -1.0 if rng.randf() < 0.5 else 1.0
+			var walker_direction := -1.0 if rng.randf() < 0.5 else 1.0
+			root.position.x = walker_side * rng.randf_range(7.20, 7.80)
+			root.set_meta("walker_side", walker_side)
+			root.set_meta("move_direction", walker_direction)
 			root.set_meta("walk_clock", rng.randf_range(0.0, TAU))
+			root.set_meta("walk_min_x", -8.20 if walker_side < 0.0 else 6.80)
+			root.set_meta("walk_max_x", -6.80 if walker_side < 0.0 else 8.20)
 			var pivot := Node3D.new()
 			pivot.name = "FallPivot"
 			pivot.position.y = 1.0
 			root.add_child(pivot)
-			_build_grandma_pedestrian(pivot)
-			_box(pivot, Vector3(0.26, 0.34, 0.16), Vector3(-0.43, -0.18, -0.12), brick)
-			root.rotation.y = float(root.get_meta("move_direction", 1.0)) * PI * 0.5
+			if kind == "mother_stroller":
+				_build_mother_with_stroller(root, pivot)
+			else:
+				_build_grandma_pedestrian(pivot)
+			root.rotation.y = -walker_direction * PI * 0.5
 	if kind == "rail":
 		root.set_meta("grind_half_length", 2.0)
 		root.set_meta("grind_deck_height", 0.32)
@@ -1225,6 +1132,93 @@ func _add_obstacle(parent: Node3D, lane: int, z: float, kind: String) -> void:
 	root.set_meta("kind", kind)
 	root.set_meta("resolved", false)
 	obstacle_records.append({"node": root, "chunk": parent.get_parent(), "lane": record_lane, "kind": kind})
+
+
+func _build_mother_with_stroller(parent: Node3D, pivot: Node3D) -> void:
+	var jacket := _mat(Color("#536d7c"), 0.92)
+	var jacket_trim := _mat(Color("#d0bd9f"), 0.88)
+	var pants := _mat(Color("#39434d"), 0.96)
+	var skin := _mat(Color("#d5a080"), 0.92)
+	var hair := _mat(Color("#49352e"), 0.98)
+	var shoe := _mat(Color("#e2ddd0"), 0.84)
+	var stroller_fabric := _mat(Color("#7f8f8e"), 0.92)
+	var stroller_dark := _mat(Color("#30383c"), 0.94)
+	var metal_frame := _mat(Color("#9ba4a2"), 0.32, 0.72)
+	var blanket := _mat(Color("#d8c8ad"), 0.94)
+	var torso := CapsuleMesh.new()
+	torso.radius = 0.225
+	torso.height = 0.64
+	torso.radial_segments = 18
+	torso.rings = 8
+	_mesh(pivot, torso, jacket, Vector3(0.0, -0.04, 0.02), Vector3(0.18, 0.0, 0.0))
+	_box(pivot, Vector3(0.19, 0.36, 0.026), Vector3(0.0, -0.06, -0.205), jacket_trim)
+	_cylinder(pivot, 0.075, 0.15, Vector3(0.0, 0.34, 0.0), skin)
+	var face := SphereMesh.new()
+	face.radius = 0.16
+	face.height = 0.32
+	face.radial_segments = 18
+	face.rings = 10
+	_mesh(pivot, face, skin, Vector3(0.0, 0.52, -0.015))
+	var hair_cap := SphereMesh.new()
+	hair_cap.radius = 0.175
+	hair_cap.height = 0.34
+	hair_cap.radial_segments = 18
+	hair_cap.rings = 8
+	var hair_node := _mesh(pivot, hair_cap, hair, Vector3(0.0, 0.605, 0.01))
+	hair_node.scale = Vector3(1.04, 0.70, 1.08)
+	for arm_side in [-1.0, 1.0]:
+		var arm := Node3D.new()
+		arm.name = "WalkLeftArm" if arm_side < 0.0 else "WalkRightArm"
+		arm.position = Vector3(arm_side * 0.245, 0.18, -0.01)
+		pivot.add_child(arm)
+		_cylinder(arm, 0.075, 0.32, Vector3(0.0, -0.12, -0.10), jacket, Vector3(0.55, 0.0, arm_side * 0.10))
+		_cylinder(arm, 0.058, 0.30, Vector3(arm_side * -0.015, -0.31, -0.31), jacket_trim, Vector3(0.88, 0.0, arm_side * 0.08))
+		var hand := SphereMesh.new()
+		hand.radius = 0.052
+		hand.height = 0.10
+		_mesh(arm, hand, skin, Vector3(0.0, -0.43, -0.45))
+	for leg_side in [-1.0, 1.0]:
+		var leg := Node3D.new()
+		leg.name = "WalkLeftLeg" if leg_side < 0.0 else "WalkRightLeg"
+		leg.position = Vector3(leg_side * 0.13, -0.43, 0.02)
+		pivot.add_child(leg)
+		_cylinder(leg, 0.085, 0.42, Vector3(0.0, -0.03, 0.0), pants)
+		_cylinder(leg, 0.071, 0.34, Vector3(0.0, -0.31, -0.01), pants)
+		var shoe_mesh := CapsuleMesh.new()
+		shoe_mesh.radius = 0.07
+		shoe_mesh.height = 0.22
+		var shoe_node := _mesh(leg, shoe_mesh, shoe, Vector3(0.0, -0.50, -0.07))
+		shoe_node.rotation.x = PI * 0.5
+	var stroller := Node3D.new()
+	stroller.name = "Stroller"
+	stroller.position = Vector3(0.0, 0.0, -0.72)
+	parent.add_child(stroller)
+	_box(stroller, Vector3(0.62, 0.42, 0.76), Vector3(0.0, 0.58, -0.01), stroller_fabric)
+	_box(stroller, Vector3(0.48, 0.08, 0.54), Vector3(0.0, 0.81, -0.03), blanket)
+	var baby_head := SphereMesh.new()
+	baby_head.radius = 0.105
+	baby_head.height = 0.20
+	_mesh(stroller, baby_head, skin, Vector3(0.0, 0.90, -0.15))
+	var canopy := SphereMesh.new()
+	canopy.radius = 0.34
+	canopy.height = 0.42
+	canopy.radial_segments = 18
+	canopy.rings = 10
+	var canopy_node := _mesh(stroller, canopy, stroller_dark, Vector3(0.0, 0.91, 0.14))
+	canopy_node.scale = Vector3(1.0, 0.70, 1.18)
+	_box(stroller, Vector3(0.055, 0.76, 0.055), Vector3(-0.25, 0.40, 0.36), metal_frame, Vector3(-0.33, 0.0, -0.16))
+	_box(stroller, Vector3(0.055, 0.76, 0.055), Vector3(0.25, 0.40, 0.36), metal_frame, Vector3(-0.33, 0.0, 0.16))
+	_cylinder(stroller, 0.035, 0.68, Vector3(0.0, 0.91, 0.48), metal_frame, Vector3(0.0, 0.0, PI * 0.5))
+	for wheel_side in [-1.0, 1.0]:
+		for wheel_end in [-1.0, 1.0]:
+			var wheel := CylinderMesh.new()
+			wheel.top_radius = 0.12
+			wheel.bottom_radius = 0.12
+			wheel.height = 0.065
+			wheel.radial_segments = 20
+			var wheel_node := _mesh(stroller, wheel, stroller_dark, Vector3(wheel_side * 0.34, 0.145, wheel_end * 0.32), Vector3(0.0, 0.0, PI * 0.5))
+			wheel_node.name = "StrollerWheel_%s_%s" % [str(wheel_side), str(wheel_end)]
+			_cylinder(stroller, 0.046, 0.075, Vector3(wheel_side * 0.34, 0.145, wheel_end * 0.32), metal_frame, Vector3(0.0, 0.0, PI * 0.5))
 
 
 func _build_grandma_pedestrian(pivot: Node3D) -> void:

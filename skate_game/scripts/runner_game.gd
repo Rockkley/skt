@@ -4,17 +4,14 @@ const RunnerWorldScript = preload("res://scripts/runner_world.gd")
 const SkaterScript = preload("res://scripts/skater_3d.gd")
 const LANE_WIDTH := 2.72
 const LANE_POSITIONS := [-LANE_WIDTH, 0.0, LANE_WIDTH]
-const LANE_SHIFT_DURATION := 0.40
+const LANE_SHIFT_DURATION := 0.46
+const GAME_OVER_PRESENT_DELAY := 4.65
 const BASE_SPEED := 8.8
 const MAX_SPEED := 13.6
 const JUMP_DURATION := 0.72
 const JUMP_HEIGHT := 0.94
 const SUPER_JUMP_DURATION := 1.38
 const SUPER_JUMP_HEIGHT := JUMP_HEIGHT
-const PIT_JUMP_TRAVEL_DISTANCE := 20.5
-const PIT_JUMP_MIN_DURATION := 1.52
-const PIT_JUMP_MAX_DURATION := 2.30
-const PIT_JUMP_HEIGHT := 2.35
 const GRIND_RAIL_HALF_LENGTH := 2.0
 const GRIND_TRIGGER_RANGE := 1.90
 const GRIND_ENTRY_MIN_HEIGHT := 0.16
@@ -341,6 +338,7 @@ func _move_lane(direction: int) -> void:
 	var old_lane := lane_index
 	lane_index = clampi(lane_index + direction, 0, 2)
 	if old_lane != lane_index:
+		_play_runner_sound("turn", 0.34)
 		# Start from the current interpolated position, not from the lane
 		# centre, so a quick counter-steer never snaps the skater sideways.
 		lane_transition_from_x = lane_position
@@ -362,35 +360,26 @@ func _request_jump(force_stairs: bool = false) -> void:
 	jump_clock = 0.0
 	jump_height = 0.0
 	var stairs_approaching := force_stairs or bool(world.call("is_super_jump_approaching"))
-	var pit_approaching := bool(world.call("is_pit_jump_approaching"))
-	active_traversal_kind = "stairs" if stairs_approaching else ("pit" if pit_approaching else "")
+	active_traversal_kind = "stairs" if stairs_approaching else ""
 	super_jump_active = stairs_approaching
-	match active_traversal_kind:
-		"stairs":
-			# Keep the normal Ollie pop height; extend only hang-time so the
-			# board can travel across the full stair flight.
-			active_jump_duration = SUPER_JUMP_DURATION
-			active_jump_height = JUMP_HEIGHT
-		"pit":
-			# Preserve the dedicated gap arc; it is independent of normal Ollie.
-			active_jump_duration = clampf(PIT_JUMP_TRAVEL_DISTANCE / maxf(scroll_speed, 1.0), PIT_JUMP_MIN_DURATION, PIT_JUMP_MAX_DURATION)
-			active_jump_height = PIT_JUMP_HEIGHT
-		_:
-			# Original standard Ollie values and timing.
-			active_jump_duration = JUMP_DURATION
-			active_jump_height = JUMP_HEIGHT
+	if stairs_approaching:
+		active_jump_duration = SUPER_JUMP_DURATION
+		active_jump_height = JUMP_HEIGHT
+	else:
+		active_jump_duration = JUMP_DURATION
+		active_jump_height = JUMP_HEIGHT
 	skater.set("air_duration_estimate", active_jump_duration)
 	_play_runner_sound("pop", 0.62)
 	if active_traversal_kind == "stairs":
 		_set_message("STAIR OLLIE!", 0.72)
-	elif active_traversal_kind == "pit":
-		_set_message("PIT JUMP!", 0.72)
+		_play_runner_sound("stair", 0.42)
 	else:
 		_set_message("OLLIE!", 0.72)
 
 func _request_slide() -> void:
 	if game_state != "RUNNING" or jump_active or slide_held:
 		return
+	_play_runner_sound("scrape", 0.26)
 	slide_held = true
 	slide_timer = SLIDE_DURATION
 	_set_message("CROUCH", 0.42)
@@ -446,7 +435,7 @@ func _update_lane(delta: float) -> void:
 		lane_position = lerpf(lane_transition_from_x, lane_transition_to_x, eased_progress)
 		# Lean into the lane change, peak halfway through, then recover to
 		# a neutral stance exactly as the board reaches the new lane.
-		var target_bank := lane_transition_direction * sin(progress * PI)
+		var target_bank := lane_transition_direction * sin(progress * PI) * 1.18
 		lane_bank = lerpf(lane_transition_initial_bank, target_bank, eased_progress)
 		if progress >= 1.0:
 			lane_position = lane_transition_to_x
@@ -471,6 +460,7 @@ func _update_jump_and_slide(delta: float) -> void:
 				jump_active = false
 				jump_height = 0.0
 				_play_runner_sound("landing", 0.70)
+				_play_runner_sound("clack", 0.36)
 				Input.vibrate_handheld(22)
 				if combo_points > 0:
 					var landing_bonus := 110 + combo_points
@@ -592,6 +582,7 @@ func _mount_grind(rail: Node3D) -> void:
 	skater.set("grinding", true)
 	skater.set("pushing_requested", false)
 	_play_runner_sound("grind", 0.68)
+	_play_runner_sound("rattle", 0.28)
 	_set_message("STAIR RAIL %s!" % active_grind_style if is_stair_rail else "%s!" % active_grind_style, 0.8)
 
 func _update_trick(delta: float) -> void:
@@ -669,25 +660,6 @@ func _check_obstacles() -> void:
 				_set_message("STAIR DROP", 0.65)
 			continue
 
-		if kind == "pit_jump":
-			if z > trigger_range:
-				obstacle.set_meta("resolved", true)
-				_fail_super_jump("MISSED THE PIT")
-				return
-			if z < -trigger_range:
-				continue
-			obstacle.set_meta("resolved", true)
-			var pit_cleared := jump_active and active_traversal_kind == "pit" and jump_height >= 0.30 and bool(world.call("begin_pit_jump", obstacle))
-			if pit_cleared:
-				active_traversal_kind = ""
-				score += 850
-				_set_message("PIT JUMP CLEARED  +850", 1.2)
-				camera_shake = maxf(camera_shake, 0.14)
-			else:
-				_fail_super_jump("JUMP THE PIT OR WIPE OUT")
-				return
-			continue
-
 		if kind == "stair_ramp":
 			if z > 0.82:
 				obstacle.set_meta("resolved", true)
@@ -708,7 +680,7 @@ func _check_obstacles() -> void:
 			continue
 		if z < -trigger_range:
 			continue
-		if kind == "pedestrian":
+		if kind in ["pedestrian", "mother_stroller"]:
 			if absf(skater.position.x - obstacle.global_position.x) > 0.92:
 				continue
 			obstacle.set_meta("resolved", true)
@@ -741,6 +713,8 @@ func _check_obstacles() -> void:
 			continue
 
 		obstacle.set_meta("resolved", true)
+		if kind == "bin":
+			_play_runner_sound("trash", 0.58)
 		match kind:
 			"jump", "barrier", "bin", "bench", "cone", "debris":
 				var required_height := 0.34 if kind == "cone" else (0.40 if kind == "debris" else 0.52)
@@ -1119,6 +1093,7 @@ func _start_run() -> void:
 	message_timer = 0.0
 	skater.position = Vector3.ZERO
 	skater.rotation = Vector3.ZERO
+	skater.set("runner_grounded", true)
 	skater.set("grinding", false)
 	skater.set("trick_active", false)
 	skater.set("longitudinal_speed", BASE_SPEED)
@@ -1126,8 +1101,15 @@ func _start_run() -> void:
 	if is_instance_valid(skater_visual):
 		skater_visual.visible = true
 		skater_visual.scale = Vector3.ONE
-		skater_visual.position.y = 0.205
-		skater_visual.rotation = Vector3.ZERO
+		skater_visual.position = Vector3(0.0, 0.205, 0.0)
+		skater_visual.rotation.x = 0.0
+		skater_visual.rotation.z = 0.0
+		# _reset_run restored the model's normal skate stance yaw.
+		var rider_board := skater.get("board") as Node3D
+		if is_instance_valid(rider_board):
+			rider_board.visible = true
+			rider_board.rotation = Vector3.ZERO
+			rider_board.position = Vector3(0.0, 0.16, 0.0)
 	title_overlay.visible = false
 	pause_overlay.visible = false
 	game_over_overlay.visible = false
@@ -1167,7 +1149,7 @@ func _begin_game_over_sequence(reason: String) -> void:
 		# Reuse the imported fall clip and the board-ejection wipeout animation.
 		skater.call("_trigger_bail", reason, Vector3(0.0, 1.5, -scroll_speed))
 	_show_wipeout_feedback()
-	await get_tree().create_timer(2.65).timeout
+	await get_tree().create_timer(GAME_OVER_PRESENT_DELAY).timeout
 	if game_over_sequence_active:
 		_game_over()
 
