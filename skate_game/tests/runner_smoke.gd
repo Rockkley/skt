@@ -132,8 +132,8 @@ func _run_runner_smoke() -> void:
 	var right_arm_index := int(hero_bones["rightarm"])
 	var left_arm_rest := hero_skeleton.get_bone_rest(left_arm_index).basis.get_rotation_quaternion()
 	var right_arm_rest := hero_skeleton.get_bone_rest(right_arm_index).basis.get_rotation_quaternion()
-	var left_arm_expected := left_arm_rest * Quaternion.from_euler(Vector3(-0.08, -0.025, -1.05))
-	var right_arm_expected := right_arm_rest * Quaternion.from_euler(Vector3(-0.08, 0.025, 1.05))
+	var left_arm_expected := left_arm_rest * Quaternion.from_euler(Vector3(-0.08, -0.025, 1.15))
+	var right_arm_expected := right_arm_rest * Quaternion.from_euler(Vector3(-0.08, 0.025, -1.15))
 	if hero_skeleton.get_bone_pose_rotation(left_arm_index).dot(left_arm_expected) < 0.999 or hero_skeleton.get_bone_pose_rotation(right_arm_index).dot(right_arm_expected) < 0.999:
 		push_error("RUNNER_SMOKE_FAILED: compact skating arm pose was not applied after animation retargeting")
 		quit(1)
@@ -682,7 +682,8 @@ func _run_runner_smoke() -> void:
 		quit(1)
 		return
 	await create_timer(2.85).timeout
-	if str(instance.get("game_state")) != "GAME_OVER" or not bool(instance.get("game_over_overlay").visible):
+	var game_over_panel := instance.get("game_over_overlay") as Control
+	if str(instance.get("game_state")) != "GAME_OVER" or game_over_panel == null or not game_over_panel.visible:
 		push_error("RUNNER_SMOKE_FAILED: wipeout sequence did not resolve into the game-over summary")
 		quit(1)
 		return
