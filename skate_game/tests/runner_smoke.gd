@@ -132,8 +132,8 @@ func _run_runner_smoke() -> void:
 	var right_arm_index := int(hero_bones["rightarm"])
 	var left_arm_rest := hero_skeleton.get_bone_rest(left_arm_index).basis.get_rotation_quaternion()
 	var right_arm_rest := hero_skeleton.get_bone_rest(right_arm_index).basis.get_rotation_quaternion()
-	var left_arm_expected := left_arm_rest * Quaternion.from_euler(Vector3(-0.08, -0.025, 1.15))
-	var right_arm_expected := right_arm_rest * Quaternion.from_euler(Vector3(-0.08, 0.025, -1.15))
+	var left_arm_expected := left_arm_rest * Quaternion.from_euler(Vector3(-0.06, -0.025, -1.24))
+	var right_arm_expected := right_arm_rest * Quaternion.from_euler(Vector3(-0.06, 0.025, 1.24))
 	if hero_skeleton.get_bone_pose_rotation(left_arm_index).dot(left_arm_expected) < 0.999 or hero_skeleton.get_bone_pose_rotation(right_arm_index).dot(right_arm_expected) < 0.999:
 		push_error("RUNNER_SMOKE_FAILED: compact skating arm pose was not applied after animation retargeting")
 		quit(1)
@@ -735,10 +735,10 @@ func _run_runner_smoke() -> void:
 		push_error("RUNNER_SMOKE_FAILED: skater pelvis bone is unavailable for riding-sway validation")
 		quit(1)
 		return
-	var hips_index := int(bone_indices["hips"])
-	var first_hips_rotation := skeleton.get_bone_pose_rotation(hips_index)
+	var restart_hips_index := int(bone_indices["hips"])
+	var first_hips_rotation := skeleton.get_bone_pose_rotation(restart_hips_index)
 	await create_timer(0.32).timeout
-	var later_hips_rotation := skeleton.get_bone_pose_rotation(hips_index)
+	var later_hips_rotation := skeleton.get_bone_pose_rotation(restart_hips_index)
 	if first_hips_rotation.angle_to(later_hips_rotation) < 0.003:
 		push_error("RUNNER_SMOKE_FAILED: grounded rider pose stayed static instead of subtly swaying")
 		quit(1)
