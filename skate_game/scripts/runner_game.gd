@@ -575,32 +575,47 @@ func _update_skater_animation(delta: float) -> void:
 	skater.call("_update_rolling_audio", delta)
 
 func _check_obstacles() -> void:
-	if grind_timer > 0.0:
-		return
 	for record in world.call("get_obstacle_records"):
 		var obstacle := record.get("node") as Node3D
 		if not is_instance_valid(obstacle) or bool(obstacle.get_meta("resolved", false)):
 			continue
+		if obstacle == current_grind_rail:
+			continue
 		var kind := str(record.get("kind", "wall"))
 		var z := obstacle.global_position.z
-		var trigger_range := 1.05 if kind == "rail" else 0.82
-		if kind == "super_jump":
+		var trigger_range := GRIND_TRIGGER_RANGE if kind == "rail" else 0.82
+
+		if kind == "super_jump" or kind == "pit_jump":
 			if z > trigger_range:
 				obstacle.set_meta("resolved", true)
-				_fail_super_jump("MISSED THE STAIR DROP")
+				_fail_super_jump("MISSED THE STAIR DROP" if kind == "super_jump" else "MISSED THE PIT")
 				return
 			if z < -trigger_range:
 				continue
 			obstacle.set_meta("resolved", true)
-			if jump_active and super_jump_active and active_jump_duration >= SUPER_JUMP_DURATION * 0.95 and jump_height >= 0.40 and bool(world.call("begin_super_jump_descent", obstacle)):
-				super_jump_active = false
-				score += 1200
-				_set_message("STAIR DROP CLEARED  +1200", 1.4)
-				camera_shake = maxf(camera_shake, 0.20)
+			if kind == "super_jump":
+				var stair_cleared := jump_active and active_traversal_kind == "stairs" and active_jump_duration >= SUPER_JUMP_DURATION * 0.95 and jump_height >= 0.40 and bool(world.call("begin_super_jump_descent", obstacle))
+				if stair_cleared:
+					super_jump_active = false
+					active_traversal_kind = ""
+					score += 1200
+					_set_message("STAIR DROP CLEARED  +1200", 1.4)
+					camera_shake = maxf(camera_shake, 0.20)
+				else:
+					_fail_super_jump("JUMP THE STAIRS OR WIPE OUT")
+					return
 			else:
-				_fail_super_jump("JUMP THE STAIRS OR WIPE OUT")
-				return
+				var pit_cleared := jump_active and active_traversal_kind == "pit" and jump_height >= 0.30 and bool(world.call("begin_pit_jump", obstacle))
+				if pit_cleared:
+					active_traversal_kind = ""
+					score += 850
+					_set_message("PIT JUMP CLEARED  +850", 1.2)
+					camera_shake = maxf(camera_shake, 0.14)
+				else:
+					_fail_super_jump("JUMP THE PIT OR WIPE OUT")
+					return
 			continue
+
 		if z > trigger_range:
 			obstacle.set_meta("resolved", true)
 			continue
@@ -615,6 +630,23 @@ func _check_obstacles() -> void:
 			continue
 		if int(record.get("lane", 1)) != lane_index:
 			continue
+
+		if kind == "rail":
+			obstacle.set_meta("resolved", true)
+			if not jump_active:
+				_hit_obstacle("RAIL")
+				continue
+			# A low approach clips the bar; a very high ollie clears it.
+			# Only the vertical band that can actually land the deck on the
+			# rail enters a grind.
+			if jump_height > GRIND_ENTRY_MAX_HEIGHT:
+				continue
+			if jump_height >= GRIND_ENTRY_MIN_HEIGHT:
+				_mount_grind(obstacle)
+			else:
+				_hit_obstacle("RAIL")
+			continue
+
 		obstacle.set_meta("resolved", true)
 		match kind:
 			"jump", "barrier", "bin", "bench":
@@ -625,24 +657,6 @@ func _check_obstacles() -> void:
 					_hit_obstacle("LOW SIGN")
 			"wall":
 				_hit_obstacle("BLOCKED!")
-			"rail":
-				if jump_active and jump_height >= 0.30:
-					grind_timer = 1.18
-					grind_score_clock = 0.0
-					jump_active = false
-					jump_height = 0.0
-					active_jump_duration = JUMP_DURATION
-					active_jump_height = JUMP_HEIGHT
-					skater.set("air_duration_estimate", JUMP_DURATION)
-					skater.position.y = GRIND_RIDE_HEIGHT
-					skater.set("velocity", Vector3(0.0, 0.0, -scroll_speed))
-					skater.set("grinding", true)
-					skater.set("pushing_requested", false)
-					_play_runner_sound("grind", 0.68)
-					_set_message("50-50 GRIND!", 0.8)
-					return
-				else:
-					_hit_obstacle("RAIL")
 			"ramp":
 				if not jump_active and slide_pose < 0.25:
 					_request_jump()
