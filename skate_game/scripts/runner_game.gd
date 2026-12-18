@@ -10,7 +10,9 @@ const JUMP_DURATION := 0.72
 const JUMP_HEIGHT := 1.02
 const SUPER_JUMP_DURATION := 1.55
 const SUPER_JUMP_HEIGHT := 2.85
-const PIT_JUMP_DURATION := 1.80
+const PIT_JUMP_TRAVEL_DISTANCE := 17.3
+const PIT_JUMP_MIN_DURATION := 1.20
+const PIT_JUMP_MAX_DURATION := 1.98
 const PIT_JUMP_HEIGHT := 2.35
 const GRIND_RAIL_HALF_LENGTH := 2.0
 const GRIND_TRIGGER_RANGE := 1.90
@@ -345,7 +347,9 @@ func _request_jump() -> void:
 			active_jump_duration = SUPER_JUMP_DURATION
 			active_jump_height = SUPER_JUMP_HEIGHT
 		"pit":
-			active_jump_duration = PIT_JUMP_DURATION
+			# Keep the flight distance aligned with the full take-off / gap /
+			# landing-ramp span even as the runner's speed increases.
+			active_jump_duration = clampf(PIT_JUMP_TRAVEL_DISTANCE / maxf(scroll_speed, 1.0), PIT_JUMP_MIN_DURATION, PIT_JUMP_MAX_DURATION)
 			active_jump_height = PIT_JUMP_HEIGHT
 		_:
 			active_jump_duration = JUMP_DURATION
