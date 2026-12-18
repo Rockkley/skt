@@ -40,6 +40,20 @@ func _run_runner_smoke() -> void:
 	var obstacle_records: Array = world.call("get_obstacle_records")
 	var coin_records: Array = world.call("get_coin_records")
 	var chunks: Array = world.get("chunks")
+
+	if int(instance.get("next_super_jump_score")) != 20000:
+		push_error("RUNNER_SMOKE_FAILED: traversal cadence did not reset to 20000 on a new run")
+		quit(1)
+		return
+	var grandma_preview := Node3D.new()
+	instance.add_child(grandma_preview)
+	world.call("_build_grandma_pedestrian", grandma_preview)
+	var grandma_meshes := grandma_preview.find_children("*", "MeshInstance3D", true, false)
+	if grandma_meshes.size() < 28 or grandma_preview.get_node_or_null("WalkLeftLeg") == null or grandma_preview.get_node_or_null("WalkRightArm") == null:
+		push_error("RUNNER_SMOKE_FAILED: detailed walking grandmother model is incomplete")
+		quit(1)
+		return
+	grandma_preview.queue_free()
 	if chunks.size() < 7:
 		push_error("RUNNER_SMOKE_FAILED: road chunk count is too low to hide recycling")
 		quit(1)
@@ -49,6 +63,23 @@ func _run_runner_smoke() -> void:
 		quit(1)
 		return
 
+	instance.call("_start_run")
+	if int(instance.get("next_super_jump_score")) != 20000:
+		push_error("RUNNER_SMOKE_FAILED: first stair/pit event is not scheduled at 20000 points")
+		quit(1)
+		return
+	instance.set("score", 19999)
+	instance.call("_process", 0.001)
+	if bool(world.get("super_jump_pending")):
+		push_error("RUNNER_SMOKE_FAILED: traversal feature spawned before 20000 points")
+		quit(1)
+		return
+	instance.set("score", 20000)
+	instance.call("_process", 0.001)
+	if not bool(world.get("super_jump_pending")) or int(instance.get("next_super_jump_score")) != 40000:
+		push_error("RUNNER_SMOKE_FAILED: first traversal feature did not spawn at 20000 and schedule the next at 40000")
+		quit(1)
+		return
 	instance.call("_start_run")
 
 	# Full-frame regression for the original ordinary Ollie. Run the actual
@@ -543,8 +574,11 @@ func _run_runner_smoke() -> void:
 	instance.call("_start_run")
 
 	# Rail mount must convert a valid jump into a grind without removing a life.
-	instance.set("trick_active", false)
-	skater.set("trick_active", false)
+	instance.set("trick_active", true)
+	instance.set("trick_name", "POP SHOVE-IT")
+	instance.set("trick_points", 230)
+	instance.set("trick_clock", 0.16)
+	skater.set("trick_active", true)
 	instance.set("lane_index", 1)
 	instance.set("jump_active", true)
 	instance.set("jump_height", 0.60)
@@ -557,6 +591,10 @@ func _run_runner_smoke() -> void:
 	instance.call("_check_obstacles")
 	if float(instance.get("grind_timer")) <= 0.0 or int(instance.get("lives")) != lives_before_rail or instance.get("current_grind_rail") != fake_rail:
 		push_error("RUNNER_SMOKE_FAILED: valid rail jump caused damage instead of mounting the rail")
+		quit(1)
+		return
+	if str(instance.get("active_grind_style")) != "BOARDSLIDE" or str(skater.get("current_grind_style")) != "BOARDSLIDE" or bool(instance.get("trick_active")):
+		push_error("RUNNER_SMOKE_FAILED: pop shove-it landing on a rail did not convert to a boardslide")
 		quit(1)
 		return
 
