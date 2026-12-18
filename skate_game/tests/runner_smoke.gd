@@ -953,7 +953,7 @@ func _run_runner_smoke() -> void:
 	for pose_sample in range(6):
 		skater.call("_apply_runner_animation_pose", 0.12)
 	var restart_arm_counter := sin(0.20 * 2.05) * 0.025
-	var restart_arm_drop := 0.76
+	var restart_arm_drop := 1.10
 	var left_restart_index := int(bone_indices["leftarm"])
 	var right_restart_index := int(bone_indices["rightarm"])
 	var left_restart_rest := skeleton.get_bone_rest(left_restart_index).basis.get_rotation_quaternion()
