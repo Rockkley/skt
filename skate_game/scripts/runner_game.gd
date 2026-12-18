@@ -9,7 +9,7 @@ const MAX_SPEED := 13.6
 const JUMP_DURATION := 0.72
 const JUMP_HEIGHT := 1.02
 const SUPER_JUMP_DURATION := 1.24
-const SUPER_JUMP_HEIGHT := 2.45
+const SUPER_JUMP_HEIGHT := JUMP_HEIGHT
 const PIT_JUMP_TRAVEL_DISTANCE := 17.3
 const PIT_JUMP_MIN_DURATION := 1.20
 const PIT_JUMP_MAX_DURATION := 1.98
@@ -64,6 +64,7 @@ var grind_timer := 0.0
 var grind_score_clock := 0.0
 var grind_exit_timer := 0.0
 var current_grind_rail: Node3D
+var stair_drop_bonus_pending := false
 var push_clock := 0.0
 
 var trick_active := false
@@ -333,7 +334,7 @@ func _move_lane(direction: int) -> void:
 		lane_bank = float(direction)
 		_set_message("NICE LINE", 0.35)
 
-func _request_jump() -> void:
+func _request_jump(force_stairs: bool = false) -> void:
 	# Preserve the original Ollie input path: an ordinary jump is not coupled
 	# to special-feature state. Only the approach to a stair drop or pit
 	# substitutes its own traversal arc.
@@ -343,16 +344,16 @@ func _request_jump() -> void:
 	jump_active = true
 	jump_clock = 0.0
 	jump_height = 0.0
-	var stairs_approaching := bool(world.call("is_super_jump_approaching"))
+	var stairs_approaching := force_stairs or bool(world.call("is_super_jump_approaching"))
 	var pit_approaching := bool(world.call("is_pit_jump_approaching"))
 	active_traversal_kind = "stairs" if stairs_approaching else ("pit" if pit_approaching else "")
 	super_jump_active = stairs_approaching
 	match active_traversal_kind:
 		"stairs":
-			# Original pre-pit stair Ollie from the earlier working runner:
-			# enough lift and hang-time to clear the eight-step drop.
+			# Keep the normal Ollie pop height; extend only hang-time so the
+			# board can travel across the full stair flight.
 			active_jump_duration = SUPER_JUMP_DURATION
-			active_jump_height = SUPER_JUMP_HEIGHT
+			active_jump_height = JUMP_HEIGHT
 		"pit":
 			# Preserve the dedicated gap arc; it is independent of normal Ollie.
 			active_jump_duration = clampf(PIT_JUMP_TRAVEL_DISTANCE / maxf(scroll_speed, 1.0), PIT_JUMP_MIN_DURATION, PIT_JUMP_MAX_DURATION)
@@ -364,7 +365,7 @@ func _request_jump() -> void:
 	skater.set("air_duration_estimate", active_jump_duration)
 	_play_runner_sound("pop", 0.62)
 	if active_traversal_kind == "stairs":
-		_set_message("SUPER OLLIE!", 0.72)
+		_set_message("STAIR OLLIE!", 0.72)
 	elif active_traversal_kind == "pit":
 		_set_message("PIT JUMP!", 0.72)
 	else:
@@ -517,7 +518,14 @@ func _mount_grind(rail: Node3D) -> void:
 	current_grind_rail = rail
 	var rail_half_length := float(rail.get_meta("grind_half_length", GRIND_RAIL_HALF_LENGTH))
 	var remaining_distance := maxf(0.0, rail_half_length - rail.global_position.z)
-	grind_timer = clampf(remaining_distance / maxf(scroll_speed, 1.0) + 0.18, 0.20, GRIND_MAX_DURATION)
+	var is_stair_rail := bool(rail.get_meta("is_stair_grind_rail", false))
+	var grind_duration_cap := 1.15 if is_stair_rail else GRIND_MAX_DURATION
+	grind_timer = clampf(remaining_distance / maxf(scroll_speed, 1.0) + 0.18, 0.20, grind_duration_cap)
+	if is_stair_rail:
+		var stair_marker := rail.get_meta("stair_drop_marker") as Node3D
+		if is_instance_valid(stair_marker) and not bool(world.get("super_jump_cleared")):
+			world.call("begin_super_jump_descent", stair_marker)
+		stair_drop_bonus_pending = true
 	grind_exit_timer = 0.0
 	grind_score_clock = 0.0
 	jump_active = false
@@ -532,7 +540,7 @@ func _mount_grind(rail: Node3D) -> void:
 	skater.set("grinding", true)
 	skater.set("pushing_requested", false)
 	_play_runner_sound("grind", 0.68)
-	_set_message("50-50 GRIND!", 0.8)
+	_set_message("STAIR RAIL GRIND!" if is_stair_rail else "50-50 GRIND!", 0.8)
 
 func _update_trick(delta: float) -> void:
 	if not trick_active:
@@ -595,37 +603,50 @@ func _check_obstacles() -> void:
 			continue
 		var kind := str(record.get("kind", "wall"))
 		var z := obstacle.global_position.z
-		var trigger_range := GRIND_TRIGGER_RANGE if kind == "rail" else 0.82
+		var trigger_range := float(obstacle.get_meta("grind_trigger_range", GRIND_TRIGGER_RANGE)) if kind == "rail" else 0.82
 
-		if kind == "super_jump" or kind == "pit_jump":
+		if kind == "super_jump":
+			# This trigger is at the stair lip, not above the steps. Start the
+			# descending ground profile; only a later landing on a tread hurts.
+			if z < -0.12:
+				continue
+			obstacle.set_meta("resolved", true)
+			if bool(world.call("begin_super_jump_descent", obstacle)):
+				stair_drop_bonus_pending = jump_active or grind_timer > 0.0
+				_set_message("STAIR DROP", 0.65)
+			continue
+
+		if kind == "pit_jump":
 			if z > trigger_range:
 				obstacle.set_meta("resolved", true)
-				_fail_super_jump("MISSED THE STAIR DROP" if kind == "super_jump" else "MISSED THE PIT")
+				_fail_super_jump("MISSED THE PIT")
 				return
 			if z < -trigger_range:
 				continue
 			obstacle.set_meta("resolved", true)
-			if kind == "super_jump":
-				var stair_cleared := jump_active and active_traversal_kind == "stairs" and active_jump_duration >= SUPER_JUMP_DURATION * 0.95 and jump_height >= 0.40 and bool(world.call("begin_super_jump_descent", obstacle))
-				if stair_cleared:
-					super_jump_active = false
-					active_traversal_kind = ""
-					score += 1200
-					_set_message("STAIR DROP CLEARED  +1200", 1.4)
-					camera_shake = maxf(camera_shake, 0.20)
-				else:
-					_fail_super_jump("JUMP THE STAIRS OR WIPE OUT")
-					return
+			var pit_cleared := jump_active and active_traversal_kind == "pit" and jump_height >= 0.30 and bool(world.call("begin_pit_jump", obstacle))
+			if pit_cleared:
+				active_traversal_kind = ""
+				score += 850
+				_set_message("PIT JUMP CLEARED  +850", 1.2)
+				camera_shake = maxf(camera_shake, 0.14)
 			else:
-				var pit_cleared := jump_active and active_traversal_kind == "pit" and jump_height >= 0.30 and bool(world.call("begin_pit_jump", obstacle))
-				if pit_cleared:
-					active_traversal_kind = ""
-					score += 850
-					_set_message("PIT JUMP CLEARED  +850", 1.2)
-					camera_shake = maxf(camera_shake, 0.14)
-				else:
-					_fail_super_jump("JUMP THE PIT OR WIPE OUT")
-					return
+				_fail_super_jump("JUMP THE PIT OR WIPE OUT")
+				return
+			continue
+
+		if kind == "stair_ramp":
+			if z > 0.82:
+				obstacle.set_meta("resolved", true)
+				continue
+			if z < -0.82 or int(record.get("lane", 1)) != lane_index:
+				continue
+			obstacle.set_meta("resolved", true)
+			if not jump_active and grind_timer <= 0.0:
+				_request_jump(true)
+				if jump_active:
+					stair_drop_bonus_pending = true
+					_set_message("RAMP OLLIE!", 0.8)
 			continue
 
 		if z > trigger_range:
@@ -696,6 +717,29 @@ func _check_coins() -> void:
 		if coins % 5 == 0:
 			_set_message("COIN STREAK  +500", 0.65)
 			score += 500
+
+	_check_stair_landing()
+
+
+func _check_stair_landing() -> void:
+	if stair_drop_bonus_pending and not bool(world.get("super_jump_pending")):
+		stair_drop_bonus_pending = false
+		score += 1200
+		_set_message("STAIR DROP CLEARED  +1200", 1.4)
+		camera_shake = maxf(camera_shake, 0.20)
+
+	if not bool(world.call("is_player_on_stair_steps")):
+		return
+	if jump_active or grind_timer > 0.0 or grind_exit_timer > 0.0:
+		return
+	var stair_root := world.get("super_jump_root") as Node3D
+	if not is_instance_valid(stair_root) or bool(stair_root.get_meta("stair_contact_resolved", false)):
+		return
+	if invulnerability_timer > 0.0:
+		return
+	stair_root.set_meta("stair_contact_resolved", true)
+	stair_drop_bonus_pending = false
+	_hit_obstacle("STAIR LANDING")
 
 func _hit_obstacle(reason: String) -> void:
 	if invulnerability_timer > 0.0 or game_state != "RUNNING":
@@ -983,6 +1027,7 @@ func _start_run() -> void:
 	grind_score_clock = 0.0
 	grind_exit_timer = 0.0
 	current_grind_rail = null
+	stair_drop_bonus_pending = false
 	active_traversal_kind = ""
 	push_clock = 0.0
 	previous_push_amount = 0.0
