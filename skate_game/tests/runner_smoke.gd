@@ -317,6 +317,13 @@ func _run_runner_smoke() -> void:
 	instance.set("lane_index", 1)
 	instance.set("invulnerability_timer", 0.0)
 	var lives_before_stair_landing := int(instance.get("lives"))
+	instance.set("stair_jump_landing_armed", false)
+	instance.call("_check_obstacles")
+	if int(instance.get("lives")) != lives_before_stair_landing:
+		push_error("RUNNER_SMOKE_FAILED: simply rolling onto stairs caused damage without landing from a jump")
+		quit(1)
+		return
+	instance.set("stair_jump_landing_armed", true)
 	instance.call("_check_obstacles")
 	if int(instance.get("lives")) != lives_before_stair_landing - 1:
 		push_error("RUNNER_SMOKE_FAILED: landing on actual stair treads did not cause one hit")
