@@ -8,8 +8,8 @@ const BASE_SPEED := 8.8
 const MAX_SPEED := 13.6
 const JUMP_DURATION := 0.72
 const JUMP_HEIGHT := 1.02
-const SUPER_JUMP_DURATION := 1.10
-const SUPER_JUMP_HEIGHT := 1.75
+const SUPER_JUMP_DURATION := 1.24
+const SUPER_JUMP_HEIGHT := 2.45
 const PIT_JUMP_TRAVEL_DISTANCE := 17.3
 const PIT_JUMP_MIN_DURATION := 1.20
 const PIT_JUMP_MAX_DURATION := 1.98
@@ -334,24 +334,31 @@ func _move_lane(direction: int) -> void:
 		_set_message("NICE LINE", 0.35)
 
 func _request_jump() -> void:
+	# Preserve the original Ollie input path: an ordinary jump is not coupled
+	# to special-feature state. Only the approach to a stair drop or pit
+	# substitutes its own traversal arc.
 	if game_state != "RUNNING" or jump_active or grind_timer > 0.0 or grind_exit_timer > 0.0 or slide_pose > 0.55:
 		return
 	slide_held = false
 	jump_active = true
 	jump_clock = 0.0
 	jump_height = 0.0
-	active_traversal_kind = str(world.call("get_approaching_traversal_type"))
-	super_jump_active = active_traversal_kind == "stairs"
+	var stairs_approaching := bool(world.call("is_super_jump_approaching"))
+	var pit_approaching := bool(world.call("is_pit_jump_approaching"))
+	active_traversal_kind = "stairs" if stairs_approaching else ("pit" if pit_approaching else "")
+	super_jump_active = stairs_approaching
 	match active_traversal_kind:
 		"stairs":
+			# Original pre-pit stair Ollie from the earlier working runner:
+			# enough lift and hang-time to clear the eight-step drop.
 			active_jump_duration = SUPER_JUMP_DURATION
 			active_jump_height = SUPER_JUMP_HEIGHT
 		"pit":
-			# Keep the flight distance aligned with the full take-off / gap /
-			# landing-ramp span even as the runner's speed increases.
+			# Preserve the dedicated gap arc; it is independent of normal Ollie.
 			active_jump_duration = clampf(PIT_JUMP_TRAVEL_DISTANCE / maxf(scroll_speed, 1.0), PIT_JUMP_MIN_DURATION, PIT_JUMP_MAX_DURATION)
 			active_jump_height = PIT_JUMP_HEIGHT
 		_:
+			# Original standard Ollie values and timing.
 			active_jump_duration = JUMP_DURATION
 			active_jump_height = JUMP_HEIGHT
 	skater.set("air_duration_estimate", active_jump_duration)
