@@ -1162,19 +1162,19 @@ func _build_grandma_pedestrian(pivot: Node3D) -> void:
 	bun.radius = 0.105
 	bun.height = 0.21
 	_mesh(pivot, bun, hair, Vector3(0.0, 0.57, 0.205))
-	for side in [-1.0, 1.0]:
+	for face_side in [-1.0, 1.0]:
 		var curl := SphereMesh.new()
 		curl.radius = 0.075
 		curl.height = 0.15
-		_mesh(pivot, curl, hair, Vector3(side * 0.16, 0.55, 0.07))
+		_mesh(pivot, curl, hair, Vector3(face_side * 0.16, 0.55, 0.07))
 		var eye := SphereMesh.new()
 		eye.radius = 0.021
 		eye.height = 0.035
-		_mesh(pivot, eye, hair_shadow, Vector3(side * 0.068, 0.55, -0.195))
+		_mesh(pivot, eye, hair_shadow, Vector3(face_side * 0.068, 0.55, -0.195))
 		var cheek := SphereMesh.new()
 		cheek.radius = 0.045
 		cheek.height = 0.055
-		_mesh(pivot, cheek, blouse, Vector3(side * 0.105, 0.48, -0.158))
+		_mesh(pivot, cheek, blouse, Vector3(face_side * 0.105, 0.48, -0.158))
 	# Nose, mouth and round spectacles.
 	var nose := SphereMesh.new()
 	nose.radius = 0.026
@@ -1184,24 +1184,24 @@ func _build_grandma_pedestrian(pivot: Node3D) -> void:
 	_box(pivot, Vector3(0.23, 0.018, 0.018), Vector3(0.0, 0.585, -0.203), metal_trim)
 	_box(pivot, Vector3(0.018, 0.075, 0.018), Vector3(0.0, 0.545, -0.205), metal_trim)
 	# Sleeves are parented to shoulder pivots for the walking counter-swing.
-	for side in [-1.0, 1.0]:
+	for arm_side in [-1.0, 1.0]:
 		var arm := Node3D.new()
-		arm.name = "WalkLeftArm" if side < 0.0 else "WalkRightArm"
-		arm.position = Vector3(side * 0.285, 0.18, 0.0)
+		arm.name = "WalkLeftArm" if arm_side < 0.0 else "WalkRightArm"
+		arm.position = Vector3(arm_side * 0.285, 0.18, 0.0)
 		pivot.add_child(arm)
-		_cylinder(arm, 0.095, 0.38, Vector3(side * 0.015, -0.18, 0.0), coat, Vector3(0.0, 0.0, side * 0.10))
-		_cylinder(arm, 0.072, 0.31, Vector3(side * 0.045, -0.47, -0.035), blouse, Vector3(0.0, 0.0, -side * 0.16))
+		_cylinder(arm, 0.095, 0.38, Vector3(arm_side * 0.015, -0.18, 0.0), coat, Vector3(0.0, 0.0, arm_side * 0.10))
+		_cylinder(arm, 0.072, 0.31, Vector3(arm_side * 0.045, -0.47, -0.035), blouse, Vector3(0.0, 0.0, -arm_side * 0.16))
 		var hand := SphereMesh.new()
 		hand.radius = 0.07
 		hand.height = 0.13
-		_mesh(arm, hand, skin, Vector3(side * 0.06, -0.64, -0.04))
+		_mesh(arm, hand, skin, Vector3(arm_side * 0.06, -0.64, -0.04))
 		# Cuffs and cardigan seam.
-		_cylinder(arm, 0.075, 0.07, Vector3(side * 0.05, -0.43, -0.03), coat_trim, Vector3(0.0, 0.0, -side * 0.16))
+		_cylinder(arm, 0.075, 0.07, Vector3(arm_side * 0.05, -0.43, -0.03), coat_trim, Vector3(0.0, 0.0, -arm_side * 0.16))
 	# Two legs beneath the skirt, with articulated knees and sensible shoes.
-	for side in [-1.0, 1.0]:
+	for leg_side in [-1.0, 1.0]:
 		var leg := Node3D.new()
-		leg.name = "WalkLeftLeg" if side < 0.0 else "WalkRightLeg"
-		leg.position = Vector3(side * 0.14, -0.79, 0.015)
+		leg.name = "WalkLeftLeg" if leg_side < 0.0 else "WalkRightLeg"
+		leg.position = Vector3(leg_side * 0.14, -0.79, 0.015)
 		pivot.add_child(leg)
 		_cylinder(leg, 0.075, 0.42, Vector3(0.0, -0.02, 0.0), stocking)
 		_cylinder(leg, 0.068, 0.35, Vector3(0.0, -0.31, -0.005), stocking)
