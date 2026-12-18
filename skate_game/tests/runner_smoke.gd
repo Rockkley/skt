@@ -393,13 +393,13 @@ func _run_runner_smoke() -> void:
 	second_global.z = -1.0 - second_rail.position.z
 	second_staircase.global_position = second_global
 	instance.set("lane_index", second_assist_lane)
-	instance.set("jump_active", true)
-	instance.set("jump_height", 0.60)
+	instance.set("jump_active", false)
+	instance.set("jump_height", 0.0)
 	instance.set("invulnerability_timer", 0.0)
 	var lives_before_stair_rail := int(instance.get("lives"))
 	instance.call("_check_obstacles")
 	if float(instance.get("grind_timer")) <= 0.0 or instance.get("current_grind_rail") != second_rail or int(instance.get("lives")) != lives_before_stair_rail or not bool(staircase_world.get("super_jump_cleared")):
-		push_error("RUNNER_SMOKE_FAILED: stair grind rail did not mount cleanly and start the descent")
+		push_error("RUNNER_SMOKE_FAILED: stair grind rail did not automatically mount as a no-jump alternative")
 		quit(1)
 		return
 	root_global = second_staircase.global_position
