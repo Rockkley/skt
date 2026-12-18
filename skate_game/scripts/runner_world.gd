@@ -405,6 +405,17 @@ func spawn_next_traversal_feature() -> String:
 		return ""
 	return "stairs" if spawn_super_jump() else ""
 
+func _lower_downstream_chunk_content(content: Node3D, lower_start_chunk_z: float) -> void:
+	for child in content.get_children():
+		if not child is Node3D:
+			continue
+		if child.name in ["SuperJumpStaircase", "PitJumpFeature", "LowerRoadSurface", "StairDropRoadShoulder", "StairDropGroundShoulder", "MainRoadSurface", "GroundUnderlay", "RoadSurfaceDetails"]:
+			continue
+		var scene_node := child as Node3D
+		if scene_node.position.z <= lower_start_chunk_z:
+			scene_node.position.y -= STAIR_DROP_HEIGHT
+
+
 func _clear_stair_drop_lane(
 	carrier: Node3D,
 	root_local_z: float,
