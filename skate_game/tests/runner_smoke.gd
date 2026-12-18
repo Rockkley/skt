@@ -51,15 +51,19 @@ func _run_runner_smoke() -> void:
 
 	instance.call("_start_run")
 
-	# Regression: a normal Ollie must visibly lift the skater. Grind cleanup
-	# must never overwrite the vertical jump arc when no grind is active.
+	# Full-frame regression for the original ordinary Ollie. Run the actual
+	# runner update order so jump height, skater root, and visible rig all move.
 	instance.call("_request_jump")
-	instance.call("_update_jump_and_slide", 0.18)
+	if not bool(instance.get("jump_active")) or str(instance.get("active_traversal_kind")) != "" or absf(float(instance.get("active_jump_duration")) - 0.72) > 0.001 or absf(float(instance.get("active_jump_height")) - 1.02) > 0.001:
+		push_error("RUNNER_SMOKE_FAILED: ordinary Ollie did not use the original 0.72s / 1.02m jump")
+		quit(1)
+		return
+	instance.call("_process", 0.18)
 	var regular_ollie_peak_sample := float(instance.get("jump_height"))
-	var skater_y_before_grind_update := skater.position.y
-	instance.call("_update_grind", 0.016)
-	if not bool(instance.get("jump_active")) or regular_ollie_peak_sample < 0.60 or skater.position.y < skater_y_before_grind_update - 0.02:
-		push_error("RUNNER_SMOKE_FAILED: regular Ollie was not visibly preserved after grind update")
+	var skater_world_y := skater.global_position.y
+	var visible_rig_world_y := (instance.get("skater_visual") as Node3D).global_position.y
+	if not bool(instance.get("jump_active")) or regular_ollie_peak_sample < 0.60 or skater_world_y < 0.60 or visible_rig_world_y < 0.75:
+		push_error("RUNNER_SMOKE_FAILED: original Ollie input did not visibly raise the complete skater rig")
 		quit(1)
 		return
 	instance.call("_start_run")
@@ -250,6 +254,11 @@ func _run_runner_smoke() -> void:
 	staircase.global_position = root_global
 	if not bool(staircase_world.call("is_super_jump_approaching")):
 		push_error("RUNNER_SMOKE_FAILED: ollie timing window is not reachable before the stair lip")
+		quit(1)
+		return
+	instance.call("_request_jump")
+	if not bool(instance.get("jump_active")) or str(instance.get("active_traversal_kind")) != "stairs" or absf(float(instance.get("active_jump_duration")) - 1.24) > 0.001 or absf(float(instance.get("active_jump_height")) - 2.45) > 0.001:
+		push_error("RUNNER_SMOKE_FAILED: stair Ollie did not restore the earlier working traversal arc")
 		quit(1)
 		return
 	if not bool(staircase_world.call("begin_super_jump_descent", stair_trigger)):
