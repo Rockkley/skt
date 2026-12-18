@@ -1028,6 +1028,9 @@ func _add_obstacle(parent: Node3D, lane: int, z: float, kind: String) -> void:
 				_cylinder(pivot, 0.075, 0.43, Vector3(leg_side * 0.16, -0.90, 0.0), gold)
 				_box(pivot, Vector3(0.14, 0.16, 0.28), Vector3(leg_side * 0.16, -1.16, -0.08), metal)
 			_box(pivot, Vector3(0.26, 0.34, 0.16), Vector3(-0.43, -0.18, -0.12), brick)
+	if kind == "rail":
+		root.set_meta("grind_half_length", 2.0)
+		root.set_meta("grind_deck_height", 0.32)
 	root.set_meta("lane", record_lane)
 	root.set_meta("kind", kind)
 	root.set_meta("resolved", false)
