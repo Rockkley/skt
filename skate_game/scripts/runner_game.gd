@@ -7,12 +7,12 @@ const LANE_POSITIONS := [-LANE_WIDTH, 0.0, LANE_WIDTH]
 const BASE_SPEED := 8.8
 const MAX_SPEED := 13.6
 const JUMP_DURATION := 0.72
-const JUMP_HEIGHT := 1.02
-const SUPER_JUMP_DURATION := 1.24
+const JUMP_HEIGHT := 0.94
+const SUPER_JUMP_DURATION := 1.38
 const SUPER_JUMP_HEIGHT := JUMP_HEIGHT
-const PIT_JUMP_TRAVEL_DISTANCE := 17.3
-const PIT_JUMP_MIN_DURATION := 1.20
-const PIT_JUMP_MAX_DURATION := 1.98
+const PIT_JUMP_TRAVEL_DISTANCE := 20.5
+const PIT_JUMP_MIN_DURATION := 1.52
+const PIT_JUMP_MAX_DURATION := 2.30
 const PIT_JUMP_HEIGHT := 2.35
 const GRIND_RAIL_HALF_LENGTH := 2.0
 const GRIND_TRIGGER_RANGE := 1.90
@@ -20,8 +20,8 @@ const GRIND_ENTRY_MIN_HEIGHT := 0.16
 const GRIND_ENTRY_MAX_HEIGHT := 1.45
 const GRIND_MAX_DURATION := 0.85
 const GRIND_EXIT_DURATION := 0.22
-const FIRST_SUPER_JUMP_SCORE := 1800
-const SUPER_JUMP_SCORE_INTERVAL := 3600
+const FIRST_SUPER_JUMP_SCORE := 20000
+const SUPER_JUMP_SCORE_INTERVAL := 20000
 const SLIDE_DURATION := 0.78
 const TRICK_DURATION := 0.54
 const GRIND_RIDE_HEIGHT := 0.32
@@ -64,6 +64,7 @@ var grind_timer := 0.0
 var grind_score_clock := 0.0
 var grind_exit_timer := 0.0
 var current_grind_rail: Node3D
+var active_grind_style := "50-50 GRIND"
 var stair_drop_bonus_pending := false
 var stair_jump_landing_armed := false
 var push_clock := 0.0
@@ -83,6 +84,8 @@ var hud_root: Control
 var title_overlay: Control
 var pause_overlay: Control
 var game_over_overlay: Control
+var wipeout_layer: CanvasLayer
+var game_over_sequence_active := false
 var score_label: Label
 var coins_label: Label
 var distance_label: Label
@@ -495,14 +498,21 @@ func _update_grind(delta: float) -> void:
 			skater.set("grinding", false)
 			skater.set("pushing_requested", false)
 		else:
-			skater.position.y = ground_height_offset + GRIND_RIDE_HEIGHT
+			if is_instance_valid(current_grind_rail) and bool(current_grind_rail.get_meta("is_stair_grind_rail", false)):
+				# Keep the board directly on the elevated handrail as it slopes
+				# through the stair flight; do not snap it back to deck height.
+				var rail_local_player := current_grind_rail.to_local(skater.global_position)
+				var rail_contact_point := current_grind_rail.to_global(Vector3(0.0, 0.0, rail_local_player.z))
+				skater.global_position.y = rail_contact_point.y - 0.16
+			else:
+				skater.position.y = ground_height_offset + GRIND_RIDE_HEIGHT
 			skater.set("grinding", true)
-			skater.set("current_grind_style", "50-50 GRIND")
+			skater.set("current_grind_style", active_grind_style)
 			grind_score_clock += delta
 			if grind_score_clock >= 0.32:
 				grind_score_clock = 0.0
 				score += 65
-				_set_message("50-50 GRIND  +65", 0.42)
+				_set_message("%s  +65" % active_grind_style, 0.42)
 		return
 
 	skater.set("grinding", false)
@@ -518,6 +528,17 @@ func _update_grind(delta: float) -> void:
 
 func _mount_grind(rail: Node3D) -> void:
 	current_grind_rail = rail
+	var boardslide_from_pop_shove := trick_active and trick_name == "POP SHOVE-IT"
+	active_grind_style = "BOARDSLIDE" if boardslide_from_pop_shove else "50-50 GRIND"
+	if boardslide_from_pop_shove:
+		# Convert the in-flight pop shove-it into a perpendicular deck slide.
+		# Keep the trick in the combo, but let the grind pose own the board.
+		combo_points += trick_points
+		combo_count += 1
+		trick_active = false
+		skater.set("trick_active", false)
+		skater.set("runner_trick_catch_locked", false)
+	skater.set("current_grind_style", active_grind_style)
 	var rail_half_length := float(rail.get_meta("grind_half_length", GRIND_RAIL_HALF_LENGTH))
 	var remaining_distance := maxf(0.0, rail_half_length - rail.global_position.z)
 	var is_stair_rail := bool(rail.get_meta("is_stair_grind_rail", false))
@@ -538,12 +559,17 @@ func _mount_grind(rail: Node3D) -> void:
 	active_traversal_kind = ""
 	super_jump_active = false
 	skater.set("air_duration_estimate", JUMP_DURATION)
-	skater.position.y = ground_height_offset + GRIND_RIDE_HEIGHT
+	if is_stair_rail:
+		var rail_local_player := rail.to_local(skater.global_position)
+		var rail_contact_point := rail.to_global(Vector3(0.0, 0.0, rail_local_player.z))
+		skater.global_position.y = rail_contact_point.y - 0.16
+	else:
+		skater.position.y = ground_height_offset + GRIND_RIDE_HEIGHT
 	skater.set("velocity", Vector3(0.0, 0.0, -scroll_speed))
 	skater.set("grinding", true)
 	skater.set("pushing_requested", false)
 	_play_runner_sound("grind", 0.68)
-	_set_message("STAIR RAIL GRIND!" if is_stair_rail else "50-50 GRIND!", 0.8)
+	_set_message("STAIR RAIL %s!" % active_grind_style if is_stair_rail else "%s!" % active_grind_style, 0.8)
 
 func _update_trick(delta: float) -> void:
 	if not trick_active:
@@ -768,23 +794,10 @@ func _hit_obstacle(reason: String) -> void:
 	if is_instance_valid(skater_visual):
 		skater_visual.rotation.z = 0.42
 	if lives <= 0:
-		_game_over()
+		_begin_game_over_sequence(reason)
 
 func _fail_super_jump(reason: String) -> void:
-	if game_state != "RUNNING":
-		return
-	lives = 0
-	camera_shake = 1.0
-	Input.vibrate_handheld(90)
-	_set_message(reason, 1.5)
-	game_state = "SUPER_FALL"
-	if is_instance_valid(skater_visual):
-		var fall_tween := create_tween()
-		fall_tween.set_parallel(true)
-		fall_tween.tween_property(skater_visual, "position:y", -1.35, 0.46).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
-		fall_tween.tween_property(skater_visual, "rotation:z", 1.35, 0.46).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
-	await get_tree().create_timer(0.50).timeout
-	_game_over()
+	_begin_game_over_sequence(reason)
 
 func _update_surface_haptics(delta: float) -> void:
 	if game_state != "RUNNING" or jump_active or grind_timer > 0.0:
@@ -1042,6 +1055,7 @@ func _start_run() -> void:
 	grind_score_clock = 0.0
 	grind_exit_timer = 0.0
 	current_grind_rail = null
+	active_grind_style = "50-50 GRIND"
 	stair_drop_bonus_pending = false
 	stair_jump_landing_armed = false
 	active_traversal_kind = ""
@@ -1069,6 +1083,10 @@ func _start_run() -> void:
 	title_overlay.visible = false
 	pause_overlay.visible = false
 	game_over_overlay.visible = false
+	game_over_sequence_active = false
+	if is_instance_valid(wipeout_layer):
+		wipeout_layer.queue_free()
+		wipeout_layer = null
 	hud_root.visible = true
 	_update_hud()
 	_set_message("READY? LET'S ROLL", 1.3)
@@ -1088,7 +1106,113 @@ func _resume_run() -> void:
 	pause_overlay.visible = false
 	hud_root.visible = true
 
+func _begin_game_over_sequence(reason: String) -> void:
+	if game_over_sequence_active or game_state == "GAME_OVER":
+		return
+	game_over_sequence_active = true
+	lives = 0
+	game_state = "CRASH_SEQUENCE"
+	camera_shake = 1.0
+	Input.vibrate_handheld(110)
+	_set_message(reason, 2.2)
+	if is_instance_valid(skater):
+		# Reuse the imported fall clip and the board-ejection wipeout animation.
+		skater.call("_trigger_bail", reason, Vector3(0.0, 1.5, -scroll_speed))
+	_show_wipeout_feedback()
+	await get_tree().create_timer(2.65).timeout
+	if game_over_sequence_active:
+		_game_over()
+
+
+func _show_wipeout_feedback() -> void:
+	if is_instance_valid(wipeout_layer):
+		wipeout_layer.queue_free()
+	wipeout_layer = CanvasLayer.new()
+	wipeout_layer.name = "WipeoutFeedback"
+	wipeout_layer.layer = 40
+	add_child(wipeout_layer)
+
+	var viewport := get_viewport().get_visible_rect().size
+	var root := Control.new()
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_STOP
+	wipeout_layer.add_child(root)
+
+	var darken := ColorRect.new()
+	darken.color = Color(0.015, 0.018, 0.025, 0.0)
+	darken.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.add_child(darken)
+
+	var impact_flash := ColorRect.new()
+	impact_flash.color = Color(0.92, 0.24, 0.08, 0.0)
+	impact_flash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.add_child(impact_flash)
+
+	# Tilted impact bars and a stamped title give the wipeout its own identity.
+	var slash_top := ColorRect.new()
+	slash_top.color = Color(0.86, 0.29, 0.10, 0.88)
+	slash_top.size = Vector2(viewport.x * 1.18, 9.0)
+	slash_top.position = Vector2(-viewport.x * 0.30, viewport.y * 0.37)
+	slash_top.rotation = -0.075
+	root.add_child(slash_top)
+	var slash_bottom := ColorRect.new()
+	slash_bottom.color = Color(0.94, 0.72, 0.39, 0.82)
+	slash_bottom.size = Vector2(viewport.x * 1.12, 4.0)
+	slash_bottom.position = Vector2(viewport.x * 0.22, viewport.y * 0.66)
+	slash_bottom.rotation = -0.075
+	root.add_child(slash_bottom)
+
+	var title := Label.new()
+	title.text = "SESSION WIPED"
+	title.position = Vector2(viewport.x * 0.055, viewport.y * 0.40)
+	title.size = Vector2(viewport.x * 0.89, viewport.y * 0.16)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 58)
+	title.add_theme_color_override("font_color", Color("#f5c17b"))
+	title.add_theme_color_override("font_outline_color", Color("#201c22"))
+	title.add_theme_constant_override("outline_size", 8)
+	title.rotation = -0.035
+	title.modulate.a = 0.0
+	root.add_child(title)
+
+	var subtitle := Label.new()
+	subtitle.text = "NO MORE PUSH. THE STREET WON THIS ROUND."
+	subtitle.position = Vector2(viewport.x * 0.06, viewport.y * 0.57)
+	subtitle.size = Vector2(viewport.x * 0.88, 48.0)
+	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	subtitle.add_theme_font_size_override("font_size", 17)
+	subtitle.add_theme_color_override("font_color", Color("#f3e5d2"))
+	subtitle.modulate.a = 0.0
+	root.add_child(subtitle)
+
+	var stamp := Label.new()
+	stamp.text = "NEON PUSH  /  INCIDENT REPORT"
+	stamp.position = Vector2(24.0, viewport.y * 0.90)
+	stamp.size = Vector2(viewport.x - 48.0, 28.0)
+	stamp.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	stamp.add_theme_font_size_override("font_size", 13)
+	stamp.add_theme_color_override("font_color", Color("#d5b4a2"))
+	stamp.modulate.a = 0.0
+	root.add_child(stamp)
+
+	var tween := create_tween()
+	tween.set_parallel(true)
+	tween.tween_property(darken, "color:a", 0.78, 0.28)
+	tween.tween_property(impact_flash, "color:a", 0.48, 0.06)
+	tween.tween_property(title, "modulate:a", 1.0, 0.32).set_delay(0.12)
+	tween.tween_property(subtitle, "modulate:a", 1.0, 0.40).set_delay(0.52)
+	tween.tween_property(stamp, "modulate:a", 0.92, 0.36).set_delay(0.68)
+	tween.tween_property(slash_top, "position:x", -viewport.x * 0.02, 0.24).set_delay(0.04)
+	tween.tween_property(slash_bottom, "position:x", -viewport.x * 0.01, 0.26).set_delay(0.12)
+	tween.tween_property(impact_flash, "color:a", 0.0, 0.46).set_delay(0.10)
+
+
 func _game_over() -> void:
+	game_over_sequence_active = false
+	if is_instance_valid(wipeout_layer):
+		wipeout_layer.queue_free()
+		wipeout_layer = null
 	game_state = "GAME_OVER"
 	_save_best()
 	hud_root.visible = false

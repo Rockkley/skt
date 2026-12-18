@@ -40,6 +40,20 @@ func _run_runner_smoke() -> void:
 	var obstacle_records: Array = world.call("get_obstacle_records")
 	var coin_records: Array = world.call("get_coin_records")
 	var chunks: Array = world.get("chunks")
+
+	if int(instance.get("next_super_jump_score")) != 20000:
+		push_error("RUNNER_SMOKE_FAILED: traversal cadence did not reset to 20000 on a new run")
+		quit(1)
+		return
+	var grandma_preview := Node3D.new()
+	instance.add_child(grandma_preview)
+	world.call("_build_grandma_pedestrian", grandma_preview)
+	var grandma_meshes := grandma_preview.find_children("*", "MeshInstance3D", true, false)
+	if grandma_meshes.size() < 28 or grandma_preview.get_node_or_null("WalkLeftLeg") == null or grandma_preview.get_node_or_null("WalkRightArm") == null:
+		push_error("RUNNER_SMOKE_FAILED: detailed walking grandmother model is incomplete")
+		quit(1)
+		return
+	grandma_preview.queue_free()
 	if chunks.size() < 7:
 		push_error("RUNNER_SMOKE_FAILED: road chunk count is too low to hide recycling")
 		quit(1)
@@ -50,12 +64,29 @@ func _run_runner_smoke() -> void:
 		return
 
 	instance.call("_start_run")
+	if int(instance.get("next_super_jump_score")) != 20000:
+		push_error("RUNNER_SMOKE_FAILED: first stair/pit event is not scheduled at 20000 points")
+		quit(1)
+		return
+	instance.set("score", 19999)
+	instance.call("_process", 0.001)
+	if bool(world.get("super_jump_pending")):
+		push_error("RUNNER_SMOKE_FAILED: traversal feature spawned before 20000 points")
+		quit(1)
+		return
+	instance.set("score", 20000)
+	instance.call("_process", 0.001)
+	if not bool(world.get("super_jump_pending")) or int(instance.get("next_super_jump_score")) != 40000:
+		push_error("RUNNER_SMOKE_FAILED: first traversal feature did not spawn at 20000 and schedule the next at 40000")
+		quit(1)
+		return
+	instance.call("_start_run")
 
 	# Full-frame regression for the original ordinary Ollie. Run the actual
 	# runner update order so jump height, skater root, and visible rig all move.
 	instance.call("_request_jump")
-	if not bool(instance.get("jump_active")) or str(instance.get("active_traversal_kind")) != "" or absf(float(instance.get("active_jump_duration")) - 0.72) > 0.001 or absf(float(instance.get("active_jump_height")) - 1.02) > 0.001:
-		push_error("RUNNER_SMOKE_FAILED: ordinary Ollie did not use the original 0.72s / 1.02m jump")
+	if not bool(instance.get("jump_active")) or str(instance.get("active_traversal_kind")) != "" or absf(float(instance.get("active_jump_duration")) - 0.72) > 0.001 or absf(float(instance.get("active_jump_height")) - 0.94) > 0.001:
+		push_error("RUNNER_SMOKE_FAILED: ordinary Ollie did not use the original 0.72s / 0.94m jump")
 		quit(1)
 		return
 	instance.call("_process", 0.18)
@@ -88,6 +119,23 @@ func _run_runner_smoke() -> void:
 	var hero_bones: Dictionary = skater.get("hero_bones")
 	if hero_skeleton == null or not hero_bones.has("hips") or not hero_bones.has("leftfoot") or not hero_bones.has("rightfoot"):
 		push_error("RUNNER_SMOKE_FAILED: runner skeletal pose bones are unavailable")
+		quit(1)
+		return
+
+	if not hero_bones.has("leftarm") or not hero_bones.has("rightarm"):
+		push_error("RUNNER_SMOKE_FAILED: runner arm bones are unavailable")
+		quit(1)
+		return
+	skater.set("runner_grounded", true)
+	skater.call("_apply_runner_compact_arm_pose")
+	var left_arm_index := int(hero_bones["leftarm"])
+	var right_arm_index := int(hero_bones["rightarm"])
+	var left_arm_rest := hero_skeleton.get_bone_rest(left_arm_index).basis.get_rotation_quaternion()
+	var right_arm_rest := hero_skeleton.get_bone_rest(right_arm_index).basis.get_rotation_quaternion()
+	var left_arm_expected := left_arm_rest * Quaternion.from_euler(Vector3(-0.08, -0.025, 1.15))
+	var right_arm_expected := right_arm_rest * Quaternion.from_euler(Vector3(-0.08, 0.025, -1.15))
+	if hero_skeleton.get_bone_pose_rotation(left_arm_index).dot(left_arm_expected) < 0.999 or hero_skeleton.get_bone_pose_rotation(right_arm_index).dot(right_arm_expected) < 0.999:
+		push_error("RUNNER_SMOKE_FAILED: compact skating arm pose was not applied after animation retargeting")
 		quit(1)
 		return
 	var hips_index := int(hero_bones["hips"])
@@ -274,8 +322,8 @@ func _run_runner_smoke() -> void:
 		quit(1)
 		return
 	instance.call("_request_jump")
-	if not bool(instance.get("jump_active")) or str(instance.get("active_traversal_kind")) != "stairs" or absf(float(instance.get("active_jump_duration")) - 1.24) > 0.001 or absf(float(instance.get("active_jump_height")) - 1.02) > 0.001:
-		push_error("RUNNER_SMOKE_FAILED: stair Ollie did not restore the earlier working traversal arc")
+	if not bool(instance.get("jump_active")) or str(instance.get("active_traversal_kind")) != "stairs" or absf(float(instance.get("active_jump_duration")) - 1.38) > 0.001 or absf(float(instance.get("active_jump_height")) - 0.94) > 0.001:
+		push_error("RUNNER_SMOKE_FAILED: stair Ollie did not use its extended 1.38s, normal-height arc")
 		quit(1)
 		return
 	if not bool(staircase_world.call("begin_super_jump_descent", stair_trigger)):
@@ -299,7 +347,7 @@ func _run_runner_smoke() -> void:
 	instance.set("grind_exit_timer", 0.0)
 	instance.set("slide_pose", 0.0)
 	instance.call("_check_obstacles")
-	if not bool(instance.get("jump_active")) or str(instance.get("active_traversal_kind")) != "stairs" or absf(float(instance.get("active_jump_height")) - 1.02) > 0.001 or absf(float(instance.get("active_jump_duration")) - 1.24) > 0.001:
+	if not bool(instance.get("jump_active")) or str(instance.get("active_traversal_kind")) != "stairs" or absf(float(instance.get("active_jump_height")) - 0.94) > 0.001 or absf(float(instance.get("active_jump_duration")) - 1.38) > 0.001:
 		push_error("RUNNER_SMOKE_FAILED: staircase kicker did not launch the regular-height stair Ollie")
 		quit(1)
 		return
@@ -385,7 +433,7 @@ func _run_runner_smoke() -> void:
 		return
 	var second_assist_lane := int(second_staircase.get_meta("stair_alternative_lane", -1))
 	var second_rail := second_staircase.get_node_or_null("StairGrindRail") as Node3D
-	if second_assist_lane != 2 or str(second_staircase.get_meta("stair_alternative_kind", "")) != "rail" or second_rail == null or second_staircase.get_node_or_null("StairAssistRamp") != null:
+	if second_assist_lane != 2 or str(second_staircase.get_meta("stair_alternative_kind", "")) != "rail" or second_rail == null or absf(float(second_rail.position.y) - 0.08) > 0.01 or second_staircase.get_node_or_null("StairAssistRamp") != null:
 		push_error("RUNNER_SMOKE_FAILED: second staircase did not create its single lane-specific grind rail")
 		quit(1)
 		return
@@ -523,7 +571,7 @@ func _run_runner_smoke() -> void:
 		quit(1)
 		return
 	instance.call("_request_jump")
-	var expected_pit_duration := clampf(17.3 / maxf(float(instance.get("scroll_speed")), 1.0), 1.20, 1.98)
+	var expected_pit_duration := clampf(20.5 / maxf(float(instance.get("scroll_speed")), 1.0), 1.52, 2.30)
 	if not bool(instance.get("jump_active")) or str(instance.get("active_traversal_kind")) != "pit" or absf(float(instance.get("active_jump_duration")) - expected_pit_duration) > 0.02:
 		push_error("RUNNER_SMOKE_FAILED: pit Ollie is not using the speed-adjusted gap flight arc")
 		quit(1)
@@ -543,8 +591,11 @@ func _run_runner_smoke() -> void:
 	instance.call("_start_run")
 
 	# Rail mount must convert a valid jump into a grind without removing a life.
-	instance.set("trick_active", false)
-	skater.set("trick_active", false)
+	instance.set("trick_active", true)
+	instance.set("trick_name", "POP SHOVE-IT")
+	instance.set("trick_points", 230)
+	instance.set("trick_clock", 0.16)
+	skater.set("trick_active", true)
 	instance.set("lane_index", 1)
 	instance.set("jump_active", true)
 	instance.set("jump_height", 0.60)
@@ -557,6 +608,10 @@ func _run_runner_smoke() -> void:
 	instance.call("_check_obstacles")
 	if float(instance.get("grind_timer")) <= 0.0 or int(instance.get("lives")) != lives_before_rail or instance.get("current_grind_rail") != fake_rail:
 		push_error("RUNNER_SMOKE_FAILED: valid rail jump caused damage instead of mounting the rail")
+		quit(1)
+		return
+	if str(instance.get("active_grind_style")) != "BOARDSLIDE" or str(skater.get("current_grind_style")) != "BOARDSLIDE" or bool(instance.get("trick_active")):
+		push_error("RUNNER_SMOKE_FAILED: pop shove-it landing on a rail did not convert to a boardslide")
 		quit(1)
 		return
 
@@ -616,7 +671,23 @@ func _run_runner_smoke() -> void:
 		push_error("RUNNER_SMOKE_FAILED: automatic forward run did not advance")
 		quit(1)
 		return
-	print("RUNNER_SMOKE_OK: isometric camera, endless chunks, 3-lane movement, auto-run, ollie, air tricks and scoring")
+
+	# The last life triggers a brief authored fall and bespoke wipeout overlay,
+	# then transitions to the standard run-over summary.
+	instance.set("lives", 1)
+	instance.set("invulnerability_timer", 0.0)
+	instance.call("_hit_obstacle", "SMOKE TEST WIPEOUT")
+	if str(instance.get("game_state")) != "CRASH_SEQUENCE" or instance.get("wipeout_layer") == null or not bool(skater.get("bailed_state")):
+		push_error("RUNNER_SMOKE_FAILED: final life did not start the authored fall and wipeout screen")
+		quit(1)
+		return
+	await create_timer(2.85).timeout
+	var game_over_panel := instance.get("game_over_overlay") as Control
+	if str(instance.get("game_state")) != "GAME_OVER" or game_over_panel == null or not game_over_panel.visible:
+		push_error("RUNNER_SMOKE_FAILED: wipeout sequence did not resolve into the game-over summary")
+		quit(1)
+		return
+	print("RUNNER_SMOKE_OK: isometric camera, 3-lane runner, timed traversal features, lower Ollie, boardslide, detailed pedestrian, compact arms and wipeout sequence")
 	quit(0)
 
 # CI validation marker: compile runner pose and generated district tests.

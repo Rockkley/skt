@@ -145,6 +145,21 @@ func advance(delta: float, speed: float, difficulty_value: float) -> void:
 			continue
 		var direction := float(pedestrian.get_meta("move_direction", 1.0))
 		pedestrian.position.x += direction * (2.55 + difficulty * 0.75) * delta
+		var walk_clock := float(pedestrian.get_meta("walk_clock", 0.0)) + delta * 7.0
+		pedestrian.set_meta("walk_clock", walk_clock)
+		var walk_swing := sin(walk_clock) * 0.22
+		var left_leg := pedestrian.get_node_or_null("FallPivot/WalkLeftLeg") as Node3D
+		var right_leg := pedestrian.get_node_or_null("FallPivot/WalkRightLeg") as Node3D
+		var left_arm := pedestrian.get_node_or_null("FallPivot/WalkLeftArm") as Node3D
+		var right_arm := pedestrian.get_node_or_null("FallPivot/WalkRightArm") as Node3D
+		if is_instance_valid(left_leg):
+			left_leg.rotation.z = walk_swing
+		if is_instance_valid(right_leg):
+			right_leg.rotation.z = -walk_swing
+		if is_instance_valid(left_arm):
+			left_arm.rotation.z = -walk_swing * 0.55
+		if is_instance_valid(right_arm):
+			right_arm.rotation.z = walk_swing * 0.55
 		if pedestrian.position.x > 3.55:
 			pedestrian.position.x = 3.55
 			pedestrian.set_meta("move_direction", -1.0)
@@ -317,7 +332,7 @@ func _add_stair_alternative(root: Node3D, marker: Node3D, carrier: Node3D, lane_
 	var rail_center_z := (STAIR_ENTRY_EDGE_Z + (STAIR_ENTRY_EDGE_Z - STAIR_RUN_LENGTH)) * 0.5
 	var grind_rail := Node3D.new()
 	grind_rail.name = "StairGrindRail"
-	grind_rail.position = Vector3(lane_x, -0.82, rail_center_z)
+	grind_rail.position = Vector3(lane_x, 0.08, rail_center_z)
 	grind_rail.set_meta("grind_half_length", rail_length * 0.5)
 	grind_rail.set_meta("grind_trigger_range", rail_length * 0.5 + 0.55)
 	grind_rail.set_meta("is_stair_grind_rail", true)
@@ -327,8 +342,9 @@ func _add_stair_alternative(root: Node3D, marker: Node3D, carrier: Node3D, lane_
 	_box(grind_rail, Vector3(0.11, 0.11, rail_length), Vector3.ZERO, grind_metal, Vector3(rail_angle, 0.0, 0.0))
 	for support_z in [-2.15, 0.0, 2.15]:
 		var rail_offset_y: float = -sin(rail_angle) * float(support_z)
-		_box(grind_rail, Vector3(0.13, 0.48, 0.13), Vector3(0.0, rail_offset_y - 0.24, support_z), metal)
-		_box(grind_rail, Vector3(0.34, 0.06, 0.30), Vector3(0.0, rail_offset_y - 0.51, support_z), metal)
+		# Tall steel stanchions hold the handrail roughly 0.9 m above each tread.
+		_box(grind_rail, Vector3(0.14, 1.30, 0.14), Vector3(0.0, rail_offset_y - 0.65, support_z), metal)
+		_box(grind_rail, Vector3(0.42, 0.07, 0.34), Vector3(0.0, rail_offset_y - 1.27, support_z), metal)
 	obstacle_records.append({"node": grind_rail, "chunk": carrier, "lane": lane_index, "kind": "rail"})
 
 func _cut_road_for_stair_drop(content: Node3D, root_local_z: float) -> void:
@@ -556,7 +572,7 @@ func get_approaching_traversal_type() -> String:
 		return ""
 	var marker_z := marker.global_position.z
 	if feature_type == "pit":
-		return "pit" if marker_z >= -6.2 and marker_z <= -5.0 else ""
+		return "pit" if marker_z >= -9.2 and marker_z <= -4.5 else ""
 	return "stairs" if marker_z >= -7.5 and marker_z <= -4.2 else ""
 
 func is_super_jump_approaching() -> bool:
@@ -1071,24 +1087,12 @@ func _add_obstacle(parent: Node3D, lane: int, z: float, kind: String) -> void:
 			record_lane = -1
 			root.position.x = rng.randf_range(-3.3, 3.3)
 			root.set_meta("move_direction", -1.0 if rng.randf() < 0.5 else 1.0)
+			root.set_meta("walk_clock", rng.randf_range(0.0, TAU))
 			var pivot := Node3D.new()
 			pivot.name = "FallPivot"
 			pivot.position.y = 1.0
 			root.add_child(pivot)
-			_box(pivot, Vector3(0.54, 0.70, 0.30), Vector3(0.0, -0.02, 0.0), violet, Vector3(0.0, 0.0, -0.08))
-			_box(pivot, Vector3(0.58, 0.12, 0.34), Vector3(0.0, 0.31, -0.015), gold)
-			var head := SphereMesh.new()
-			head.radius = 0.20
-			head.height = 0.40
-			_mesh(pivot, head, curb, Vector3(0.0, 0.52, 0.0))
-			_cylinder(pivot, 0.15, 0.11, Vector3(0.0, 0.70, 0.0), brick)
-			_cylinder(pivot, 0.09, 0.16, Vector3(0.0, 0.60, 0.15), coral)
-			for arm_side in [-1.0, 1.0]:
-				_cylinder(pivot, 0.065, 0.52, Vector3(arm_side * 0.34, -0.06, 0.02), coral, Vector3(0.0, 0.0, arm_side * 0.38))
-			for leg_side in [-1.0, 1.0]:
-				_cylinder(pivot, 0.085, 0.46, Vector3(leg_side * 0.15, -0.56, 0.0), metal, Vector3(0.0, 0.0, leg_side * 0.06))
-				_cylinder(pivot, 0.075, 0.43, Vector3(leg_side * 0.16, -0.90, 0.0), gold)
-				_box(pivot, Vector3(0.14, 0.16, 0.28), Vector3(leg_side * 0.16, -1.16, -0.08), metal)
+			_build_grandma_pedestrian(pivot)
 			_box(pivot, Vector3(0.26, 0.34, 0.16), Vector3(-0.43, -0.18, -0.12), brick)
 	if kind == "rail":
 		root.set_meta("grind_half_length", 2.0)
@@ -1097,6 +1101,122 @@ func _add_obstacle(parent: Node3D, lane: int, z: float, kind: String) -> void:
 	root.set_meta("kind", kind)
 	root.set_meta("resolved", false)
 	obstacle_records.append({"node": root, "chunk": parent.get_parent(), "lane": record_lane, "kind": kind})
+
+
+func _build_grandma_pedestrian(pivot: Node3D) -> void:
+	var coat := _mat(Color("#526b73"), 0.94)
+	var coat_trim := _mat(Color("#b9a58a"), 0.88)
+	var blouse := _mat(Color("#e8d8c2"), 0.96)
+	var skin := _mat(Color("#d7aa89"), 0.94)
+	var hair := _mat(Color("#aaa8a1"), 0.98)
+	var hair_shadow := _mat(Color("#777e80"), 0.98)
+	var skirt := _mat(Color("#665b70"), 0.96)
+	var stocking := _mat(Color("#c6b3a0"), 0.98)
+	var shoe := _mat(Color("#403b42"), 0.84)
+	var bag := _mat(Color("#8a5944"), 0.85)
+	var metal_trim := _mat(Color("#cfb47d"), 0.38, 0.56)
+
+	# Soft, layered torso and a modest cardigan with a visible blouse front.
+	var torso := CapsuleMesh.new()
+	torso.radius = 0.255
+	torso.height = 0.72
+	torso.radial_segments = 18
+	torso.rings = 8
+	_mesh(pivot, torso, coat, Vector3(0.0, -0.02, 0.0))
+	_box(pivot, Vector3(0.20, 0.45, 0.025), Vector3(0.0, 0.00, -0.242), blouse)
+	_box(pivot, Vector3(0.30, 0.055, 0.045), Vector3(0.0, 0.285, -0.235), coat_trim)
+	_box(pivot, Vector3(0.045, 0.42, 0.028), Vector3(0.0, -0.01, -0.263), coat_trim)
+	for button_y in [0.15, 0.04, -0.07, -0.18]:
+		_cylinder(pivot, 0.018, 0.018, Vector3(0.0, button_y, -0.283), metal_trim, Vector3(PI * 0.5, 0.0, 0.0))
+	# A long, slightly flared skirt gives the figure a recognisable older-woman silhouette.
+	var skirt_mesh := CylinderMesh.new()
+	skirt_mesh.top_radius = 0.22
+	skirt_mesh.bottom_radius = 0.35
+	skirt_mesh.height = 0.54
+	skirt_mesh.radial_segments = 18
+	_mesh(pivot, skirt_mesh, skirt, Vector3(0.0, -0.56, 0.0))
+	for pleat in range(7):
+		var pleat_x := -0.24 + float(pleat) * 0.08
+		_box(pivot, Vector3(0.012, 0.38, 0.012), Vector3(pleat_x, -0.56, -0.327), coat_trim)
+
+	# Neck, face, cheeks, silver hair, low bun and fine facial features.
+	_cylinder(pivot, 0.085, 0.16, Vector3(0.0, 0.385, 0.0), skin)
+	var face := SphereMesh.new()
+	face.radius = 0.185
+	face.height = 0.37
+	face.radial_segments = 20
+	face.rings = 12
+	_mesh(pivot, face, skin, Vector3(0.0, 0.535, -0.025))
+	var hair_cap := SphereMesh.new()
+	hair_cap.radius = 0.205
+	hair_cap.height = 0.40
+	hair_cap.radial_segments = 18
+	hair_cap.rings = 10
+	var cap_node := _mesh(pivot, hair_cap, hair, Vector3(0.0, 0.625, 0.015))
+	cap_node.scale = Vector3(1.02, 0.78, 1.08)
+	var back_hair := SphereMesh.new()
+	back_hair.radius = 0.17
+	back_hair.height = 0.30
+	_mesh(pivot, back_hair, hair_shadow, Vector3(0.0, 0.48, 0.115))
+	var bun := SphereMesh.new()
+	bun.radius = 0.105
+	bun.height = 0.21
+	_mesh(pivot, bun, hair, Vector3(0.0, 0.57, 0.205))
+	for face_side in [-1.0, 1.0]:
+		var curl := SphereMesh.new()
+		curl.radius = 0.075
+		curl.height = 0.15
+		_mesh(pivot, curl, hair, Vector3(face_side * 0.16, 0.55, 0.07))
+		var eye := SphereMesh.new()
+		eye.radius = 0.021
+		eye.height = 0.035
+		_mesh(pivot, eye, hair_shadow, Vector3(face_side * 0.068, 0.55, -0.195))
+		var cheek := SphereMesh.new()
+		cheek.radius = 0.045
+		cheek.height = 0.055
+		_mesh(pivot, cheek, blouse, Vector3(face_side * 0.105, 0.48, -0.158))
+	# Nose, mouth and round spectacles.
+	var nose := SphereMesh.new()
+	nose.radius = 0.026
+	nose.height = 0.05
+	_mesh(pivot, nose, skin, Vector3(0.0, 0.515, -0.211))
+	_box(pivot, Vector3(0.065, 0.012, 0.012), Vector3(0.0, 0.445, -0.197), hair_shadow)
+	_box(pivot, Vector3(0.23, 0.018, 0.018), Vector3(0.0, 0.585, -0.203), metal_trim)
+	_box(pivot, Vector3(0.018, 0.075, 0.018), Vector3(0.0, 0.545, -0.205), metal_trim)
+	# Sleeves are parented to shoulder pivots for the walking counter-swing.
+	for arm_side in [-1.0, 1.0]:
+		var arm := Node3D.new()
+		arm.name = "WalkLeftArm" if arm_side < 0.0 else "WalkRightArm"
+		arm.position = Vector3(arm_side * 0.285, 0.18, 0.0)
+		pivot.add_child(arm)
+		_cylinder(arm, 0.095, 0.38, Vector3(arm_side * 0.015, -0.18, 0.0), coat, Vector3(0.0, 0.0, arm_side * 0.10))
+		_cylinder(arm, 0.072, 0.31, Vector3(arm_side * 0.045, -0.47, -0.035), blouse, Vector3(0.0, 0.0, -arm_side * 0.16))
+		var hand := SphereMesh.new()
+		hand.radius = 0.07
+		hand.height = 0.13
+		_mesh(arm, hand, skin, Vector3(arm_side * 0.06, -0.64, -0.04))
+		# Cuffs and cardigan seam.
+		_cylinder(arm, 0.075, 0.07, Vector3(arm_side * 0.05, -0.43, -0.03), coat_trim, Vector3(0.0, 0.0, -arm_side * 0.16))
+	# Two legs beneath the skirt, with articulated knees and sensible shoes.
+	for leg_side in [-1.0, 1.0]:
+		var leg := Node3D.new()
+		leg.name = "WalkLeftLeg" if leg_side < 0.0 else "WalkRightLeg"
+		leg.position = Vector3(leg_side * 0.14, -0.79, 0.015)
+		pivot.add_child(leg)
+		_cylinder(leg, 0.075, 0.42, Vector3(0.0, -0.02, 0.0), stocking)
+		_cylinder(leg, 0.068, 0.35, Vector3(0.0, -0.31, -0.005), stocking)
+		var shoe_mesh := CapsuleMesh.new()
+		shoe_mesh.radius = 0.075
+		shoe_mesh.height = 0.23
+		shoe_mesh.radial_segments = 12
+		var shoe_node := _mesh(leg, shoe_mesh, shoe, Vector3(0.0, -0.50, -0.065))
+		shoe_node.rotation.x = PI * 0.5
+	# Shoulder strap and small structured handbag on her left side.
+	_cylinder(pivot, 0.025, 0.77, Vector3(-0.34, -0.10, -0.02), bag, Vector3(0.0, 0.0, -0.48))
+	_box(pivot, Vector3(0.30, 0.30, 0.18), Vector3(-0.43, -0.31, -0.04), bag)
+	_box(pivot, Vector3(0.32, 0.045, 0.20), Vector3(-0.43, -0.15, -0.04), coat_trim)
+	_box(pivot, Vector3(0.065, 0.08, 0.025), Vector3(-0.43, -0.31, -0.145), metal_trim)
+
 
 func _add_coin_line(parent: Node3D, lane: int, start_z: float, count: int) -> void:
 	for index in range(count):
