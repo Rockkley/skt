@@ -559,6 +559,28 @@ func _process(_delta: float) -> void:
 		_apply_authored_skate_animation_pose()
 		_apply_runner_skate_overlays()
 		_apply_air_trick_pose()
+		if runner_mode_active:
+			_apply_runner_compact_arm_pose()
+
+
+func _apply_runner_compact_arm_pose() -> void:
+	if not using_imported_hero or not is_instance_valid(hero_skeleton):
+		return
+	# The imported rig's neutral arm rest is a broad T-pose. Rotate the upper
+	# arms down toward the torso after all clip/trick overlays have run, so
+	# no animation frame can re-open the arms into the exaggerated balance pose.
+	var airborne := not runner_grounded
+	var crouch := clampf(runner_crouch, 0.0, 1.0)
+	var arm_drop := 1.05 - crouch * 0.06
+	if airborne:
+		arm_drop = 0.93
+	if grinding:
+		arm_drop = 0.98
+	var elbow_bend := -0.16 if not airborne else -0.22
+	_set_hero_bone_pose("leftarm", Vector3(-0.08, -0.025, -arm_drop), 1.0)
+	_set_hero_bone_pose("rightarm", Vector3(-0.08, 0.025, arm_drop), 1.0)
+	_set_hero_bone_pose("leftforearm", Vector3(elbow_bend, 0.0, -0.06), 1.0)
+	_set_hero_bone_pose("rightforearm", Vector3(elbow_bend, 0.0, 0.06), 1.0)
 
 func finish_runner_trick() -> void:
 	# Compute the exact completed trick orientation from its authored parameters.
@@ -1926,6 +1948,12 @@ func _update_pose(delta: float, grounded: bool) -> void:
 				board.position.y = 0.14
 				if is_instance_valid(skater_visual):
 					skater_visual.rotation.z = lerpf(skater_visual.rotation.z, -0.12, 0.18)
+			"BOARDSLIDE":
+				# Board deck is perpendicular to the rail; the trucks slide sideways.
+				board.rotation = Vector3(0.015 + grind_phase * 0.18, PI * 0.5 + grind_phase * 0.24, 0.0)
+				board.position.y = 0.16
+				if is_instance_valid(skater_visual):
+					skater_visual.rotation.z = lerpf(skater_visual.rotation.z, 0.025, 0.18)
 			_:
 				board.rotation = Vector3(0.0, 0.0, grind_phase)
 				board.position.y = 0.16
