@@ -281,8 +281,8 @@ func _run_runner_smoke() -> void:
 		quit(1)
 		return
 
-	if str(staircase_world.get("next_traversal_kind")) != "pit":
-		push_error("RUNNER_SMOKE_FAILED: staircase event did not schedule a pit as the next special feature")
+	if str(staircase_world.get("next_traversal_kind")) != "stairs":
+		push_error("RUNNER_SMOKE_FAILED: staircase event did not schedule another staircase as the next special feature")
 		quit(1)
 		return
 	var drop_content := staircase.get_parent() as Node3D
