@@ -121,6 +121,23 @@ func _run_runner_smoke() -> void:
 		push_error("RUNNER_SMOKE_FAILED: runner skeletal pose bones are unavailable")
 		quit(1)
 		return
+
+	if not hero_bones.has("leftarm") or not hero_bones.has("rightarm"):
+		push_error("RUNNER_SMOKE_FAILED: runner arm bones are unavailable")
+		quit(1)
+		return
+	skater.set("runner_grounded", true)
+	skater.call("_apply_runner_compact_arm_pose")
+	var left_arm_index := int(hero_bones["leftarm"])
+	var right_arm_index := int(hero_bones["rightarm"])
+	var left_arm_rest := hero_skeleton.get_bone_rest(left_arm_index).basis.get_rotation_quaternion()
+	var right_arm_rest := hero_skeleton.get_bone_rest(right_arm_index).basis.get_rotation_quaternion()
+	var left_arm_expected := left_arm_rest * Quaternion.from_euler(Vector3(-0.08, -0.025, -1.05))
+	var right_arm_expected := right_arm_rest * Quaternion.from_euler(Vector3(-0.08, 0.025, 1.05))
+	if hero_skeleton.get_bone_pose_rotation(left_arm_index).dot(left_arm_expected) < 0.999 or hero_skeleton.get_bone_pose_rotation(right_arm_index).dot(right_arm_expected) < 0.999:
+		push_error("RUNNER_SMOKE_FAILED: compact skating arm pose was not applied after animation retargeting")
+		quit(1)
+		return
 	var hips_index := int(hero_bones["hips"])
 	var hips_rest_y := hero_skeleton.get_bone_rest(hips_index).origin.y
 	skater.set("runner_grounded", true)
@@ -654,7 +671,22 @@ func _run_runner_smoke() -> void:
 		push_error("RUNNER_SMOKE_FAILED: automatic forward run did not advance")
 		quit(1)
 		return
-	print("RUNNER_SMOKE_OK: isometric camera, endless chunks, 3-lane movement, auto-run, ollie, air tricks and scoring")
+
+	# The last life triggers a brief authored fall and bespoke wipeout overlay,
+	# then transitions to the standard run-over summary.
+	instance.set("lives", 1)
+	instance.set("invulnerability_timer", 0.0)
+	instance.call("_hit_obstacle", "SMOKE TEST WIPEOUT")
+	if str(instance.get("game_state")) != "CRASH_SEQUENCE" or instance.get("wipeout_layer") == null or not bool(skater.get("bailed_state")):
+		push_error("RUNNER_SMOKE_FAILED: final life did not start the authored fall and wipeout screen")
+		quit(1)
+		return
+	await create_timer(2.85).timeout
+	if str(instance.get("game_state")) != "GAME_OVER" or not bool(instance.get("game_over_overlay").visible):
+		push_error("RUNNER_SMOKE_FAILED: wipeout sequence did not resolve into the game-over summary")
+		quit(1)
+		return
+	print("RUNNER_SMOKE_OK: isometric camera, 3-lane runner, timed traversal features, lower Ollie, boardslide, detailed pedestrian, compact arms and wipeout sequence")
 	quit(0)
 
 # CI validation marker: compile runner pose and generated district tests.
