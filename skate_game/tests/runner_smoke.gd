@@ -437,10 +437,56 @@ func _run_runner_smoke() -> void:
 	var mutable_obstacles: Array = world.call("get_obstacle_records")
 	mutable_obstacles.append({"node": fake_rail, "chunk": world, "lane": 1, "kind": "rail"})
 	instance.call("_check_obstacles")
-	if float(instance.get("grind_timer")) <= 0.0 or int(instance.get("lives")) != lives_before_rail:
-		push_error("RUNNER_SMOKE_FAILED: valid rail jump caused damage instead of entering grind")
+	if float(instance.get("grind_timer")) <= 0.0 or int(instance.get("lives")) != lives_before_rail or instance.get("current_grind_rail") != fake_rail:
+		push_error("RUNNER_SMOKE_FAILED: valid rail jump caused damage instead of mounting the rail")
 		quit(1)
 		return
+
+	# A grind ends when the back of the rail has passed the skater, then
+	# performs a short controlled dismount instead of sticking in the air.
+	fake_rail.global_position.z = 2.25
+	instance.call("_update_grind", 0.016)
+	if float(instance.get("grind_timer")) > 0.0 or float(instance.get("grind_exit_timer")) <= 0.0 or bool(skater.get("grinding")):
+		push_error("RUNNER_SMOKE_FAILED: grind did not release when the rail passed")
+		quit(1)
+		return
+	for grind_exit_frame in range(16):
+		instance.call("_update_grind", 0.016)
+	if float(instance.get("grind_exit_timer")) > 0.001 or float(skater.position.y) > float(instance.get("ground_height_offset")) + 0.04:
+		push_error("RUNNER_SMOKE_FAILED: controlled grind dismount did not settle onto the street")
+		quit(1)
+		return
+
+	# A jump that clears the bar from above must not be punished or mounted;
+	# a low collision still causes damage.
+	var high_rail := Node3D.new()
+	high_rail.position = Vector3(0.0, 0.0, 0.0)
+	instance.add_child(high_rail)
+	mutable_obstacles.append({"node": high_rail, "chunk": world, "lane": 1, "kind": "rail"})
+	instance.set("jump_active", true)
+	instance.set("jump_height", 1.60)
+	var lives_before_high_clear := int(instance.get("lives"))
+	instance.call("_check_obstacles")
+	if int(instance.get("lives")) != lives_before_high_clear or float(instance.get("grind_timer")) > 0.0:
+		push_error("RUNNER_SMOKE_FAILED: high ollie over a rail incorrectly caused damage or mounted")
+		quit(1)
+		return
+
+	var low_rail := Node3D.new()
+	low_rail.position = Vector3(0.0, 0.0, 0.0)
+	instance.add_child(low_rail)
+	mutable_obstacles.append({"node": low_rail, "chunk": world, "lane": 1, "kind": "rail"})
+	instance.set("jump_active", true)
+	instance.set("jump_height", 0.05)
+	instance.set("invulnerability_timer", 0.0)
+	var lives_before_low_hit := int(instance.get("lives"))
+	instance.call("_check_obstacles")
+	if int(instance.get("lives")) != lives_before_low_hit - 1:
+		push_error("RUNNER_SMOKE_FAILED: low rail contact did not register a collision")
+		quit(1)
+		return
+	instance.set("jump_active", false)
+	instance.set("jump_height", 0.0)
 	var camera := instance.get("camera") as Camera3D
 	if camera == null or camera.projection != Camera3D.PROJECTION_ORTHOGONAL:
 		push_error("RUNNER_SMOKE_FAILED: orthographic isometric camera is missing")
