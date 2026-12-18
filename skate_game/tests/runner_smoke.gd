@@ -256,7 +256,10 @@ func _run_runner_smoke() -> void:
 	var first_run_seed := int(world.get("run_seed"))
 	var nearest_initial_obstacle := -INF
 	for record in world.call("get_obstacle_records"):
-		if str(record.get("kind", "")) == "super_jump":
+		var initial_kind := str(record.get("kind", ""))
+		# Moving sidewalk crossings clear the opening lanes before they can
+		# reach the player; they are ambient traffic, not fixed lane obstacles.
+		if initial_kind in ["super_jump", "pedestrian", "rolling_stroller"]:
 			continue
 		var obstacle_node := record.get("node") as Node3D
 		if is_instance_valid(obstacle_node):
