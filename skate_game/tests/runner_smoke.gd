@@ -46,32 +46,123 @@ func _run_runner_smoke() -> void:
 		quit(1)
 		return
 	var grandma_preview := Node3D.new()
+	var grandma_pivot := Node3D.new()
+	grandma_pivot.name = "FallPivot"
+	grandma_pivot.position.y = 1.0
+	grandma_preview.add_child(grandma_pivot)
 	instance.add_child(grandma_preview)
-	world.call("_build_grandma_pedestrian", grandma_preview)
-	var grandma_meshes := grandma_preview.find_children("*", "MeshInstance3D", true, false)
-	if grandma_meshes.size() < 28 or grandma_preview.get_node_or_null("WalkLeftLeg") == null or grandma_preview.get_node_or_null("WalkRightArm") == null:
+	world.call("_build_grandma_pedestrian", grandma_pivot)
+	var grandma_meshes := grandma_pivot.find_children("*", "MeshInstance3D", true, false)
+	if grandma_meshes.size() < 28 or grandma_pivot.get_node_or_null("WalkLeftLeg") == null or grandma_pivot.get_node_or_null("WalkRightArm") == null:
 		push_error("RUNNER_SMOKE_FAILED: detailed walking grandmother model is incomplete")
 		quit(1)
 		return
 	grandma_preview.queue_free()
-	var mother_root := Node3D.new()
-	var mother_pivot := Node3D.new()
-	mother_pivot.name = "FallPivot"
-	mother_pivot.position.y = 1.0
-	mother_root.add_child(mother_pivot)
-	instance.add_child(mother_root)
-	world.call("_build_mother_with_stroller", mother_root, mother_pivot)
-	var stroller := mother_root.get_node_or_null("Stroller") as Node3D
-	var stroller_wheels := stroller.find_children("StrollerWheel*", "MeshInstance3D", true, false) if is_instance_valid(stroller) else []
-	if stroller == null or stroller_wheels.size() != 4 or mother_pivot.get_node_or_null("WalkLeftLeg") == null or mother_pivot.get_node_or_null("WalkRightArm") == null:
-		push_error("RUNNER_SMOKE_FAILED: mother-with-stroller model is incomplete")
+	var stroller_preview := Node3D.new()
+	instance.add_child(stroller_preview)
+	world.call("_build_rolling_stroller", stroller_preview)
+	var stroller_wheels := stroller_preview.find_children("StrollerWheel*", "MeshInstance3D", true, false)
+	if stroller_wheels.size() != 4 or stroller_preview.find_children("*", "MeshInstance3D", true, false).size() < 16:
+		push_error("RUNNER_SMOKE_FAILED: standalone rolling stroller is missing its carriage, frame or four wheels")
 		quit(1)
 		return
-	mother_root.queue_free()
+	if stroller_preview.get_node_or_null("WalkLeftLeg") != null or stroller_preview.get_node_or_null("Mother") != null:
+		push_error("RUNNER_SMOKE_FAILED: stroller still contains an attached mother model")
+		quit(1)
+		return
+	stroller_preview.queue_free()
+	var crossing_counts := {"pedestrian": 0, "rolling_stroller": 0}
+	for obstacle_record in obstacle_records:
+		var crossing_kind := str(obstacle_record.get("kind", ""))
+		if crossing_counts.has(crossing_kind):
+			crossing_counts[crossing_kind] += 1
+	if crossing_counts["pedestrian"] == 0 or crossing_counts["rolling_stroller"] == 0:
+		push_error("RUNNER_SMOKE_FAILED: generated chunks did not alternate grandma and standalone stroller crossings")
+		quit(1)
+		return
+
+	# Verify a grandmother crosses every lane in one direction, without turning
+	# back, and that the separate stroller does the same with rolling wheels.
+	var crossing_test_grandma := Node3D.new()
+	var crossing_test_pivot := Node3D.new()
+	crossing_test_pivot.name = "FallPivot"
+	crossing_test_pivot.position.y = 1.0
+	crossing_test_grandma.add_child(crossing_test_pivot)
+	world.add_child(crossing_test_grandma)
+	world.call("_build_grandma_pedestrian", crossing_test_pivot)
+	crossing_test_grandma.position.x = -7.45
+	crossing_test_grandma.set_meta("move_direction", 1.0)
+	crossing_test_grandma.set_meta("crossing_end_x", 7.45)
+	crossing_test_grandma.set_meta("crossing_speed", 5.1)
+	crossing_test_grandma.set_meta("crossing_finished", false)
+	crossing_test_grandma.set_meta("walk_clock", 0.0)
+	world.call("get_obstacle_records").append({"node": crossing_test_grandma, "chunk": world, "lane": -1, "kind": "pedestrian"})
+	world.call("advance", 2.0, 0.0, 0.0)
+	if crossing_test_grandma.position.x < 2.6 or float(crossing_test_grandma.get_meta("move_direction")) != 1.0 or bool(crossing_test_grandma.get_meta("crossing_finished")):
+		push_error("RUNNER_SMOKE_FAILED: grandmother did not cross left, centre and right lanes continuously")
+		quit(1)
+		return
+	world.call("advance", 1.0, 0.0, 0.0)
+	if not bool(crossing_test_grandma.get_meta("crossing_finished")) or crossing_test_grandma.visible:
+		push_error("RUNNER_SMOKE_FAILED: grandmother did not finish at the far sidewalk edge")
+		quit(1)
+		return
+	crossing_test_grandma.queue_free()
+
+	var crossing_test_stroller_root := Node3D.new()
+	var crossing_test_stroller_pivot := Node3D.new()
+	crossing_test_stroller_pivot.name = "FallPivot"
+	crossing_test_stroller_root.add_child(crossing_test_stroller_pivot)
+	world.add_child(crossing_test_stroller_root)
+	world.call("_build_rolling_stroller", crossing_test_stroller_pivot)
+	var moving_stroller_wheels := crossing_test_stroller_pivot.find_children("StrollerWheel*", "MeshInstance3D", true, false)
+	crossing_test_stroller_root.position.x = 7.45
+	crossing_test_stroller_root.set_meta("move_direction", -1.0)
+	crossing_test_stroller_root.set_meta("crossing_end_x", -7.45)
+	crossing_test_stroller_root.set_meta("crossing_speed", 5.1)
+	crossing_test_stroller_root.set_meta("crossing_finished", false)
+	world.call("get_obstacle_records").append({"node": crossing_test_stroller_root, "chunk": world, "lane": -1, "kind": "rolling_stroller"})
+	var first_wheel := moving_stroller_wheels[0] as Node3D
+	var wheel_rotation_before := first_wheel.transform.basis.get_rotation_quaternion()
+	world.call("advance", 2.0, 0.0, 0.0)
+	var wheel_rotation_after := first_wheel.transform.basis.get_rotation_quaternion()
+	if crossing_test_stroller_root.position.x > -2.6 or float(crossing_test_stroller_root.get_meta("move_direction")) != -1.0 or wheel_rotation_before.angle_to(wheel_rotation_after) < 0.10:
+		push_error("RUNNER_SMOKE_FAILED: standalone stroller did not roll across the road from its random starting side")
+		quit(1)
+		return
+	world.call("advance", 1.0, 0.0, 0.0)
+	if not bool(crossing_test_stroller_root.get_meta("crossing_finished")) or crossing_test_stroller_root.visible:
+		push_error("RUNNER_SMOKE_FAILED: stroller reversed instead of finishing its one-way crossing")
+		quit(1)
+		return
+	crossing_test_stroller_root.queue_free()
 	var road_concrete := world.get("concrete") as StandardMaterial3D
 	var road_sidewalk := world.get("sidewalk") as StandardMaterial3D
-	if road_concrete == null or road_concrete.albedo_texture == null or road_concrete.albedo_texture.get_width() < 512 or road_sidewalk == null or road_sidewalk.albedo_texture == null or road_sidewalk.albedo_texture.get_width() < 384:
-		push_error("RUNNER_SMOKE_FAILED: visibly detailed road and sidewalk textures are not assigned")
+	var road_pavers := world.get("pavers") as StandardMaterial3D
+	var road_plaza := world.get("plaza_surface") as StandardMaterial3D
+	var road_skatepark := world.get("skatepark_surface") as StandardMaterial3D
+	var visible_surface_materials: Array[StandardMaterial3D] = [road_concrete, road_sidewalk, road_pavers, road_plaza, road_skatepark]
+	for surface_material in visible_surface_materials:
+		if surface_material == null or surface_material.albedo_texture == null or surface_material.albedo_texture.get_width() < 384:
+			push_error("RUNNER_SMOKE_FAILED: a live road/sidewalk surface is missing its high-resolution texture")
+			quit(1)
+			return
+	var concrete_image := road_concrete.albedo_texture.get_image()
+	var darkest_sample := 1.0
+	var lightest_sample := 0.0
+	for sample_y in range(0, concrete_image.get_height(), 48):
+		for sample_x in range(0, concrete_image.get_width(), 48):
+			var luminance := concrete_image.get_pixel(sample_x, sample_y).r
+			darkest_sample = minf(darkest_sample, luminance)
+			lightest_sample = maxf(lightest_sample, luminance)
+	if lightest_sample - darkest_sample < 0.34:
+		push_error("RUNNER_SMOKE_FAILED: road texture contrast is too weak to read on the pavement")
+		quit(1)
+		return
+	var first_road_chunk := chunks[0] as Node3D
+	var road_detail_group := first_road_chunk.find_child("RoadSurfaceDetails", true, false) as Node3D
+	if road_detail_group == null or road_detail_group.find_children("*", "MeshInstance3D", true, false).size() < 30:
+		push_error("RUNNER_SMOKE_FAILED: road surface lacks visible tile joints and repair patches")
 		quit(1)
 		return
 	for obstacle_record in obstacle_records:
@@ -114,7 +205,11 @@ func _run_runner_smoke() -> void:
 		push_error("RUNNER_SMOKE_FAILED: ordinary Ollie did not use the original 0.72s / 0.94m jump")
 		quit(1)
 		return
-	instance.call("_process", 0.18)
+	if float(instance.get("jump_clock")) >= 0.0 or float(instance.get("jump_height")) > 0.001:
+		push_error("RUNNER_SMOKE_FAILED: Ollie did not begin with a grounded preload")
+		quit(1)
+		return
+	instance.call("_process", 0.31)
 	var regular_ollie_peak_sample := float(instance.get("jump_height"))
 	var skater_world_y := skater.global_position.y
 	var visible_rig_world_y := (instance.get("skater_visual") as Node3D).global_position.y
@@ -549,6 +644,11 @@ func _run_runner_smoke() -> void:
 		push_error("RUNNER_SMOKE_FAILED: ollie input failed")
 		quit(1)
 		return
+	instance.call("_process", 0.20)
+	if float(instance.get("jump_clock")) < 0.045 or float(instance.get("jump_height")) <= 0.0:
+		push_error("RUNNER_SMOKE_FAILED: tricks became available before the tail pop / airtime")
+		quit(1)
+		return
 	var directions := [
 		{"delta": Vector2(-80.0, 0.0), "name": "POP SHOVE-IT"},
 		{"delta": Vector2(80.0, 0.0), "name": "KICKFLIP"},
@@ -671,7 +771,16 @@ func _run_runner_smoke() -> void:
 		quit(1)
 		return
 	var skateboard := skater.get("board") as Node3D
-	if skateboard == null or skateboard.visible:
+	var skateboard_spin := skater.get("board_spin") as Node3D
+	if skateboard == null or skateboard_spin == null:
+		push_error("RUNNER_SMOKE_FAILED: skateboard or its independent rotation pivot is missing")
+		quit(1)
+		return
+	if absf(skateboard.rotation.y - PI * 0.5) > 0.02 or skateboard_spin.rotation.length() > 0.02:
+		push_error("RUNNER_SMOKE_FAILED: skateboard pivot does not preserve the X-longitudinal axis mapping")
+		quit(1)
+		return
+	if skateboard.visible:
 		push_error("RUNNER_SMOKE_FAILED: final wipeout did not hide the attached skateboard before restart")
 		quit(1)
 		return
@@ -689,6 +798,60 @@ func _run_runner_smoke() -> void:
 		push_error("RUNNER_SMOKE_FAILED: restart did not restore the board on the ground and the rider's normal stance")
 		quit(1)
 		return
+	# The board-local contract is X=flip, Y=shove/yaw. Check the
+	# completed rotations independently of the humanoid skeleton retarget.
+	skater.set("steering_yaw", 0.0)
+	skater.set("trick_spin", 0.0)
+	skater.set("trick_flip", 1.0)
+	skater.set("trick_shove", 0.0)
+	var kickflip_rotation: Quaternion = skater.call("_get_runner_trick_board_rotation", 1.0)
+	if absf(kickflip_rotation.dot(Quaternion.IDENTITY)) < 0.999:
+		push_error("RUNNER_SMOKE_FAILED: kickflip did not complete a full 360-degree roll around board-local X")
+		quit(1)
+		return
+	skater.set("trick_flip", -1.0)
+	var heelflip_rotation: Quaternion = skater.call("_get_runner_trick_board_rotation", 1.0)
+	if absf(heelflip_rotation.dot(Quaternion.IDENTITY)) < 0.999:
+		push_error("RUNNER_SMOKE_FAILED: heelflip did not complete a full reverse roll around board-local X")
+		quit(1)
+		return
+	skater.set("trick_flip", 0.0)
+	skater.set("trick_shove", 0.5)
+	var shove_rotation: Quaternion = skater.call("_get_runner_trick_board_rotation", 1.0)
+	if absf(shove_rotation.dot(Quaternion(Vector3.UP, PI))) < 0.999:
+		push_error("RUNNER_SMOKE_FAILED: pop shove-it did not rotate 180 degrees around board-local Y")
+		quit(1)
+		return
+	skater.set("trick_flip", 1.0)
+	skater.set("trick_shove", 1.0)
+	var tre_mid_phase := 0.55
+	var tre_progress := smoothstep(0.20, 0.72, tre_mid_phase)
+	var tre_rotation: Quaternion = skater.call("_get_runner_trick_board_rotation", tre_mid_phase)
+	var tre_expected := Quaternion(Vector3.UP, TAU * tre_progress) * Quaternion(Vector3.RIGHT, TAU * tre_progress)
+	if absf(tre_rotation.dot(tre_expected)) < 0.999 or absf(tre_rotation.dot(Quaternion.IDENTITY)) > 0.98:
+		push_error("RUNNER_SMOKE_FAILED: 360 flip did not combine longitudinal X-flip with vertical Y-shove")
+		quit(1)
+		return
+	skater.set("trick_flip", 0.0)
+	skater.set("trick_shove", 0.0)
+
+	# A boardslide locks the deck at 90 degrees to the rail. A 50-50 grind
+	# keeps the deck parallel; only small roll corrections are allowed.
+	skater.set("grinding", true)
+	skater.set("current_grind_style", "BOARDSLIDE")
+	skater.call("_update_pose", 0.016, true)
+	if absf(skateboard_spin.rotation.y - PI * 0.5) > 0.04:
+		push_error("RUNNER_SMOKE_FAILED: boardslide did not lock the board at 90 degrees around local Y")
+		quit(1)
+		return
+	skater.set("current_grind_style", "50-50 GRIND")
+	skater.call("_update_pose", 0.016, true)
+	if absf(skateboard_spin.rotation.y) > 0.02:
+		push_error("RUNNER_SMOKE_FAILED: 50-50 grind incorrectly yawed the deck")
+		quit(1)
+		return
+	skater.set("grinding", false)
+
 	await create_timer(0.08).timeout
 	var skeleton := skater.get("hero_skeleton") as Skeleton3D
 	var bone_indices: Dictionary = skater.get("hero_bones")

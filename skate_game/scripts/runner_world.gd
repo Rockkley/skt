@@ -5,6 +5,8 @@ const CHUNK_COUNT := 7
 const RECYCLE_DISTANCE := CHUNK_LENGTH * 2.0
 const LANE_WIDTH := 2.72
 const LANE_X := [-LANE_WIDTH, 0.0, LANE_WIDTH]
+const CROSSING_EDGE_X := 7.45
+const CROSSING_SPEED := 5.0
 const STAIR_STEP_COUNT := 8
 const STAIR_STEP_HEIGHT := 0.22
 const STAIR_STEP_DEPTH := 0.72
@@ -121,49 +123,45 @@ func advance(delta: float, speed: float, difficulty_value: float) -> void:
 			coin.rotation.y += delta * 2.8
 			coin.rotation.z = sin(Time.get_ticks_msec() * 0.002 + coin.position.z) * 0.10
 	for record in obstacle_records:
-		var walker_kind := str(record.get("kind", ""))
-		if walker_kind not in ["pedestrian", "mother_stroller"]:
+		var crossing_kind := str(record.get("kind", ""))
+		if crossing_kind not in ["pedestrian", "rolling_stroller"]:
 			continue
-		var pedestrian := record.get("node") as Node3D
-		if not is_instance_valid(pedestrian) or bool(pedestrian.get_meta("falling", false)):
+		var crossing := record.get("node") as Node3D
+		if not is_instance_valid(crossing) or bool(crossing.get_meta("crossing_finished", false)) or bool(crossing.get_meta("falling", false)):
 			continue
-		var direction := float(pedestrian.get_meta("move_direction", 1.0))
-		# Walk across the sidewalk instead of oscillating in a tiny patch.
-		pedestrian.position.x += direction * (1.15 + difficulty * 0.12) * delta
-		var walk_clock := float(pedestrian.get_meta("walk_clock", 0.0)) + delta * 8.4
-		pedestrian.set_meta("walk_clock", walk_clock)
-		var walk_swing := sin(walk_clock) * 0.34
-		var fall_pivot := pedestrian.get_node_or_null("FallPivot") as Node3D
-		var left_leg := pedestrian.get_node_or_null("FallPivot/WalkLeftLeg") as Node3D
-		var right_leg := pedestrian.get_node_or_null("FallPivot/WalkRightLeg") as Node3D
-		var left_arm := pedestrian.get_node_or_null("FallPivot/WalkLeftArm") as Node3D
-		var right_arm := pedestrian.get_node_or_null("FallPivot/WalkRightArm") as Node3D
-		if is_instance_valid(left_leg):
-			left_leg.rotation.z = walk_swing
-		if is_instance_valid(right_leg):
-			right_leg.rotation.z = -walk_swing
-		var arm_swing := 0.08 if walker_kind == "mother_stroller" else 0.20
-		if is_instance_valid(left_arm):
-			left_arm.rotation.z = -walk_swing * arm_swing
-		if is_instance_valid(right_arm):
-			right_arm.rotation.z = walk_swing * arm_swing
-		if is_instance_valid(fall_pivot):
-			fall_pivot.position.y = 1.0 + absf(sin(walk_clock * 2.0)) * 0.018
-			fall_pivot.rotation.z = sin(walk_clock) * 0.012
-		if walker_kind == "mother_stroller":
-			for wheel in pedestrian.find_children("*", "MeshInstance3D", true, false):
-				if wheel.name.begins_with("StrollerWheel"):
-					wheel.rotation.x += direction * delta * 4.8
-		var walk_min := float(pedestrian.get_meta("walk_min_x", pedestrian.position.x - 0.65))
-		var walk_max := float(pedestrian.get_meta("walk_max_x", pedestrian.position.x + 0.65))
-		if pedestrian.position.x > walk_max:
-			pedestrian.position.x = walk_max
-			pedestrian.set_meta("move_direction", -1.0)
-			pedestrian.rotation.y = PI * 0.5
-		elif pedestrian.position.x < walk_min:
-			pedestrian.position.x = walk_min
-			pedestrian.set_meta("move_direction", 1.0)
-			pedestrian.rotation.y = -PI * 0.5
+		var direction := float(crossing.get_meta("move_direction", 1.0))
+		var crossing_speed := float(crossing.get_meta("crossing_speed", CROSSING_SPEED))
+		crossing.position.x += direction * crossing_speed * delta
+		if crossing_kind == "pedestrian":
+			var walk_clock := float(crossing.get_meta("walk_clock", 0.0)) + delta * 10.5
+			crossing.set_meta("walk_clock", walk_clock)
+			var walk_swing := sin(walk_clock) * 0.39
+			var fall_pivot := crossing.get_node_or_null("FallPivot") as Node3D
+			var left_leg := crossing.get_node_or_null("FallPivot/WalkLeftLeg") as Node3D
+			var right_leg := crossing.get_node_or_null("FallPivot/WalkRightLeg") as Node3D
+			var left_arm := crossing.get_node_or_null("FallPivot/WalkLeftArm") as Node3D
+			var right_arm := crossing.get_node_or_null("FallPivot/WalkRightArm") as Node3D
+			if is_instance_valid(left_leg):
+				left_leg.rotation.z = walk_swing
+			if is_instance_valid(right_leg):
+				right_leg.rotation.z = -walk_swing
+			if is_instance_valid(left_arm):
+				left_arm.rotation.z = -walk_swing * 0.30
+			if is_instance_valid(right_arm):
+				right_arm.rotation.z = walk_swing * 0.30
+			if is_instance_valid(fall_pivot):
+				fall_pivot.position.y = 1.0 + absf(sin(walk_clock * 2.0)) * 0.022
+				fall_pivot.rotation.z = sin(walk_clock) * 0.014
+		else:
+			for wheel in crossing.find_children("StrollerWheel*", "MeshInstance3D", true, false):
+				wheel.rotation.x += direction * delta * 5.5
+		var crossing_end_x := float(crossing.get_meta("crossing_end_x", -direction * CROSSING_EDGE_X))
+		var reached_end := crossing.position.x >= crossing_end_x if direction > 0.0 else crossing.position.x <= crossing_end_x
+		if reached_end:
+			crossing.position.x = crossing_end_x
+			crossing.set_meta("crossing_finished", true)
+			crossing.set_meta("resolved", true)
+			crossing.visible = false
 
 func get_obstacle_records() -> Array[Dictionary]:
 	return obstacle_records
@@ -567,30 +565,30 @@ func _build_materials() -> void:
 	asphalt = _mat(Color("#777b7d"), 0.94)
 	asphalt.albedo_texture = _build_asphalt_texture(512)
 	asphalt.uv1_triplanar = true
-	asphalt.uv1_scale = Vector3(2.8, 1.0, 5.5)
+	asphalt.uv1_scale = Vector3(1.65, 1.0, 3.1)
 	sidewalk = _mat(Color("#c0b9aa"), 0.94)
 	sidewalk.albedo_texture = _build_worn_concrete_texture(384, 72, true)
 	sidewalk.uv1_triplanar = true
-	sidewalk.uv1_scale = Vector3(2.0, 1.0, 3.8)
+	sidewalk.uv1_scale = Vector3(1.4, 1.0, 2.2)
 	pavers = _mat(Color("#a19a8d"), 0.91)
 	pavers.albedo_texture = _build_worn_concrete_texture(384, 74, true)
 	pavers.uv1_triplanar = true
-	pavers.uv1_scale = Vector3(3.2, 1.0, 4.8)
+	pavers.uv1_scale = Vector3(1.8, 1.0, 2.8)
 	plaza_surface = _mat(Color("#a8a28f"), 0.88)
-	plaza_surface.albedo_texture = _build_worn_concrete_texture(384, 75, false)
+	plaza_surface.albedo_texture = _build_worn_concrete_texture(512, 75, true)
 	plaza_surface.uv1_triplanar = true
-	plaza_surface.uv1_scale = Vector3(2.8, 1.0, 4.2)
+	plaza_surface.uv1_scale = Vector3(1.35, 1.0, 2.2)
 	skatepark_surface = _mat(Color("#92999a"), 0.86)
 	skatepark_surface.albedo_texture = asphalt.albedo_texture
 	skatepark_surface.uv1_triplanar = true
-	skatepark_surface.uv1_scale = Vector3(2.6, 1.0, 5.2)
+	skatepark_surface.uv1_scale = Vector3(1.65, 1.0, 3.0)
 	tile_joint = _mat(Color("#666b69"), 0.96)
 	curb = _mat(Color("#e1d6c2"), 0.86)
 	lane_paint = _mat(Color("#e7d8bb"), 0.52, 0.0, Color("#a78a5c"), 0.12)
 	concrete = _mat(Color("#8d9292"), 0.90)
-	concrete.albedo_texture = _build_worn_concrete_texture(512, 73, false)
+	concrete.albedo_texture = _build_worn_concrete_texture(512, 73, true)
 	concrete.uv1_triplanar = true
-	concrete.uv1_scale = Vector3(2.6, 1.0, 4.4)
+	concrete.uv1_scale = Vector3(1.35, 1.0, 2.0)
 	brick = _mat(Color("#a86f5a"), 0.94)
 	brick.albedo_texture = _brick_texture()
 	brick.uv1_scale = Vector3(3.0, 1.0, 8.0)
@@ -642,10 +640,12 @@ func _build_asphalt_texture(size: int = 384) -> Texture2D:
 			var stones := grit.get_noise_2d(px, py)
 			var grain := fine.get_noise_2d(px, py)
 			var crack_line := absf(aggregate.get_noise_2d(px * 0.42 + 41.0, py * 0.42 - 17.0))
-			var value := clampf(0.54 + broad * 0.20 + stones * 0.11 + grain * 0.065, 0.0, 1.0)
-			var color := Color("#34383b").lerp(Color("#8a8981"), value)
-			if crack_line < 0.012 and broad < -0.12:
-				color = color.darkened(0.34)
+			var value := clampf(0.50 + broad * 0.30 + stones * 0.19 + grain * 0.12, 0.0, 1.0)
+			var color := Color("#202629").lerp(Color("#929087"), value)
+			if crack_line < 0.018 and broad < -0.08:
+				color = color.darkened(0.62)
+			elif stones > 0.66:
+				color = color.lightened(0.18)
 			image.set_pixel(x, y, color)
 	return ImageTexture.create_from_image(image)
 
@@ -673,12 +673,16 @@ func _build_worn_concrete_texture(size: int, seed_value: int, tile_pattern: bool
 			var broad := stains.get_noise_2d(px, py)
 			var stones := aggregate.get_noise_2d(px, py)
 			var grain := grit.get_noise_2d(px, py)
-			var value := clampf(0.50 + broad * 0.24 + stones * 0.17 + grain * 0.085, 0.0, 1.0)
-			var color := Color("#484b49").lerp(Color("#aaa79b"), value)
-			if tile_pattern and (posmod(x, 96) < 3 or posmod(y, 96) < 3):
-				color = Color("#393d3d").lerp(color, 0.16)
+			var value := clampf(0.50 + broad * 0.34 + stones * 0.22 + grain * 0.12, 0.0, 1.0)
+			var color := Color("#454946").lerp(Color("#c0b9aa"), value)
+			if tile_pattern and (posmod(x, 96) < 5 or posmod(y, 96) < 5):
+				color = Color("#262b2c").lerp(color, 0.10)
+			elif tile_pattern and (posmod(x, 96) < 8 or posmod(y, 96) < 8):
+				color = color.darkened(0.14)
 			elif absf(stains.get_noise_2d(px * 0.23 + 31.0, py * 0.23 - 17.0)) < 0.018 and broad < 0.0:
-				color = color.darkened(0.28)
+				color = color.darkened(0.48)
+			elif grain > 0.58:
+				color = color.lightened(0.10)
 			image.set_pixel(x, y, color)
 	return ImageTexture.create_from_image(image)
 
@@ -839,20 +843,29 @@ func _build_road(parent: Node3D) -> void:
 	var road_details := Node3D.new()
 	road_details.name = "RoadSurfaceDetails"
 	parent.add_child(road_details)
-	if district == 1:
-		# Paving slabs with visible grout joints.
-		for row in range(19):
-			var z := -1.0 - float(row) * 1.82
-			_box(road_details, Vector3(12.42, 0.012, 0.045), Vector3(0.0, 0.004, z), tile_joint)
-		for column in range(7):
-			var x := -5.35 + float(column) * 1.78
-			for row in range(18):
-				var z := -1.9 - float(row) * 1.82
-				_box(road_details, Vector3(0.035, 0.013, 1.72), Vector3(x, 0.006, z), tile_joint)
-	else:
-		for row in range(6):
-			var z := -3.0 - float(row) * 6.1
-			_box(road_details, Vector3(12.4, 0.012, 0.035), Vector3(0.0, 0.004, z), tile_joint)
+	# Keep the material texture visible, then reinforce its scale with physical
+	# slab joints and worn repair seams. Every district now has a recognisable
+	# surface pattern instead of one nearly featureless grey plane.
+	var joint_step := 1.82 if district == 1 else 3.35
+	var row_count := int(ceil(CHUNK_LENGTH / joint_step))
+	for row in range(row_count):
+		var z := -0.8 - float(row) * joint_step
+		_box(road_details, Vector3(12.42, 0.014, 0.052 if district != 3 else 0.028), Vector3(0.0, 0.004, z), tile_joint)
+	if district != 3:
+		var column_step := 1.78 if district == 1 else 3.15
+		var column_count := int(ceil(12.0 / column_step))
+		for column in range(column_count):
+			var x := -5.55 + float(column) * column_step
+			for row in range(row_count):
+				var z := -1.65 - float(row) * joint_step
+				_box(road_details, Vector3(0.045, 0.014, joint_step - 0.10), Vector3(x, 0.006, z), tile_joint)
+	# Irregular dark seams and patches break the perfect procedural grid.
+	for patch_index in range(5):
+		var patch_x := rng.randf_range(-5.4, 5.4)
+		var patch_z := -3.0 - float(patch_index) * 5.8
+		var patch_width := rng.randf_range(0.45, 1.25)
+		var patch_length := rng.randf_range(0.20, 0.62)
+		_box(road_details, Vector3(patch_width, 0.014, patch_length), Vector3(patch_x, 0.008, patch_z), tile_joint, Vector3(0.0, rng.randf_range(-0.25, 0.25), rng.randf_range(-0.04, 0.04)))
 	for cover_z in [-4.0, -16.0, -28.0]:
 		var manhole := CylinderMesh.new()
 		manhole.top_radius = 0.34
@@ -1007,10 +1020,11 @@ func _build_wave_set(parent: Node3D, challenge: float, seed_index: int) -> void:
 		if challenge > 0.72 and wave == 1 and rng.randf() < 0.48:
 			var second_lane := (lane + 1) % 3
 			_add_obstacle(parent, second_lane, z - 0.75, "jump" if kind != "jump" else "slide")
-	if rng.randf() < 0.34:
-		var walker_kind := "pedestrian" if sidewalk_pedestrian_spawn_index % 2 == 0 else "mother_stroller"
-		sidewalk_pedestrian_spawn_index += 1
-		_add_obstacle(parent, 1, -13.0 - rng.randf_range(0.0, 10.0), walker_kind)
+	# Every generated street section gets one crossing event. Alternate a
+	# walking grandmother with an unaccompanied stroller so both are reliably seen.
+	var crossing_kind := "pedestrian" if sidewalk_pedestrian_spawn_index % 2 == 0 else "rolling_stroller"
+	sidewalk_pedestrian_spawn_index += 1
+	_add_obstacle(parent, 1, -25.0 - rng.randf_range(0.0, 2.0), crossing_kind)
 
 func _add_obstacle(parent: Node3D, lane: int, z: float, kind: String) -> void:
 	var root := Node3D.new()
@@ -1117,25 +1131,27 @@ func _add_obstacle(parent: Node3D, lane: int, z: float, kind: String) -> void:
 					_box(root, Vector3(2.38, 0.08, 1.56), Vector3(0.0, 0.43, -0.28), gold, Vector3(0.34, 0.0, 0.0))
 					for rib_index in range(5):
 						_box(root, Vector3(2.10, 0.025, 0.035), Vector3(0.0, 0.49, -0.85 + float(rib_index) * 0.32), metal)
-		"pedestrian", "mother_stroller":
+		"pedestrian", "rolling_stroller":
 			record_lane = -1
-			var walker_side := -1.0 if rng.randf() < 0.5 else 1.0
-			var walker_direction := -1.0 if rng.randf() < 0.5 else 1.0
-			root.position.x = walker_side * rng.randf_range(7.20, 7.80)
-			root.set_meta("walker_side", walker_side)
-			root.set_meta("move_direction", walker_direction)
-			root.set_meta("walk_clock", rng.randf_range(0.0, TAU))
-			root.set_meta("walk_min_x", -8.20 if walker_side < 0.0 else 6.80)
-			root.set_meta("walk_max_x", -6.80 if walker_side < 0.0 else 8.20)
+			# Both props enter from one randomly selected edge and travel straight
+			# across all three lanes. They never turn around or patrol the sidewalk.
+			var crossing_side := -1.0 if rng.randf() < 0.5 else 1.0
+			var crossing_direction := -crossing_side
+			root.position.x = crossing_side * CROSSING_EDGE_X
+			root.set_meta("move_direction", crossing_direction)
+			root.set_meta("crossing_end_x", -crossing_side * CROSSING_EDGE_X)
+			root.set_meta("crossing_speed", CROSSING_SPEED + rng.randf_range(-0.25, 0.25))
+			root.set_meta("crossing_finished", false)
 			var pivot := Node3D.new()
 			pivot.name = "FallPivot"
-			pivot.position.y = 1.0
+			pivot.position.y = 1.0 if kind == "pedestrian" else 0.0
 			root.add_child(pivot)
-			if kind == "mother_stroller":
-				_build_mother_with_stroller(root, pivot)
-			else:
+			if kind == "pedestrian":
+				root.set_meta("walk_clock", rng.randf_range(0.0, TAU))
 				_build_grandma_pedestrian(pivot)
-			root.rotation.y = -walker_direction * PI * 0.5
+			else:
+				_build_rolling_stroller(pivot)
+			root.rotation.y = -crossing_direction * PI * 0.5
 	if kind == "rail":
 		root.set_meta("grind_half_length", 2.0)
 		root.set_meta("grind_deck_height", 0.32)
@@ -1145,91 +1161,47 @@ func _add_obstacle(parent: Node3D, lane: int, z: float, kind: String) -> void:
 	obstacle_records.append({"node": root, "chunk": parent.get_parent(), "lane": record_lane, "kind": kind})
 
 
-func _build_mother_with_stroller(parent: Node3D, pivot: Node3D) -> void:
-	var jacket := _mat(Color("#536d7c"), 0.92)
-	var jacket_trim := _mat(Color("#d0bd9f"), 0.88)
-	var pants := _mat(Color("#39434d"), 0.96)
-	var skin := _mat(Color("#d5a080"), 0.92)
-	var hair := _mat(Color("#49352e"), 0.98)
-	var shoe := _mat(Color("#e2ddd0"), 0.84)
-	var stroller_fabric := _mat(Color("#7f8f8e"), 0.92)
-	var stroller_dark := _mat(Color("#30383c"), 0.94)
-	var metal_frame := _mat(Color("#9ba4a2"), 0.32, 0.72)
-	var blanket := _mat(Color("#d8c8ad"), 0.94)
-	var torso := CapsuleMesh.new()
-	torso.radius = 0.225
-	torso.height = 0.64
-	torso.radial_segments = 18
-	torso.rings = 8
-	_mesh(pivot, torso, jacket, Vector3(0.0, -0.04, 0.02), Vector3(0.18, 0.0, 0.0))
-	_box(pivot, Vector3(0.19, 0.36, 0.026), Vector3(0.0, -0.06, -0.205), jacket_trim)
-	_cylinder(pivot, 0.075, 0.15, Vector3(0.0, 0.34, 0.0), skin)
-	var face := SphereMesh.new()
-	face.radius = 0.16
-	face.height = 0.32
-	face.radial_segments = 18
-	face.rings = 10
-	_mesh(pivot, face, skin, Vector3(0.0, 0.52, -0.015))
-	var hair_cap := SphereMesh.new()
-	hair_cap.radius = 0.175
-	hair_cap.height = 0.34
-	hair_cap.radial_segments = 18
-	hair_cap.rings = 8
-	var hair_node := _mesh(pivot, hair_cap, hair, Vector3(0.0, 0.605, 0.01))
-	hair_node.scale = Vector3(1.04, 0.70, 1.08)
-	for arm_side in [-1.0, 1.0]:
-		var arm := Node3D.new()
-		arm.name = "WalkLeftArm" if arm_side < 0.0 else "WalkRightArm"
-		arm.position = Vector3(arm_side * 0.245, 0.18, -0.01)
-		pivot.add_child(arm)
-		_cylinder(arm, 0.075, 0.32, Vector3(0.0, -0.12, -0.10), jacket, Vector3(0.55, 0.0, arm_side * 0.10))
-		_cylinder(arm, 0.058, 0.30, Vector3(arm_side * -0.015, -0.31, -0.31), jacket_trim, Vector3(0.88, 0.0, arm_side * 0.08))
-		var hand := SphereMesh.new()
-		hand.radius = 0.052
-		hand.height = 0.10
-		_mesh(arm, hand, skin, Vector3(0.0, -0.43, -0.45))
-	for leg_side in [-1.0, 1.0]:
-		var leg := Node3D.new()
-		leg.name = "WalkLeftLeg" if leg_side < 0.0 else "WalkRightLeg"
-		leg.position = Vector3(leg_side * 0.13, -0.43, 0.02)
-		pivot.add_child(leg)
-		_cylinder(leg, 0.085, 0.42, Vector3(0.0, -0.03, 0.0), pants)
-		_cylinder(leg, 0.071, 0.34, Vector3(0.0, -0.31, -0.01), pants)
-		var shoe_mesh := CapsuleMesh.new()
-		shoe_mesh.radius = 0.07
-		shoe_mesh.height = 0.22
-		var shoe_node := _mesh(leg, shoe_mesh, shoe, Vector3(0.0, -0.50, -0.07))
-		shoe_node.rotation.x = PI * 0.5
-	var stroller := Node3D.new()
-	stroller.name = "Stroller"
-	stroller.position = Vector3(0.0, 0.0, -0.72)
-	parent.add_child(stroller)
-	_box(stroller, Vector3(0.62, 0.42, 0.76), Vector3(0.0, 0.58, -0.01), stroller_fabric)
-	_box(stroller, Vector3(0.48, 0.08, 0.54), Vector3(0.0, 0.81, -0.03), blanket)
-	var baby_head := SphereMesh.new()
-	baby_head.radius = 0.105
-	baby_head.height = 0.20
-	_mesh(stroller, baby_head, skin, Vector3(0.0, 0.90, -0.15))
-	var canopy := SphereMesh.new()
-	canopy.radius = 0.34
-	canopy.height = 0.42
-	canopy.radial_segments = 18
-	canopy.rings = 10
-	var canopy_node := _mesh(stroller, canopy, stroller_dark, Vector3(0.0, 0.91, 0.14))
-	canopy_node.scale = Vector3(1.0, 0.70, 1.18)
-	_box(stroller, Vector3(0.055, 0.76, 0.055), Vector3(-0.25, 0.40, 0.36), metal_frame, Vector3(-0.33, 0.0, -0.16))
-	_box(stroller, Vector3(0.055, 0.76, 0.055), Vector3(0.25, 0.40, 0.36), metal_frame, Vector3(-0.33, 0.0, 0.16))
-	_cylinder(stroller, 0.035, 0.68, Vector3(0.0, 0.91, 0.48), metal_frame, Vector3(0.0, 0.0, PI * 0.5))
-	for wheel_side in [-1.0, 1.0]:
-		for wheel_end in [-1.0, 1.0]:
+func _build_rolling_stroller(parent: Node3D) -> void:
+	var fabric := _mat(Color("#657f83"), 0.92)
+	var canopy_material := _mat(Color("#34464c"), 0.90)
+	var cushion := _mat(Color("#d8c9ab"), 0.94)
+	var metal_frame := _mat(Color("#a9b2ae"), 0.32, 0.76)
+	var dark_rubber := _mat(Color("#20282c"), 0.94)
+	var trim := _mat(Color("#c49b62"), 0.48, 0.40)
+
+	var carriage := Node3D.new()
+	carriage.name = "Stroller"
+	parent.add_child(carriage)
+	# Deep carrycot with a clearly visible raised hood and soft inner lining.
+	_box(carriage, Vector3(0.62, 0.42, 0.78), Vector3(0.0, 0.58, -0.02), fabric)
+	_box(carriage, Vector3(0.48, 0.07, 0.57), Vector3(0.0, 0.81, -0.03), cushion)
+	var hood := SphereMesh.new()
+	hood.radius = 0.34
+	hood.height = 0.46
+	hood.radial_segments = 20
+	hood.rings = 12
+	var hood_node := _mesh(carriage, hood, canopy_material, Vector3(0.0, 0.91, 0.18))
+	hood_node.scale = Vector3(1.02, 0.76, 1.20)
+	# A contrasting rim makes the front opening readable from the isometric camera.
+	_box(carriage, Vector3(0.50, 0.045, 0.055), Vector3(0.0, 0.80, -0.405), trim)
+	# Two sloping side struts, a lower crossbar and a rear push handle.
+	_box(carriage, Vector3(0.055, 0.82, 0.055), Vector3(-0.27, 0.43, 0.29), metal_frame, Vector3(-0.30, 0.0, -0.14))
+	_box(carriage, Vector3(0.055, 0.82, 0.055), Vector3(0.27, 0.43, 0.29), metal_frame, Vector3(-0.30, 0.0, 0.14))
+	_box(carriage, Vector3(0.60, 0.055, 0.055), Vector3(0.0, 0.91, 0.49), metal_frame)
+	_box(carriage, Vector3(0.58, 0.10, 0.08), Vector3(0.0, 1.18, 0.57), dark_rubber)
+	_box(carriage, Vector3(0.58, 0.055, 0.06), Vector3(0.0, 0.18, 0.02), metal_frame)
+	for side in [-1.0, 1.0]:
+		for axle_z in [-0.30, 0.32]:
 			var wheel := CylinderMesh.new()
-			wheel.top_radius = 0.12
-			wheel.bottom_radius = 0.12
-			wheel.height = 0.065
-			wheel.radial_segments = 20
-			var wheel_node := _mesh(stroller, wheel, stroller_dark, Vector3(wheel_side * 0.34, 0.145, wheel_end * 0.32), Vector3(0.0, 0.0, PI * 0.5))
-			wheel_node.name = "StrollerWheel_%s_%s" % [str(wheel_side), str(wheel_end)]
-			_cylinder(stroller, 0.046, 0.075, Vector3(wheel_side * 0.34, 0.145, wheel_end * 0.32), metal_frame, Vector3(0.0, 0.0, PI * 0.5))
+			wheel.top_radius = 0.135
+			wheel.bottom_radius = 0.135
+			wheel.height = 0.075
+			wheel.radial_segments = 24
+			var wheel_node := _mesh(carriage, wheel, dark_rubber, Vector3(side * 0.36, 0.145, axle_z), Vector3(0.0, 0.0, PI * 0.5))
+			wheel_node.name = "StrollerWheel_%s_%s" % [str(side), str(axle_z)]
+			_cylinder(carriage, 0.052, 0.078, Vector3(side * 0.36, 0.145, axle_z), metal_frame, Vector3(0.0, 0.0, PI * 0.5))
+	# The open fold beneath the carriage keeps the silhouette from reading as a box.
+	_box(carriage, Vector3(0.44, 0.055, 0.46), Vector3(0.0, 0.37, 0.02), dark_rubber)
 
 
 func _build_grandma_pedestrian(pivot: Node3D) -> void:

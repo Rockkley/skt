@@ -5,6 +5,7 @@ const SkaterScript = preload("res://scripts/skater_3d.gd")
 const LANE_WIDTH := 2.72
 const LANE_POSITIONS := [-LANE_WIDTH, 0.0, LANE_WIDTH]
 const LANE_SHIFT_DURATION := 0.46
+const OLLIE_PRELOAD_DURATION := 0.12
 const GAME_OVER_PRESENT_DELAY := 4.65
 const BASE_SPEED := 8.8
 const MAX_SPEED := 13.6
@@ -357,7 +358,8 @@ func _request_jump(force_stairs: bool = false) -> void:
 	slide_held = false
 	stair_jump_landing_armed = stair_jump_landing_armed or force_stairs or bool(world.call("is_player_on_stair_steps"))
 	jump_active = true
-	jump_clock = 0.0
+	# Grounded anticipation before the tail pop.
+	jump_clock = -OLLIE_PRELOAD_DURATION
 	jump_height = 0.0
 	var stairs_approaching := force_stairs or bool(world.call("is_super_jump_approaching"))
 	active_traversal_kind = "stairs" if stairs_approaching else ""
@@ -393,6 +395,9 @@ func _request_trick(swipe_direction: int = 0) -> void:
 		return
 	if not jump_active and grind_timer <= 0.0:
 		_set_message("POP FIRST — THEN TRICK", 0.75)
+		return
+	if jump_active and jump_clock < 0.045:
+		_set_message("WAIT FOR POP", 0.24)
 		return
 	if trick_active:
 		return
@@ -448,9 +453,10 @@ func _update_jump_and_slide(delta: float) -> void:
 	var previous_skater_y := skater.position.y
 	if jump_active:
 		jump_clock += delta
-		var progress := clampf(jump_clock / maxf(active_jump_duration, 0.01), 0.0, 1.0)
-		# The ollie arc is combined with the height profile of the staircase:
-		# the board rises, clears the treads, then follows the recessed road down.
+		var flight_time := maxf(0.0, jump_clock)
+		var progress := clampf(flight_time / maxf(active_jump_duration, 0.01), 0.0, 1.0)
+		# The arc begins after anticipation, then clears treads and follows the
+		# recessed road profile on the way down.
 		jump_height = pow(maxf(0.0, sin(progress * PI)), 0.92) * active_jump_height
 		if progress >= 1.0:
 			if trick_active:
@@ -619,11 +625,19 @@ func _update_skater_animation(delta: float) -> void:
 	skater.set("pushing_requested", push_pose)
 	skater.set("runner_push_amount", 0.0)
 	skater.set("runner_push_side", push_side)
-	skater.set("runner_crouch", slide_pose)
-	skater.set("air_time", jump_clock if jump_active else 0.0)
-	skater.set("runner_grounded", not jump_active and grind_timer <= 0.0 and grind_exit_timer <= 0.0)
+	var preload_phase := clampf(-jump_clock / OLLIE_PRELOAD_DURATION, 0.0, 1.0) if jump_active and jump_clock < 0.0 else 0.0
+	var flight_phase := clampf(maxf(jump_clock, 0.0) / maxf(active_jump_duration, 0.01), 0.0, 1.0) if jump_active else 0.0
+	var runner_is_grounded := (not jump_active or jump_clock < 0.0) and grind_timer <= 0.0 and grind_exit_timer <= 0.0
+	var landing_phase := smoothstep(0.78, 1.0, flight_phase) if jump_active else 0.0
+	skater.set("air_time", maxf(jump_clock, 0.0) if jump_active else 0.0)
+	skater.set("runner_jump_preload", preload_phase)
+	skater.set("runner_jump_pop", smoothstep(0.10, 0.20, flight_phase) * (1.0 - smoothstep(0.26, 0.42, flight_phase)))
+	skater.set("runner_jump_catch", landing_phase)
+	skater.set("runner_grounded", runner_is_grounded)
+	# COM lowers over the planted deck during the anticipation frames.
+	skater.set("runner_crouch", maxf(slide_pose, preload_phase * 0.48))
 	skater.set("steer_amount", lane_bank)
-	skater.call("_update_pose", delta, not jump_active and grind_timer <= 0.0 and grind_exit_timer <= 0.0)
+	skater.call("_update_pose", delta, runner_is_grounded)
 	if push_pose and push_amount > 0.06 and previous_push_amount <= 0.06:
 		_play_runner_sound("push", 0.24)
 	previous_push_amount = push_amount
@@ -680,12 +694,12 @@ func _check_obstacles() -> void:
 			continue
 		if z < -trigger_range:
 			continue
-		if kind in ["pedestrian", "mother_stroller"]:
-			if absf(skater.position.x - obstacle.global_position.x) > 0.92:
+		if kind in ["pedestrian", "rolling_stroller"]:
+			if absf(skater.position.x - obstacle.global_position.x) > 0.96:
 				continue
 			obstacle.set_meta("resolved", true)
 			world.call("animate_pedestrian_fall", obstacle)
-			_hit_obstacle("PEDESTRIAN")
+			_hit_obstacle("PEDESTRIAN" if kind == "pedestrian" else "STROLLER")
 			continue
 		if int(record.get("lane", 1)) != lane_index:
 			continue
@@ -1067,6 +1081,9 @@ func _start_run() -> void:
 	jump_clock = 0.0
 	jump_height = 0.0
 	ground_height_offset = 0.0
+	skater.set("runner_jump_preload", 0.0)
+	skater.set("runner_jump_pop", 0.0)
+	skater.set("runner_jump_catch", 0.0)
 	active_jump_duration = JUMP_DURATION
 	active_jump_height = JUMP_HEIGHT
 	skater.set("air_duration_estimate", JUMP_DURATION)
@@ -1106,10 +1123,12 @@ func _start_run() -> void:
 		skater_visual.rotation.z = 0.0
 		# _reset_run restored the model's normal skate stance yaw.
 		var rider_board := skater.get("board") as Node3D
+		var rider_board_spin := skater.get("board_spin") as Node3D
 		if is_instance_valid(rider_board):
 			rider_board.visible = true
-			rider_board.rotation = Vector3.ZERO
 			rider_board.position = Vector3(0.0, 0.16, 0.0)
+		if is_instance_valid(rider_board_spin):
+			rider_board_spin.rotation = Vector3.ZERO
 	title_overlay.visible = false
 	pause_overlay.visible = false
 	game_over_overlay.visible = false
