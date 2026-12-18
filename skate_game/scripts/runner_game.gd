@@ -10,6 +10,14 @@ const JUMP_DURATION := 0.72
 const JUMP_HEIGHT := 1.02
 const SUPER_JUMP_DURATION := 1.55
 const SUPER_JUMP_HEIGHT := 2.85
+const PIT_JUMP_DURATION := 1.32
+const PIT_JUMP_HEIGHT := 2.05
+const GRIND_RAIL_HALF_LENGTH := 2.0
+const GRIND_TRIGGER_RANGE := 1.90
+const GRIND_ENTRY_MIN_HEIGHT := 0.16
+const GRIND_ENTRY_MAX_HEIGHT := 1.45
+const GRIND_MAX_DURATION := 0.85
+const GRIND_EXIT_DURATION := 0.22
 const FIRST_SUPER_JUMP_SCORE := 1800
 const SUPER_JUMP_SCORE_INTERVAL := 3600
 const SLIDE_DURATION := 0.78
@@ -43,6 +51,7 @@ var jump_height := 0.0
 var active_jump_duration := JUMP_DURATION
 var active_jump_height := JUMP_HEIGHT
 var super_jump_active := false
+var active_traversal_kind := ""
 var ground_height_offset := 0.0
 var next_super_jump_score := FIRST_SUPER_JUMP_SCORE
 var tile_haptic_clock := 0.0
@@ -51,6 +60,8 @@ var slide_held := false
 var slide_pose := 0.0
 var grind_timer := 0.0
 var grind_score_clock := 0.0
+var grind_exit_timer := 0.0
+var current_grind_rail: Node3D
 var push_clock := 0.0
 
 var trick_active := false
@@ -202,10 +213,11 @@ func _process(delta: float) -> void:
 	var difficulty := clampf(distance_m / 520.0, 0.0, 1.0)
 	world.call("advance", delta, scroll_speed, difficulty)
 	if score >= next_super_jump_score and not bool(world.get("super_jump_pending")):
-		world.call("spawn_super_jump")
-		super_jump_active = true
-		next_super_jump_score += SUPER_JUMP_SCORE_INTERVAL
-		_set_message("STAIR DROP INCOMING", 1.8)
+		var feature_kind := str(world.call("spawn_next_traversal_feature"))
+		if not feature_kind.is_empty():
+			super_jump_active = feature_kind == "stairs"
+			next_super_jump_score += SUPER_JUMP_SCORE_INTERVAL
+			_set_message("STAIR DROP INCOMING" if feature_kind == "stairs" else "PIT JUMP AHEAD", 1.8)
 	_update_surface_haptics(delta)
 	_update_lane(delta)
 	_update_jump_and_slide(delta)
@@ -320,18 +332,32 @@ func _move_lane(direction: int) -> void:
 		_set_message("NICE LINE", 0.35)
 
 func _request_jump() -> void:
-	if game_state != "RUNNING" or jump_active or slide_pose > 0.55:
+	if game_state != "RUNNING" or jump_active or grind_timer > 0.0 or grind_exit_timer > 0.0 or slide_pose > 0.55:
 		return
 	slide_held = false
 	jump_active = true
 	jump_clock = 0.0
 	jump_height = 0.0
-	super_jump_active = bool(world.call("is_super_jump_approaching"))
-	active_jump_duration = SUPER_JUMP_DURATION if super_jump_active else JUMP_DURATION
-	active_jump_height = SUPER_JUMP_HEIGHT if super_jump_active else JUMP_HEIGHT
+	active_traversal_kind = str(world.call("get_approaching_traversal_type"))
+	super_jump_active = active_traversal_kind == "stairs"
+	match active_traversal_kind:
+		"stairs":
+			active_jump_duration = SUPER_JUMP_DURATION
+			active_jump_height = SUPER_JUMP_HEIGHT
+		"pit":
+			active_jump_duration = PIT_JUMP_DURATION
+			active_jump_height = PIT_JUMP_HEIGHT
+		_:
+			active_jump_duration = JUMP_DURATION
+			active_jump_height = JUMP_HEIGHT
 	skater.set("air_duration_estimate", active_jump_duration)
 	_play_runner_sound("pop", 0.62)
-	_set_message("SUPER OLLIE!" if super_jump_active else "OLLIE!", 0.72)
+	if active_traversal_kind == "stairs":
+		_set_message("SUPER OLLIE!", 0.72)
+	elif active_traversal_kind == "pit":
+		_set_message("PIT JUMP!", 0.72)
+	else:
+		_set_message("OLLIE!", 0.72)
 
 func _request_slide() -> void:
 	if game_state != "RUNNING" or jump_active or slide_held:
@@ -422,6 +448,7 @@ func _update_jump_and_slide(delta: float) -> void:
 				active_jump_duration = JUMP_DURATION
 				active_jump_height = JUMP_HEIGHT
 				super_jump_active = false
+				active_traversal_kind = ""
 				skater.set("air_duration_estimate", JUMP_DURATION)
 	else:
 		jump_height = 0.0
@@ -441,21 +468,59 @@ func _update_jump_and_slide(delta: float) -> void:
 	slide_pose = move_toward(slide_pose, 1.0 if slide_held else 0.0, delta * 7.5)
 
 func _update_grind(delta: float) -> void:
-	if grind_timer <= 0.0:
-		skater.set("grinding", false)
+	if grind_timer > 0.0:
+		grind_timer = maxf(0.0, grind_timer - delta)
+		var rail_passed := not is_instance_valid(current_grind_rail)
+		if is_instance_valid(current_grind_rail):
+			var rail_half_length := float(current_grind_rail.get_meta("grind_half_length", GRIND_RAIL_HALF_LENGTH))
+			rail_passed = current_grind_rail.global_position.z - rail_half_length >= 0.12
+		if rail_passed or grind_timer <= 0.0:
+			grind_timer = 0.0
+			current_grind_rail = null
+			grind_exit_timer = GRIND_EXIT_DURATION
+			skater.set("grinding", false)
+			skater.set("pushing_requested", false)
+		else:
+			skater.position.y = ground_height_offset + GRIND_RIDE_HEIGHT
+			skater.set("grinding", true)
+			skater.set("current_grind_style", "50-50 GRIND")
+			grind_score_clock += delta
+			if grind_score_clock >= 0.32:
+				grind_score_clock = 0.0
+				score += 65
+				_set_message("50-50 GRIND  +65", 0.42)
 		return
-	grind_timer = maxf(0.0, grind_timer - delta)
-	if grind_timer > 0.0 and not jump_active:
-		skater.position.y = GRIND_RIDE_HEIGHT
-	grind_score_clock += delta
-	skater.set("grinding", grind_timer > 0.0)
-	skater.set("current_grind_style", "50-50 GRIND")
-	if grind_score_clock >= 0.32:
-		grind_score_clock = 0.0
-		score += 65
-		_set_message("50-50 GRIND  +65", 0.42)
-	if grind_timer <= 0.0:
-		skater.set("grinding", false)
+
+	skater.set("grinding", false)
+	if grind_exit_timer > 0.0:
+		grind_exit_timer = maxf(0.0, grind_exit_timer - delta)
+		var exit_progress := 1.0 - grind_exit_timer / GRIND_EXIT_DURATION
+		var settle := 1.0 - smoothstep(0.0, 1.0, exit_progress)
+		var small_pop := 0.055 * sin(exit_progress * PI)
+		skater.position.y = ground_height_offset + GRIND_RIDE_HEIGHT * settle + small_pop
+	else:
+		skater.position.y = ground_height_offset
+
+func _mount_grind(rail: Node3D) -> void:
+	current_grind_rail = rail
+	var rail_half_length := float(rail.get_meta("grind_half_length", GRIND_RAIL_HALF_LENGTH))
+	var remaining_distance := maxf(0.0, rail_half_length - rail.global_position.z)
+	grind_timer = clampf(remaining_distance / maxf(scroll_speed, 1.0) + 0.18, 0.20, GRIND_MAX_DURATION)
+	grind_exit_timer = 0.0
+	grind_score_clock = 0.0
+	jump_active = false
+	jump_height = 0.0
+	active_jump_duration = JUMP_DURATION
+	active_jump_height = JUMP_HEIGHT
+	active_traversal_kind = ""
+	super_jump_active = false
+	skater.set("air_duration_estimate", JUMP_DURATION)
+	skater.position.y = ground_height_offset + GRIND_RIDE_HEIGHT
+	skater.set("velocity", Vector3(0.0, 0.0, -scroll_speed))
+	skater.set("grinding", true)
+	skater.set("pushing_requested", false)
+	_play_runner_sound("grind", 0.68)
+	_set_message("50-50 GRIND!", 0.8)
 
 func _update_trick(delta: float) -> void:
 	if not trick_active:
@@ -487,15 +552,15 @@ func _update_skater_animation(delta: float) -> void:
 	skater.set("push_side", push_side)
 	# Use the authored one-foot skate push clip instead of imitating a kick
 	# with an extra set of leg rotations layered over the standing animation.
-	var push_pose := not jump_active and slide_pose < 0.18 and grind_timer <= 0.0
+	var push_pose := not jump_active and slide_pose < 0.18 and grind_timer <= 0.0 and grind_exit_timer <= 0.0
 	skater.set("pushing_requested", push_pose)
 	skater.set("runner_push_amount", 0.0)
 	skater.set("runner_push_side", push_side)
 	skater.set("runner_crouch", slide_pose)
 	skater.set("air_time", jump_clock if jump_active else 0.0)
-	skater.set("runner_grounded", not jump_active)
+	skater.set("runner_grounded", not jump_active and grind_timer <= 0.0 and grind_exit_timer <= 0.0)
 	skater.set("steer_amount", lane_bank)
-	skater.call("_update_pose", delta, not jump_active)
+	skater.call("_update_pose", delta, not jump_active and grind_timer <= 0.0 and grind_exit_timer <= 0.0)
 	if push_pose and push_amount > 0.06 and previous_push_amount <= 0.06:
 		_play_runner_sound("push", 0.24)
 	previous_push_amount = push_amount
