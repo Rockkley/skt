@@ -65,6 +65,7 @@ var grind_score_clock := 0.0
 var grind_exit_timer := 0.0
 var current_grind_rail: Node3D
 var stair_drop_bonus_pending := false
+var stair_jump_landing_armed := false
 var push_clock := 0.0
 
 var trick_active := false
@@ -341,6 +342,7 @@ func _request_jump(force_stairs: bool = false) -> void:
 	if game_state != "RUNNING" or jump_active or grind_timer > 0.0 or grind_exit_timer > 0.0 or slide_pose > 0.55:
 		return
 	slide_held = false
+	stair_jump_landing_armed = stair_jump_landing_armed or force_stairs or bool(world.call("is_player_on_stair_steps"))
 	jump_active = true
 	jump_clock = 0.0
 	jump_height = 0.0
@@ -522,6 +524,7 @@ func _mount_grind(rail: Node3D) -> void:
 	var grind_duration_cap := 1.15 if is_stair_rail else GRIND_MAX_DURATION
 	grind_timer = clampf(remaining_distance / maxf(scroll_speed, 1.0) + 0.18, 0.20, grind_duration_cap)
 	if is_stair_rail:
+		stair_jump_landing_armed = false
 		var stair_marker := rail.get_meta("stair_drop_marker") as Node3D
 		if is_instance_valid(stair_marker) and not bool(world.get("super_jump_cleared")):
 			world.call("begin_super_jump_descent", stair_marker)
@@ -613,6 +616,7 @@ func _check_obstacles() -> void:
 			obstacle.set_meta("resolved", true)
 			if bool(world.call("begin_super_jump_descent", obstacle)):
 				stair_drop_bonus_pending = jump_active or grind_timer > 0.0
+			stair_jump_landing_armed = jump_active
 				_set_message("STAIR DROP", 0.65)
 			continue
 
@@ -646,6 +650,7 @@ func _check_obstacles() -> void:
 				_request_jump(true)
 				if jump_active:
 					stair_drop_bonus_pending = true
+					stair_jump_landing_armed = true
 					_set_message("RAMP OLLIE!", 0.8)
 			continue
 
@@ -724,11 +729,14 @@ func _check_coins() -> void:
 func _check_stair_landing() -> void:
 	if stair_drop_bonus_pending and not bool(world.get("super_jump_pending")):
 		stair_drop_bonus_pending = false
+		stair_jump_landing_armed = false
 		score += 1200
 		_set_message("STAIR DROP CLEARED  +1200", 1.4)
 		camera_shake = maxf(camera_shake, 0.20)
 
-	if not bool(world.call("is_player_on_stair_steps")):
+	# Rolling onto the steps is not itself a collision. Damage is armed only
+	# by an Ollie and applied if that Ollie actually lands on a tread.
+	if not stair_jump_landing_armed or not bool(world.call("is_player_on_stair_steps")):
 		return
 	if jump_active or grind_timer > 0.0 or grind_exit_timer > 0.0:
 		return
@@ -739,6 +747,7 @@ func _check_stair_landing() -> void:
 		return
 	stair_root.set_meta("stair_contact_resolved", true)
 	stair_drop_bonus_pending = false
+	stair_jump_landing_armed = false
 	_hit_obstacle("STAIR LANDING")
 
 func _hit_obstacle(reason: String) -> void:
@@ -1028,6 +1037,7 @@ func _start_run() -> void:
 	grind_exit_timer = 0.0
 	current_grind_rail = null
 	stair_drop_bonus_pending = false
+	stair_jump_landing_armed = false
 	active_traversal_kind = ""
 	push_clock = 0.0
 	previous_push_amount = 0.0
