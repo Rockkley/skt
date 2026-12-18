@@ -742,9 +742,13 @@ func _check_obstacles() -> void:
 
 		obstacle.set_meta("resolved", true)
 		match kind:
-			"jump", "barrier", "bin", "bench":
-				if not jump_active or jump_height < 0.52:
-					_hit_obstacle("TRASH" if kind == "bin" else ("BENCH" if kind == "bench" else "BARRIER"))
+			"jump", "barrier", "bin", "bench", "cone", "debris":
+				var required_height := 0.34 if kind == "cone" else (0.40 if kind == "debris" else 0.52)
+				if not jump_active or jump_height < required_height:
+					_hit_obstacle("CONE" if kind == "cone" else ("DEBRIS" if kind == "debris" else ("TRASH" if kind == "bin" else ("BENCH" if kind == "bench" else "BARRIER"))))
+			"pothole":
+				if not jump_active or jump_height < 0.30:
+					_hit_obstacle("POTHOLE")
 			"slide":
 				if slide_pose < 0.72:
 					_hit_obstacle("LOW SIGN")

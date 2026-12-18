@@ -55,6 +55,7 @@ var plaza_surface: StandardMaterial3D
 var skatepark_surface: StandardMaterial3D
 var tile_joint: StandardMaterial3D
 var micro_grain_texture: Texture2D
+var authored_asphalt_texture: Texture2D
 var district_sequence: Array[int] = [0, 1, 2, 3]
 var run_seed: int = 0
 var super_jump_pending := false
@@ -144,7 +145,7 @@ func advance(delta: float, speed: float, difficulty_value: float) -> void:
 		if not is_instance_valid(pedestrian) or bool(pedestrian.get_meta("falling", false)):
 			continue
 		var direction := float(pedestrian.get_meta("move_direction", 1.0))
-		pedestrian.position.x += direction * (2.55 + difficulty * 0.75) * delta
+		pedestrian.position.x += direction * (0.48 + difficulty * 0.10) * delta
 		var walk_clock := float(pedestrian.get_meta("walk_clock", 0.0)) + delta * 7.0
 		pedestrian.set_meta("walk_clock", walk_clock)
 		var walk_swing := sin(walk_clock) * 0.22
@@ -160,12 +161,16 @@ func advance(delta: float, speed: float, difficulty_value: float) -> void:
 			left_arm.rotation.z = -walk_swing * 0.55
 		if is_instance_valid(right_arm):
 			right_arm.rotation.z = walk_swing * 0.55
-		if pedestrian.position.x > 3.55:
-			pedestrian.position.x = 3.55
+		var walk_min := float(pedestrian.get_meta("walk_min_x", pedestrian.position.x - 0.30))
+		var walk_max := float(pedestrian.get_meta("walk_max_x", pedestrian.position.x + 0.30))
+		if pedestrian.position.x > walk_max:
+			pedestrian.position.x = walk_max
 			pedestrian.set_meta("move_direction", -1.0)
-		elif pedestrian.position.x < -3.55:
-			pedestrian.position.x = -3.55
+			pedestrian.rotation.y = -PI * 0.5
+		elif pedestrian.position.x < walk_min:
+			pedestrian.position.x = walk_min
 			pedestrian.set_meta("move_direction", 1.0)
+			pedestrian.rotation.y = PI * 0.5
 
 func get_obstacle_records() -> Array[Dictionary]:
 	return obstacle_records
@@ -688,7 +693,10 @@ func animate_pedestrian_fall(pedestrian: Node3D) -> void:
 func _build_materials() -> void:
 	micro_grain_texture = _noise_texture(990, Color("#77736b"), Color("#aaa59a"), 128)
 	asphalt = _mat(Color("#777b7d"), 0.94)
-	asphalt.albedo_texture = _noise_texture(71, Color("#55595d"), Color("#858a8c"), 128)
+	authored_asphalt_texture = load("res://assets/textures/skate_asphalt.jpg") as Texture2D
+	asphalt.albedo_texture = authored_asphalt_texture if authored_asphalt_texture != null else _noise_texture(71, Color("#55595d"), Color("#858a8c"), 128)
+	asphalt.uv1_triplanar = true
+	asphalt.uv1_scale = Vector3(5.0, 1.0, 5.0)
 	asphalt.uv1_scale = Vector3(7.0, 1.0, 25.0)
 	sidewalk = _mat(Color("#c0b9aa"), 0.94)
 	sidewalk.albedo_texture = _noise_texture(72, Color("#9b9a92"), Color("#d3cbb9"), 128)
@@ -992,7 +1000,7 @@ func _build_street_details(parent: Node3D) -> void:
 func _build_wave_set(parent: Node3D, challenge: float, seed_index: int) -> void:
 	# New random hazard sequence on every newly generated section and every run.
 	var used_lanes: Array[int] = []
-	var kinds: Array[String] = ["jump", "slide", "wall", "rail", "ramp", "bin", "bench", "barrier"]
+	var kinds: Array[String] = ["jump", "slide", "wall", "rail", "ramp", "bin", "bench", "barrier", "cone", "pothole", "debris"]
 	for wave in range(3):
 		var lane := rng.randi_range(0, 2)
 		var attempts := 0
@@ -1010,6 +1018,14 @@ func _build_wave_set(parent: Node3D, challenge: float, seed_index: int) -> void:
 			_add_obstacle(parent, second_lane, z - 0.75, "jump" if kind != "jump" else "slide")
 	if rng.randf() < 0.34:
 		_add_obstacle(parent, 1, -13.0 - rng.randf_range(0.0, 10.0), "pedestrian")
+		var pedestrian := obstacle_records.back().get("node") as Node3D
+		if is_instance_valid(pedestrian):
+			var side := -1.0 if rng.randf() < 0.5 else 1.0
+			var center_x := side * 5.45
+			pedestrian.position.x = center_x
+			pedestrian.set_meta("walk_min_x", center_x - 0.30)
+			pedestrian.set_meta("walk_max_x", center_x + 0.30)
+			pedestrian.rotation.y = float(pedestrian.get_meta("move_direction", 1.0)) * PI * 0.5
 
 func _add_obstacle(parent: Node3D, lane: int, z: float, kind: String) -> void:
 	var root := Node3D.new()
@@ -1039,18 +1055,43 @@ func _add_obstacle(parent: Node3D, lane: int, z: float, kind: String) -> void:
 				_cylinder(root, 0.055, 0.42, Vector3(0.0, 0.22, support_z), metal)
 				_box(root, Vector3(0.44, 0.08, 0.32), Vector3(0.0, 0.04, support_z), metal)
 		"bin":
+			# Municipal waste bin tipped onto its side; maximum height is its radius.
 			var body := CylinderMesh.new()
 			body.top_radius = 0.34
-			body.bottom_radius = 0.29
+			body.bottom_radius = 0.34
 			body.height = 0.92
-			body.radial_segments = 20
-			_mesh(root, body, metal, Vector3(0.0, 0.47, 0.0))
-			_cylinder(root, 0.37, 0.10, Vector3(0.0, 0.96, 0.0), gold)
-			_box(root, Vector3(0.58, 0.10, 0.58), Vector3(0.0, 1.04, 0.0), coral, Vector3(0.0, 0.0, 0.04))
-			for rib in range(8):
-				var angle := TAU * float(rib) / 8.0
-				_box(root, Vector3(0.035, 0.72, 0.045), Vector3(cos(angle) * 0.30, 0.48, sin(angle) * 0.30), concrete, Vector3(0.0, -angle, 0.0))
-			_box(root, Vector3(0.22, 0.06, 0.10), Vector3(0.0, 0.12, 0.34), metal)
+			body.radial_segments = 24
+			_mesh(root, body, metal, Vector3(0.0, 0.35, 0.0), Vector3(PI * 0.5, 0.0, 0.12))
+			_cylinder(root, 0.37, 0.08, Vector3(0.0, 0.35, -0.48), gold, Vector3(PI * 0.5, 0.0, 0.0))
+			_box(root, Vector3(0.62, 0.045, 0.54), Vector3(0.0, 0.045, -0.46), coral)
+			for rib in range(7):
+				var rib_x := -0.27 + float(rib) * 0.09
+				_box(root, Vector3(0.035, 0.045, 0.72), Vector3(rib_x, 0.35, 0.0), concrete)
+		"cone":
+			var cone_mesh := CylinderMesh.new()
+			cone_mesh.top_radius = 0.035
+			cone_mesh.bottom_radius = 0.24
+			cone_mesh.height = 0.62
+			cone_mesh.radial_segments = 20
+			_mesh(root, cone_mesh, coral, Vector3(0.0, 0.31, 0.0))
+			_box(root, Vector3(0.50, 0.055, 0.50), Vector3(0.0, 0.035, 0.0), metal)
+		"pothole":
+			var rim := CylinderMesh.new()
+			rim.top_radius = 0.54
+			rim.bottom_radius = 0.48
+			rim.height = 0.07
+			rim.radial_segments = 28
+			_mesh(root, rim, concrete, Vector3(0.0, 0.018, 0.0))
+			var hole := CylinderMesh.new()
+			hole.top_radius = 0.43
+			hole.bottom_radius = 0.40
+			hole.height = 0.035
+			hole.radial_segments = 28
+			_mesh(root, hole, _mat(Color("#22272b"), 1.0), Vector3(0.0, -0.025, 0.0))
+		"debris":
+			for piece in range(5):
+				var size := rng.randf_range(0.18, 0.42)
+				_box(root, Vector3(size, size * 0.28, size * 0.72), Vector3(rng.randf_range(-0.62, 0.62), size * 0.14, rng.randf_range(-0.42, 0.42)), brick if piece % 2 == 0 else curb, Vector3(rng.randf_range(-0.2, 0.2), rng.randf_range(-PI, PI), rng.randf_range(-0.2, 0.2)))
 		"bench":
 			for slat in range(5):
 				var z_slat := -0.32 + float(slat) * 0.16
@@ -1094,6 +1135,7 @@ func _add_obstacle(parent: Node3D, lane: int, z: float, kind: String) -> void:
 			root.add_child(pivot)
 			_build_grandma_pedestrian(pivot)
 			_box(pivot, Vector3(0.26, 0.34, 0.16), Vector3(-0.43, -0.18, -0.12), brick)
+			root.rotation.y = float(root.get_meta("move_direction", 1.0)) * PI * 0.5
 	if kind == "rail":
 		root.set_meta("grind_half_length", 2.0)
 		root.set_meta("grind_deck_height", 0.32)

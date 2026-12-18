@@ -599,6 +599,14 @@ func _apply_runner_compact_arm_pose() -> void:
 	# rotate both upper arms down, close to the torso, instead of lifting them.
 	var airborne := not runner_grounded
 	var crouch := clampf(runner_crouch, 0.0, 1.0)
+	if grinding and current_grind_style == "BOARDSLIDE":
+		# Arms stay low and asymmetrical: lead arm checks rotation, trailing
+		# arm opens just enough to balance. Elbows remain flexed.
+		_set_hero_bone_pose("leftarm", Vector3(-0.10, -0.10, -0.48), 0.94)
+		_set_hero_bone_pose("rightarm", Vector3(-0.02, 0.14, 0.34), 0.94)
+		_set_hero_bone_pose("leftforearm", Vector3(-0.24, 0.0, -0.18), 0.90)
+		_set_hero_bone_pose("rightforearm", Vector3(-0.18, 0.0, 0.12), 0.90)
+		return
 	var arm_drop := 1.24 - crouch * 0.05
 	if airborne:
 		arm_drop = 1.12
@@ -637,6 +645,7 @@ func _apply_runner_skate_overlays() -> void:
 	var air_phase := clampf(air_time / maxf(air_duration_estimate, 0.01), 0.0, 1.0) if airborne else 0.0
 	var air_peak := sin(air_phase * PI)
 	var pushing := pushing_requested and runner_grounded and not grinding and crouch < 0.08
+	var boardsliding := grinding and current_grind_style == "BOARDSLIDE"
 
 	# Restore transient offsets before posing this frame, so push/ollie
 	# translations never persist into a later crouch or landing.
@@ -645,7 +654,25 @@ func _apply_runner_skate_overlays() -> void:
 	_set_hero_bone_position_offset("leftfoot", Vector3.ZERO, blend)
 	_set_hero_bone_position_offset("hips", Vector3(0.0, -0.285 * crouch, 0.0), blend)
 
-	if crouch > 0.015:
+	if boardsliding:
+		# Wide boardslide stance: rear foot near tail, lead foot near nose.
+		# Bent knees absorb rail vibration; hips follow the deck while the
+		# chest and head counter-rotate to spot the direction of travel.
+		_set_hero_bone_position_offset("leftupleg", Vector3(0.0, 0.0, -0.13), 0.96)
+		_set_hero_bone_position_offset("rightupleg", Vector3(0.0, 0.0, 0.13), 0.96)
+		_set_hero_bone_position_offset("leftfoot", Vector3(0.0, 0.0, -0.24), 0.98)
+		_set_hero_bone_position_offset("rightfoot", Vector3(0.0, 0.0, 0.24), 0.98)
+		_set_hero_bone_pose("hips", Vector3(0.24, SKATE_STANCE_YAW * 0.88, -0.045), 0.94)
+		_set_hero_bone_pose("spine", Vector3(0.17, -SKATE_STANCE_YAW * 0.52, 0.10), 0.90)
+		_set_hero_bone_pose("spine1", Vector3(0.07, -0.12, 0.035), 0.78)
+		_set_hero_bone_pose("head", Vector3(-0.035, -0.22, -0.025), 0.82)
+		_set_hero_bone_pose("leftupleg", Vector3(-0.30, -0.20, 0.045), 0.96)
+		_set_hero_bone_pose("rightupleg", Vector3(-0.27, 0.16, -0.045), 0.96)
+		_set_hero_bone_pose("leftleg", Vector3(0.66, 0.0, 0.0), 0.98)
+		_set_hero_bone_pose("rightleg", Vector3(0.62, 0.0, 0.0), 0.98)
+		_set_hero_bone_pose("leftfoot", Vector3(-0.28, 0.16, 0.035), 0.94)
+		_set_hero_bone_pose("rightfoot", Vector3(-0.24, -0.12, -0.035), 0.94)
+	elif crouch > 0.015:
 		# Real squat: pelvis translation + hip hinge + deeply flexed knees.
 		var thigh := -0.22 - crouch * 0.56
 		var knee := 0.16 + crouch * 1.18
@@ -753,7 +780,10 @@ func _apply_air_trick_pose() -> void:
 	_set_hero_bone_pose("rightleg", Vector3(0.43 + tuck * 0.40, 0.0, 0.0), 0.74)
 	_set_hero_bone_pose("leftfoot", Vector3(-0.15 - peak * 0.08 - flip_side * flick * 0.32, -shove_side * flick * 0.10, 0.0), 0.76)
 	_set_hero_bone_pose("rightfoot", Vector3(-0.14 - peak * 0.08 + flip_side * flick * 0.12, shove_side * flick * 0.05, 0.0), 0.72)
-	_set_hero_bone_pose("head", Vector3(-0.06, -arm_counter * spin_side * 0.40, -shove_side * peak * 0.04), 0.66)
+	_set_hero_bone_pose("head", Vector3(-0.045, -arm_counter * spin_side * 0.58, -shove_side * peak * 0.055), 0.72)
+	# Arms react to angular momentum without flaring straight out.
+	_set_hero_bone_pose("leftarm", Vector3(-0.08 - flick * 0.12, arm_counter * 0.72, -0.30 - peak * 0.10), 0.78)
+	_set_hero_bone_pose("rightarm", Vector3(-0.08 - flick * 0.12, -arm_counter * 0.72, 0.30 + peak * 0.10), 0.78)
 
 
 func _get_visual_bounds(root_node: Node3D) -> AABB:
