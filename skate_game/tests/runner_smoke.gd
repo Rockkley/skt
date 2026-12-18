@@ -192,7 +192,11 @@ func _run_runner_smoke() -> void:
 		push_error("RUNNER_SMOKE_FAILED: ground slab or road decals still cover the stair aperture")
 		quit(1)
 		return
-	if drop_content.find_children("StairDropGroundShoulder", "MeshInstance3D", true, false).size() != 2:
+	var side_ground_count := 0
+	for drop_child in drop_content.get_children():
+		if str(drop_child.name).begins_with("StairDropGroundShoulder"):
+			side_ground_count += 1
+	if side_ground_count != 2:
 		push_error("RUNNER_SMOKE_FAILED: separated side ground support strips are missing")
 		quit(1)
 		return
