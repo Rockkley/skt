@@ -291,8 +291,16 @@ func _cut_road_for_stair_drop(content: Node3D, root_local_z: float) -> void:
 	var road_material := road.material_override
 	road.visible = false
 	road.set_meta("stair_drop_cutout", true)
+	var ground := content.get_node_or_null("GroundUnderlay") as MeshInstance3D
+	var ground_material: Material = ground.material_override if ground != null else _mat(Color("#687a73"), 1.0)
+	if ground != null:
+		ground.visible = false
+	var details := content.get_node_or_null("RoadSurfaceDetails") as Node3D
+	if details != null:
+		details.visible = false
 
 	var side_width := (12.6 - STAIR_PIT_WIDTH) * 0.5
+	var side_ground_width := (28.0 - STAIR_PIT_WIDTH) * 0.5
 	for side in [-1.0, 1.0]:
 		var side_road := _box(
 			content,
@@ -301,6 +309,8 @@ func _cut_road_for_stair_drop(content: Node3D, root_local_z: float) -> void:
 			road_material
 		)
 		side_road.name = "StairDropRoadShoulder"
+		var side_ground := _box(content, Vector3(side_ground_width, 0.12, CHUNK_LENGTH), Vector3(side * (STAIR_PIT_WIDTH * 0.5 + side_ground_width * 0.5), -0.31, -CHUNK_LENGTH * 0.5), ground_material)
+		side_ground.name = "StairDropGroundShoulder"
 
 	var entry_chunk_z := root_local_z + STAIR_ENTRY_EDGE_Z
 	var lower_start_chunk_z := root_local_z + STAIR_ENTRY_EDGE_Z - STAIR_RUN_LENGTH
@@ -339,7 +349,7 @@ func _lower_downstream_chunk_content(content: Node3D, lower_start_chunk_z: float
 	for child in content.get_children():
 		if not child is Node3D:
 			continue
-		if child.name in ["SuperJumpStaircase", "LowerRoadSurface", "StairDropRoadShoulder", "MainRoadSurface"]:
+		if child.name in ["SuperJumpStaircase", "PitJumpFeature", "LowerRoadSurface", "StairDropRoadShoulder", "StairDropGroundShoulder", "MainRoadSurface", "GroundUnderlay", "RoadSurfaceDetails"]:
 			continue
 		var scene_node := child as Node3D
 		if scene_node.position.z <= lower_start_chunk_z:
@@ -663,33 +673,37 @@ func _build_road(parent: Node3D) -> void:
 	_box(parent, Vector3(2.6, 0.22, CHUNK_LENGTH), Vector3(7.55, -0.15, -CHUNK_LENGTH * 0.5), sidewalk)
 	_box(parent, Vector3(0.22, 0.30, CHUNK_LENGTH), Vector3(-6.25, -0.08, -CHUNK_LENGTH * 0.5), curb)
 	_box(parent, Vector3(0.22, 0.30, CHUNK_LENGTH), Vector3(6.25, -0.08, -CHUNK_LENGTH * 0.5), curb)
-	_box(parent, Vector3(28.0, 0.12, CHUNK_LENGTH), Vector3(0.0, -0.31, -CHUNK_LENGTH * 0.5), _mat(Color("#687a73"), 1.0))
+	var ground_underlay := _box(parent, Vector3(28.0, 0.12, CHUNK_LENGTH), Vector3(0.0, -0.31, -CHUNK_LENGTH * 0.5), _mat(Color("#687a73"), 1.0))
+	ground_underlay.name = "GroundUnderlay"
+	var road_details := Node3D.new()
+	road_details.name = "RoadSurfaceDetails"
+	parent.add_child(road_details)
 	if district == 1:
 		# Paving slabs with visible grout joints.
 		for row in range(19):
 			var z := -1.0 - float(row) * 1.82
-			_box(parent, Vector3(12.42, 0.012, 0.045), Vector3(0.0, 0.004, z), tile_joint)
+			_box(road_details, Vector3(12.42, 0.012, 0.045), Vector3(0.0, 0.004, z), tile_joint)
 		for column in range(7):
 			var x := -5.35 + float(column) * 1.78
 			for row in range(18):
 				var z := -1.9 - float(row) * 1.82
-				_box(parent, Vector3(0.035, 0.013, 1.72), Vector3(x, 0.006, z), tile_joint)
+				_box(road_details, Vector3(0.035, 0.013, 1.72), Vector3(x, 0.006, z), tile_joint)
 	else:
 		for row in range(6):
 			var z := -3.0 - float(row) * 6.1
-			_box(parent, Vector3(12.4, 0.012, 0.035), Vector3(0.0, 0.004, z), tile_joint)
+			_box(road_details, Vector3(12.4, 0.012, 0.035), Vector3(0.0, 0.004, z), tile_joint)
 	for cover_z in [-4.0, -16.0, -28.0]:
 		var manhole := CylinderMesh.new()
 		manhole.top_radius = 0.34
 		manhole.bottom_radius = 0.34
 		manhole.height = 0.028
 		manhole.radial_segments = 24
-		_mesh(parent, manhole, metal, Vector3(-4.8, 0.006, cover_z))
+		_mesh(road_details, manhole, metal, Vector3(-4.8, 0.006, cover_z))
 		for grate_index in range(4):
-			_box(parent, Vector3(0.42, 0.012, 0.025), Vector3(4.95, 0.008, cover_z - 0.15 + float(grate_index) * 0.10), gold)
+			_box(road_details, Vector3(0.42, 0.012, 0.025), Vector3(4.95, 0.008, cover_z - 0.15 + float(grate_index) * 0.10), gold)
 	for patch_z in [-9.0, -22.0]:
-		_box(parent, Vector3(1.35, 0.012, 0.48), Vector3(2.6, 0.002, patch_z), concrete)
-		_box(parent, Vector3(0.08, 0.015, 0.54), Vector3(2.6, 0.006, patch_z), asphalt)
+		_box(road_details, Vector3(1.35, 0.012, 0.48), Vector3(2.6, 0.002, patch_z), concrete)
+		_box(road_details, Vector3(0.08, 0.015, 0.54), Vector3(2.6, 0.006, patch_z), asphalt)
 
 func _build_city_edge(parent: Node3D) -> void:
 	var theme := _district_for_generation(generation_index)
