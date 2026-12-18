@@ -12,7 +12,8 @@ const STAIR_ENTRY_EDGE_Z := 3.60
 const STAIR_RUN_LENGTH := STAIR_STEP_COUNT * STAIR_STEP_DEPTH
 const STAIR_EXIT_HEIGHT := -STAIR_STEP_COUNT * STAIR_STEP_HEIGHT
 const STAIR_PIT_WIDTH := 10.9
-const STAIR_COLLISION_AFTER_LIP := 1.55
+const STAIR_COLLISION_AFTER_LIP := 0.0
+const STAIR_CONTACT_AFTER_LIP := 0.30
 const STAIR_DROP_HEIGHT := STAIR_STEP_HEIGHT * float(STAIR_STEP_COUNT)
 const STAIR_ORIGIN_REBASE_INTERVAL := 2
 const STAIR_CLEARANCE_AFTER_LAST_STEP := 0.65
@@ -180,7 +181,7 @@ func _get_chunk_under_player() -> Node3D:
 			selected = chunk
 	return selected
 
-func spawn_super_jump() -> bool:
+func spawn_super_jump(alternative_lane: int = -1, alternative_kind: String = "") -> bool:
 	if super_jump_pending or chunks.is_empty():
 		return false
 
@@ -270,8 +271,8 @@ func spawn_super_jump() -> bool:
 
 	var marker := Node3D.new()
 	marker.name = "SuperJumpTrigger"
-	# The failure plane is deliberately inside the stair run, not in front of
-	# the lip: the skater gets onto the steps before the collision is counted.
+	# Start the stair-height profile at the first tread's lip. The damage
+	# check happens later, only if the skater actually lands on the steps.
 	marker.position = Vector3(0.0, 0.0, STAIR_ENTRY_EDGE_Z - STAIR_COLLISION_AFTER_LIP)
 	marker.set_meta("resolved", false)
 	root.add_child(marker)
@@ -279,9 +280,56 @@ func spawn_super_jump() -> bool:
 	super_jump_approach_marker = marker
 	obstacle_records.append({"node": marker, "chunk": carrier, "lane": -1, "kind": "super_jump"})
 
+	var assist_lane := alternative_lane if alternative_lane >= 0 and alternative_lane <= 2 else rng.randi_range(0, 2)
+	var assist_kind := alternative_kind if alternative_kind == "ramp" or alternative_kind == "rail" else ("ramp" if rng.randf() < 0.5 else "rail")
+	_add_stair_alternative(root, marker, carrier, assist_lane, assist_kind)
+
 	_lower_downstream_chunk_content(content, root_local_z + STAIR_ENTRY_EDGE_Z - STAIR_RUN_LENGTH)
 	next_traversal_kind = "pit"
 	return true
+
+
+func _add_stair_alternative(root: Node3D, marker: Node3D, carrier: Node3D, lane_index: int, kind: String) -> void:
+	var lane_x := float(LANE_X[lane_index])
+	root.set_meta("stair_alternative_lane", lane_index)
+	root.set_meta("stair_alternative_kind", kind)
+	root.set_meta("stair_contact_resolved", false)
+
+	if kind == "ramp":
+		var ramp := Node3D.new()
+		ramp.name = "StairAssistRamp"
+		# The kicker sits immediately before the stair lip in one lane.
+		ramp.position = Vector3(lane_x, 0.16, STAIR_ENTRY_EDGE_Z + 0.80)
+		root.add_child(ramp)
+		var ramp_surface := _mat(Color("#2d8e91"), 0.62, 0.04)
+		var ramp_edge := _mat(Color("#e6b25d"), 0.52, 0.06)
+		_box(ramp, Vector3(2.18, 0.34, 1.78), Vector3.ZERO, ramp_surface, Vector3(0.22, 0.0, 0.0))
+		_box(ramp, Vector3(2.22, 0.055, 0.10), Vector3(0.0, 0.17, -0.78), ramp_edge, Vector3(0.22, 0.0, 0.0))
+		for stripe in range(4):
+			_box(ramp, Vector3(2.00, 0.018, 0.035), Vector3(0.0, 0.19, -0.54 + float(stripe) * 0.34), metal)
+		ramp.set_meta("resolved", false)
+		ramp.set_meta("lane", lane_index)
+		obstacle_records.append({"node": ramp, "chunk": carrier, "lane": lane_index, "kind": "stair_ramp"})
+		return
+
+	var rail_length := STAIR_RUN_LENGTH + 0.60
+	var rail_angle := -atan2(STAIR_DROP_HEIGHT, STAIR_RUN_LENGTH)
+	var rail_center_z := (STAIR_ENTRY_EDGE_Z + (STAIR_ENTRY_EDGE_Z - STAIR_RUN_LENGTH)) * 0.5
+	var grind_rail := Node3D.new()
+	grind_rail.name = "StairGrindRail"
+	grind_rail.position = Vector3(lane_x, -0.46, rail_center_z)
+	grind_rail.set_meta("grind_half_length", rail_length * 0.5)
+	grind_rail.set_meta("grind_trigger_range", rail_length * 0.5 + 0.55)
+	grind_rail.set_meta("is_stair_grind_rail", true)
+	grind_rail.set_meta("stair_drop_marker", marker)
+	root.add_child(grind_rail)
+	var grind_metal := _mat(Color("#a8b6ba"), 0.28, 0.78)
+	_box(grind_rail, Vector3(0.11, 0.11, rail_length), Vector3.ZERO, grind_metal, Vector3(rail_angle, 0.0, 0.0))
+	for support_z in [-2.15, 0.0, 2.15]:
+		var rail_offset_y := -sin(rail_angle) * support_z
+		_box(grind_rail, Vector3(0.13, 0.48, 0.13), Vector3(0.0, rail_offset_y - 0.24, support_z), metal)
+		_box(grind_rail, Vector3(0.34, 0.06, 0.30), Vector3(0.0, rail_offset_y - 0.51, support_z), metal)
+	obstacle_records.append({"node": grind_rail, "chunk": carrier, "lane": lane_index, "kind": "rail"})
 
 func _cut_road_for_stair_drop(content: Node3D, root_local_z: float) -> void:
 	var road := content.get_node_or_null("MainRoadSurface") as MeshInstance3D
@@ -487,6 +535,17 @@ func _clear_stair_drop_lane(
 				continue
 		kept_coins.append(record)
 	coin_records = kept_coins
+
+func is_player_on_stair_steps() -> bool:
+	if not super_jump_pending or not super_jump_cleared or not is_instance_valid(super_jump_root):
+		return false
+	if str(super_jump_root.get_meta("feature_type", "stairs")) != "stairs":
+		return false
+	var local_player_z := -super_jump_root.global_position.z
+	var entry_z := float(super_jump_root.get_meta("stair_entry_edge_z", STAIR_ENTRY_EDGE_Z))
+	var bottom_z := float(super_jump_root.get_meta("stair_bottom_z", entry_z - STAIR_RUN_LENGTH))
+	return local_player_z < entry_z - STAIR_CONTACT_AFTER_LIP and local_player_z > bottom_z - 0.12
+
 
 func get_approaching_traversal_type() -> String:
 	if not super_jump_pending or super_jump_cleared or not is_instance_valid(super_jump_root):
