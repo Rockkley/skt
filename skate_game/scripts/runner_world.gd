@@ -497,7 +497,7 @@ func get_approaching_traversal_type() -> String:
 		return ""
 	var marker_z := marker.global_position.z
 	if feature_type == "pit":
-		return "pit" if marker_z >= -6.5 and marker_z <= -5.0 else ""
+		return "pit" if marker_z >= -6.2 and marker_z <= -5.0 else ""
 	return "stairs" if marker_z >= -7.5 and marker_z <= -4.2 else ""
 
 func is_super_jump_approaching() -> bool:
