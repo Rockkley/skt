@@ -326,7 +326,7 @@ func _add_stair_alternative(root: Node3D, marker: Node3D, carrier: Node3D, lane_
 	var grind_metal := _mat(Color("#a8b6ba"), 0.28, 0.78)
 	_box(grind_rail, Vector3(0.11, 0.11, rail_length), Vector3.ZERO, grind_metal, Vector3(rail_angle, 0.0, 0.0))
 	for support_z in [-2.15, 0.0, 2.15]:
-		var rail_offset_y := -sin(rail_angle) * support_z
+		var rail_offset_y: float = -sin(rail_angle) * float(support_z)
 		_box(grind_rail, Vector3(0.13, 0.48, 0.13), Vector3(0.0, rail_offset_y - 0.24, support_z), metal)
 		_box(grind_rail, Vector3(0.34, 0.06, 0.30), Vector3(0.0, rail_offset_y - 0.51, support_z), metal)
 	obstacle_records.append({"node": grind_rail, "chunk": carrier, "lane": lane_index, "kind": "rail"})
