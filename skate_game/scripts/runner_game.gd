@@ -498,7 +498,14 @@ func _update_grind(delta: float) -> void:
 			skater.set("grinding", false)
 			skater.set("pushing_requested", false)
 		else:
-			skater.position.y = ground_height_offset + GRIND_RIDE_HEIGHT
+			if is_instance_valid(current_grind_rail) and bool(current_grind_rail.get_meta("is_stair_grind_rail", false)):
+				# Keep the board directly on the elevated handrail as it slopes
+				# through the stair flight; do not snap it back to deck height.
+				var rail_local_player := current_grind_rail.to_local(skater.global_position)
+				var rail_contact_point := current_grind_rail.to_global(Vector3(0.0, 0.0, rail_local_player.z))
+				skater.global_position.y = rail_contact_point.y - 0.16
+			else:
+				skater.position.y = ground_height_offset + GRIND_RIDE_HEIGHT
 			skater.set("grinding", true)
 			skater.set("current_grind_style", active_grind_style)
 			grind_score_clock += delta
@@ -552,7 +559,12 @@ func _mount_grind(rail: Node3D) -> void:
 	active_traversal_kind = ""
 	super_jump_active = false
 	skater.set("air_duration_estimate", JUMP_DURATION)
-	skater.position.y = ground_height_offset + GRIND_RIDE_HEIGHT
+	if is_stair_rail:
+		var rail_local_player := rail.to_local(skater.global_position)
+		var rail_contact_point := rail.to_global(Vector3(0.0, 0.0, rail_local_player.z))
+		skater.global_position.y = rail_contact_point.y - 0.16
+	else:
+		skater.position.y = ground_height_offset + GRIND_RIDE_HEIGHT
 	skater.set("velocity", Vector3(0.0, 0.0, -scroll_speed))
 	skater.set("grinding", true)
 	skater.set("pushing_requested", false)
@@ -1043,6 +1055,7 @@ func _start_run() -> void:
 	grind_score_clock = 0.0
 	grind_exit_timer = 0.0
 	current_grind_rail = null
+	active_grind_style = "50-50 GRIND"
 	stair_drop_bonus_pending = false
 	stair_jump_landing_armed = false
 	active_traversal_kind = ""
