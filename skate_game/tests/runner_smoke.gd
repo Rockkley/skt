@@ -54,8 +54,8 @@ func _run_runner_smoke() -> void:
 	# Full-frame regression for the original ordinary Ollie. Run the actual
 	# runner update order so jump height, skater root, and visible rig all move.
 	instance.call("_request_jump")
-	if not bool(instance.get("jump_active")) or str(instance.get("active_traversal_kind")) != "" or absf(float(instance.get("active_jump_duration")) - 0.72) > 0.001 or absf(float(instance.get("active_jump_height")) - 1.02) > 0.001:
-		push_error("RUNNER_SMOKE_FAILED: ordinary Ollie did not use the original 0.72s / 1.02m jump")
+	if not bool(instance.get("jump_active")) or str(instance.get("active_traversal_kind")) != "" or absf(float(instance.get("active_jump_duration")) - 0.72) > 0.001 or absf(float(instance.get("active_jump_height")) - 0.94) > 0.001:
+		push_error("RUNNER_SMOKE_FAILED: ordinary Ollie did not use the original 0.72s / 0.94m jump")
 		quit(1)
 		return
 	instance.call("_process", 0.18)
@@ -274,8 +274,8 @@ func _run_runner_smoke() -> void:
 		quit(1)
 		return
 	instance.call("_request_jump")
-	if not bool(instance.get("jump_active")) or str(instance.get("active_traversal_kind")) != "stairs" or absf(float(instance.get("active_jump_duration")) - 1.24) > 0.001 or absf(float(instance.get("active_jump_height")) - 1.02) > 0.001:
-		push_error("RUNNER_SMOKE_FAILED: stair Ollie did not restore the earlier working traversal arc")
+	if not bool(instance.get("jump_active")) or str(instance.get("active_traversal_kind")) != "stairs" or absf(float(instance.get("active_jump_duration")) - 1.38) > 0.001 or absf(float(instance.get("active_jump_height")) - 0.94) > 0.001:
+		push_error("RUNNER_SMOKE_FAILED: stair Ollie did not use its extended 1.38s, normal-height arc")
 		quit(1)
 		return
 	if not bool(staircase_world.call("begin_super_jump_descent", stair_trigger)):
@@ -299,7 +299,7 @@ func _run_runner_smoke() -> void:
 	instance.set("grind_exit_timer", 0.0)
 	instance.set("slide_pose", 0.0)
 	instance.call("_check_obstacles")
-	if not bool(instance.get("jump_active")) or str(instance.get("active_traversal_kind")) != "stairs" or absf(float(instance.get("active_jump_height")) - 1.02) > 0.001 or absf(float(instance.get("active_jump_duration")) - 1.24) > 0.001:
+	if not bool(instance.get("jump_active")) or str(instance.get("active_traversal_kind")) != "stairs" or absf(float(instance.get("active_jump_height")) - 0.94) > 0.001 or absf(float(instance.get("active_jump_duration")) - 1.38) > 0.001:
 		push_error("RUNNER_SMOKE_FAILED: staircase kicker did not launch the regular-height stair Ollie")
 		quit(1)
 		return
@@ -385,7 +385,7 @@ func _run_runner_smoke() -> void:
 		return
 	var second_assist_lane := int(second_staircase.get_meta("stair_alternative_lane", -1))
 	var second_rail := second_staircase.get_node_or_null("StairGrindRail") as Node3D
-	if second_assist_lane != 2 or str(second_staircase.get_meta("stair_alternative_kind", "")) != "rail" or second_rail == null or second_staircase.get_node_or_null("StairAssistRamp") != null:
+	if second_assist_lane != 2 or str(second_staircase.get_meta("stair_alternative_kind", "")) != "rail" or second_rail == null or absf(float(second_rail.position.y) - 0.08) > 0.01 or second_staircase.get_node_or_null("StairAssistRamp") != null:
 		push_error("RUNNER_SMOKE_FAILED: second staircase did not create its single lane-specific grind rail")
 		quit(1)
 		return
@@ -523,7 +523,7 @@ func _run_runner_smoke() -> void:
 		quit(1)
 		return
 	instance.call("_request_jump")
-	var expected_pit_duration := clampf(17.3 / maxf(float(instance.get("scroll_speed")), 1.0), 1.20, 1.98)
+	var expected_pit_duration := clampf(20.5 / maxf(float(instance.get("scroll_speed")), 1.0), 1.52, 2.30)
 	if not bool(instance.get("jump_active")) or str(instance.get("active_traversal_kind")) != "pit" or absf(float(instance.get("active_jump_duration")) - expected_pit_duration) > 0.02:
 		push_error("RUNNER_SMOKE_FAILED: pit Ollie is not using the speed-adjusted gap flight arc")
 		quit(1)
