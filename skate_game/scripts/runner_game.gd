@@ -616,7 +616,7 @@ func _check_obstacles() -> void:
 			obstacle.set_meta("resolved", true)
 			if bool(world.call("begin_super_jump_descent", obstacle)):
 				stair_drop_bonus_pending = jump_active or grind_timer > 0.0
-			stair_jump_landing_armed = jump_active
+				stair_jump_landing_armed = jump_active
 				_set_message("STAIR DROP", 0.65)
 			continue
 
