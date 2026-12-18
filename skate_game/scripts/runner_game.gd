@@ -671,12 +671,18 @@ func _check_obstacles() -> void:
 
 		if kind == "rail":
 			obstacle.set_meta("resolved", true)
+			var is_stair_rail := bool(obstacle.get_meta("is_stair_grind_rail", false))
+			# Stair rails are a true no-jump alternative: selecting that lane
+			# carries the skater straight into the grind down the staircase.
+			if is_stair_rail and not jump_active:
+				_mount_grind(obstacle)
+				continue
 			if not jump_active:
 				_hit_obstacle("RAIL")
 				continue
 			# A low approach clips the bar; a very high ollie clears it.
 			# Only the vertical band that can actually land the deck on the
-			# rail enters a grind.
+			# rail enters a normal or stair grind.
 			if jump_height > GRIND_ENTRY_MAX_HEIGHT:
 				continue
 			if jump_height >= GRIND_ENTRY_MIN_HEIGHT:
