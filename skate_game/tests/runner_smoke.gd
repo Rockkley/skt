@@ -488,9 +488,25 @@ func _run_runner_smoke() -> void:
 		push_error("RUNNER_SMOKE_FAILED: first lane shift failed")
 		quit(1)
 		return
+	instance.call("_update_lane", 0.14)
+	var first_lane_midpoint := float(instance.get("lane_position"))
+	var first_lane_lean := float(instance.get("lane_bank"))
+	if first_lane_midpoint >= 0.0 or first_lane_midpoint <= -2.71 or first_lane_lean >= -0.20:
+		push_error("RUNNER_SMOKE_FAILED: lane change did not interpolate smoothly with a leftward counter-lean")
+		quit(1)
+		return
 	instance.call("_move_lane", 1)
 	if int(instance.get("lane_index")) != 1:
 		push_error("RUNNER_SMOKE_FAILED: one gesture should move exactly one lane")
+		quit(1)
+		return
+	if absf(float(instance.get("lane_position")) - first_lane_midpoint) > 0.001:
+		push_error("RUNNER_SMOKE_FAILED: reversing a lane change snapped the skater to a new position")
+		quit(1)
+		return
+	instance.call("_update_lane", 0.24)
+	if float(instance.get("lane_position")) <= first_lane_midpoint or float(instance.get("lane_bank")) <= 0.20:
+		push_error("RUNNER_SMOKE_FAILED: rightward lane transition did not ease in with the opposite lean")
 		quit(1)
 		return
 	instance.call("_request_slide")
@@ -687,7 +703,47 @@ func _run_runner_smoke() -> void:
 		push_error("RUNNER_SMOKE_FAILED: wipeout sequence did not resolve into the game-over summary")
 		quit(1)
 		return
-	print("RUNNER_SMOKE_OK: isometric camera, 3-lane runner, timed traversal features, lower Ollie, boardslide, detailed pedestrian, compact arms and wipeout sequence")
+	var skateboard := skater.get("board") as Node3D
+	if skateboard == null or skateboard.visible:
+		push_error("RUNNER_SMOKE_FAILED: final wipeout did not hide the attached skateboard before restart")
+		quit(1)
+		return
+	instance.call("_start_run")
+	if not skateboard.visible or skateboard.get_parent() != skater or bool(skater.get("bailed_state")):
+		push_error("RUNNER_SMOKE_FAILED: restarting after game over did not restore the skateboard and rider state")
+		quit(1)
+		return
+	var skater_model := instance.get("skater_visual") as Node3D
+	if skater_model == null or not skater_model.visible or skater_model.get_parent() != skater:
+		push_error("RUNNER_SMOKE_FAILED: restarted skater model did not return to its rider root")
+		quit(1)
+		return
+	await process_frame
+	var skeleton := skater.get("hero_skeleton") as Skeleton3D
+	var bone_indices: Dictionary = skater.get("hero_bones")
+	if skeleton == null or not bone_indices.has("leftarm") or not bone_indices.has("rightarm"):
+		push_error("RUNNER_SMOKE_FAILED: imported skater arm bones are unavailable for stance validation")
+		quit(1)
+		return
+	var left_arm_rotation := skeleton.get_bone_pose_rotation(int(bone_indices["leftarm"])).get_euler()
+	var right_arm_rotation := skeleton.get_bone_pose_rotation(int(bone_indices["rightarm"])).get_euler()
+	if left_arm_rotation.z >= -0.40 or right_arm_rotation.z <= 0.40:
+		push_error("RUNNER_SMOKE_FAILED: skater upper arms are not rotated down from the T-pose")
+		quit(1)
+		return
+	if not bone_indices.has("hips"):
+		push_error("RUNNER_SMOKE_FAILED: skater pelvis bone is unavailable for riding-sway validation")
+		quit(1)
+		return
+	var hips_index := int(bone_indices["hips"])
+	var first_hips_rotation := skeleton.get_bone_pose_rotation(hips_index)
+	await create_timer(0.32).timeout
+	var later_hips_rotation := skeleton.get_bone_pose_rotation(hips_index)
+	if first_hips_rotation.angle_to(later_hips_rotation) < 0.003:
+		push_error("RUNNER_SMOKE_FAILED: grounded rider pose stayed static instead of subtly swaying")
+		quit(1)
+		return
+	print("RUNNER_SMOKE_OK: smooth lane transitions, grounded riding sway, compact downward arms, board restoration after wipeout, traversal features, Ollie, boardslide and wipeout sequence")
 	quit(0)
 
 # CI validation marker: compile runner pose and generated district tests.

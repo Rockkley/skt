@@ -551,7 +551,7 @@ func _apply_authored_push_leg_pose() -> void:
 	_set_hero_bone_pose("hips", Vector3(0.20 + drive * 0.08, SKATE_STANCE_YAW * 0.70, -side_sign * (0.045 + drive * 0.06)), 0.38)
 	_set_hero_bone_pose("spine", Vector3(0.27 - drive * 0.08, -SKATE_STANCE_YAW * 0.22, side_sign * 0.07), 0.30)
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	# AnimationPlayers run first; the sampled source pose is retargeted to the production rig.
 	if recovery_active:
 		_apply_ground_getup_animation_pose()
@@ -560,27 +560,56 @@ func _process(_delta: float) -> void:
 		_apply_runner_skate_overlays()
 		_apply_air_trick_pose()
 		if runner_mode_active:
+			_apply_runner_riding_sway(delta)
 			_apply_runner_compact_arm_pose()
+
+
+func _add_hero_bone_pose_offset(bone_name: String, euler: Vector3, blend: float) -> void:
+	if not hero_bones.has(bone_name):
+		return
+	var index := int(hero_bones[bone_name])
+	var current := hero_skeleton.get_bone_pose_rotation(index)
+	var target := current * Quaternion.from_euler(euler)
+	hero_skeleton.set_bone_pose_rotation(index, current.slerp(target, clampf(blend, 0.0, 1.0)))
+
+
+func _apply_runner_riding_sway(delta: float) -> void:
+	if not runner_grounded or grinding or trick_active or runner_trick_catch_locked:
+		return
+	if not using_imported_hero or not is_instance_valid(hero_skeleton):
+		return
+	var crouch := clampf(runner_crouch, 0.0, 1.0)
+	var intensity := 1.0 - crouch * 0.55
+	var phase := anim_clock * 2.05
+	var sway := sin(phase) * intensity
+	var bob := sin(phase * 2.0 + 0.45) * intensity
+	var blend := 1.0 - exp(-18.0 * maxf(delta, 0.001))
+	# Small, asynchronous pelvis/chest counter-rotation keeps the rider alive
+	# without turning the stance into a walk or exaggerated balancing gesture.
+	_add_hero_bone_pose_offset("hips", Vector3(0.012 * bob, 0.008 * sway, 0.022 * sway + steer_amount * 0.018), blend)
+	_add_hero_bone_pose_offset("spine", Vector3(-0.010 * bob, -0.005 * sway, -0.019 * sway - steer_amount * 0.014), blend)
+	_add_hero_bone_pose_offset("spine1", Vector3(-0.004 * bob, 0.003 * sway, -0.009 * sway), blend)
+	_add_hero_bone_pose_offset("head", Vector3(0.002 * bob, -0.003 * sway, -0.006 * sway), blend)
 
 
 func _apply_runner_compact_arm_pose() -> void:
 	if not using_imported_hero or not is_instance_valid(hero_skeleton):
 		return
-	# The imported rig's neutral arm rest is a broad T-pose. The mirrored
-	# shoulder signs below rotate both arms down toward the torso, not upward.
-	# This runs after clip/trick overlays so they cannot reopen the arms.
+	# The source rig is a T-pose: left +X and right -X. Opposite Z signs
+	# rotate both upper arms down, close to the torso, instead of lifting them.
 	var airborne := not runner_grounded
 	var crouch := clampf(runner_crouch, 0.0, 1.0)
-	var arm_drop := 1.15 - crouch * 0.06
+	var arm_drop := 1.24 - crouch * 0.05
 	if airborne:
-		arm_drop = 1.02
+		arm_drop = 1.12
 	if grinding:
-		arm_drop = 1.08
-	var elbow_bend := -0.16 if not airborne else -0.22
-	_set_hero_bone_pose("leftarm", Vector3(-0.08, -0.025, arm_drop), 1.0)
-	_set_hero_bone_pose("rightarm", Vector3(-0.08, 0.025, -arm_drop), 1.0)
-	_set_hero_bone_pose("leftforearm", Vector3(elbow_bend, 0.0, 0.06), 1.0)
-	_set_hero_bone_pose("rightforearm", Vector3(elbow_bend, 0.0, -0.06), 1.0)
+		arm_drop = 1.18
+	var arm_counter := sin(anim_clock * 2.05) * 0.025 if runner_grounded else 0.0
+	var elbow_bend := 0.16 if not airborne else 0.19
+	_set_hero_bone_pose("leftarm", Vector3(-0.06, -0.025, -arm_drop + arm_counter), 1.0)
+	_set_hero_bone_pose("rightarm", Vector3(-0.06, 0.025, arm_drop - arm_counter), 1.0)
+	_set_hero_bone_pose("leftforearm", Vector3(-0.02, 0.0, -elbow_bend), 1.0)
+	_set_hero_bone_pose("rightforearm", Vector3(-0.02, 0.0, elbow_bend), 1.0)
 
 func finish_runner_trick() -> void:
 	# Compute the exact completed trick orientation from its authored parameters.
@@ -1903,7 +1932,7 @@ func _update_pose(delta: float, grounded: bool) -> void:
 		board.position.y = lerpf(board.position.y, 0.23, 1.0 - exp(-10.0 * delta))
 	else:
 		runner_trick_catch_locked = false
-		var target_roll := -steer_amount * (0.08 + steer_speed * 0.10)
+		var target_roll := -steer_amount * (0.14 + steer_speed * 0.10)
 		var target_pitch := -0.16 if grounded and (Input.is_action_pressed("manual") or manual_stick_active) else 0.0
 		if not grounded:
 			target_pitch = clampf(-velocity.y * 0.008, -0.10, 0.12)
@@ -1928,8 +1957,8 @@ func _update_pose(delta: float, grounded: bool) -> void:
 		var tail_pivot_lift := sin(runner_ollie_pitch) * RUNNER_OLLIE_TAIL_PIVOT_Z
 		board.rotation.x = lerpf(board.rotation.x, target_pitch + pop_pitch + runner_ollie_pitch, blend)
 		board.position.y = lerpf(board.position.y, target_deck_height + pop_snap * 0.045 + runner_deck_bob + tail_pivot_lift, 1.0 - exp(-12.0 * delta))
-		skater_visual.rotation.y = lerp_angle(skater_visual.rotation.y, SKATE_STANCE_YAW + steering_yaw * 0.25, 1.0 - exp(-7.0 * delta))
-		skater_visual.rotation.z = lerpf(skater_visual.rotation.z, -steer_amount * 0.045, blend)
+		skater_visual.rotation.y = lerp_angle(skater_visual.rotation.y, SKATE_STANCE_YAW + steering_yaw * 0.42, 1.0 - exp(-7.0 * delta))
+		skater_visual.rotation.z = lerpf(skater_visual.rotation.z, -steer_amount * 0.075, blend)
 	if grinding:
 		var grind_phase := sin(anim_clock * 7.2) * 0.035
 		match current_grind_style:

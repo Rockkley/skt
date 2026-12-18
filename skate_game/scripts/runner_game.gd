@@ -4,6 +4,7 @@ const RunnerWorldScript = preload("res://scripts/runner_world.gd")
 const SkaterScript = preload("res://scripts/skater_3d.gd")
 const LANE_WIDTH := 2.72
 const LANE_POSITIONS := [-LANE_WIDTH, 0.0, LANE_WIDTH]
+const LANE_SHIFT_DURATION := 0.40
 const BASE_SPEED := 8.8
 const MAX_SPEED := 13.6
 const JUMP_DURATION := 0.72
@@ -37,6 +38,11 @@ var game_state := "TITLE"
 var lane_index := 1
 var lane_position := 0.0
 var lane_bank := 0.0
+var lane_transition_from_x := 0.0
+var lane_transition_to_x := 0.0
+var lane_transition_clock := LANE_SHIFT_DURATION
+var lane_transition_direction := 0.0
+var lane_transition_initial_bank := 0.0
 var scroll_speed := BASE_SPEED
 var run_clock := 0.0
 var distance_m := 0.0
@@ -335,7 +341,13 @@ func _move_lane(direction: int) -> void:
 	var old_lane := lane_index
 	lane_index = clampi(lane_index + direction, 0, 2)
 	if old_lane != lane_index:
-		lane_bank = float(direction)
+		# Start from the current interpolated position, not from the lane
+		# centre, so a quick counter-steer never snaps the skater sideways.
+		lane_transition_from_x = lane_position
+		lane_transition_to_x = float(LANE_POSITIONS[lane_index])
+		lane_transition_direction = signf(lane_transition_to_x - lane_transition_from_x)
+		lane_transition_initial_bank = lane_bank
+		lane_transition_clock = 0.0
 		_set_message("NICE LINE", 0.35)
 
 func _request_jump(force_stairs: bool = false) -> void:
@@ -427,10 +439,21 @@ func _request_trick(swipe_direction: int = 0) -> void:
 
 func _update_lane(delta: float) -> void:
 	var target_x := float(LANE_POSITIONS[lane_index])
-	var previous_x := lane_position
-	lane_position = lerpf(lane_position, target_x, 1.0 - exp(-13.5 * delta))
-	var movement := clampf((lane_position - previous_x) / maxf(delta, 0.001) * 0.16, -1.0, 1.0)
-	lane_bank = lerpf(lane_bank, movement, 1.0 - exp(-7.0 * delta))
+	if lane_transition_clock < LANE_SHIFT_DURATION:
+		lane_transition_clock = minf(LANE_SHIFT_DURATION, lane_transition_clock + delta)
+		var progress := clampf(lane_transition_clock / LANE_SHIFT_DURATION, 0.0, 1.0)
+		var eased_progress := smoothstep(0.0, 1.0, progress)
+		lane_position = lerpf(lane_transition_from_x, lane_transition_to_x, eased_progress)
+		# Lean into the lane change, peak halfway through, then recover to
+		# a neutral stance exactly as the board reaches the new lane.
+		var target_bank := lane_transition_direction * sin(progress * PI)
+		lane_bank = lerpf(lane_transition_initial_bank, target_bank, eased_progress)
+		if progress >= 1.0:
+			lane_position = lane_transition_to_x
+			lane_bank = 0.0
+	else:
+		lane_position = lerpf(lane_position, target_x, 1.0 - exp(-14.0 * delta))
+		lane_bank = lerpf(lane_bank, 0.0, 1.0 - exp(-14.0 * delta))
 
 func _update_jump_and_slide(delta: float) -> void:
 	var previous_skater_y := skater.position.y
@@ -620,7 +643,7 @@ func _update_skater_animation(delta: float) -> void:
 		else:
 			skater_visual.visible = true
 	skater.position.x = lane_position
-	skater.rotation.z = lerpf(skater.rotation.z, -lane_bank * 0.10, 1.0 - exp(-9.0 * delta))
+	skater.rotation.z = lerpf(skater.rotation.z, -lane_bank * 0.045, 1.0 - exp(-9.0 * delta))
 	skater.call("_update_rolling_audio", delta)
 
 func _check_obstacles() -> void:
@@ -1023,6 +1046,22 @@ func _show_title() -> void:
 		skater_visual.position.y = 0.205
 
 func _start_run() -> void:
+	# A runner restart must also reset the authored skater rig. Bail hides the
+	# attached deck and can move the character mesh into the ragdoll root.
+	# The regular skater reset restores both before runner-specific state is set.
+	if is_instance_valid(skater):
+		skater.call("_reset_run")
+		skater.set_physics_process(false)
+		skater.collision_layer = 0
+		skater.collision_mask = 0
+		skater.set("runner_mode_active", true)
+		skater.set("runner_grounded", true)
+		skater.set("runner_crouch", 0.0)
+		skater.set("runner_push_amount", 0.0)
+		skater.set("runner_trick_catch_locked", false)
+		skater.set("steer_amount", 0.0)
+		if is_instance_valid(skater_visual):
+			skater_visual.visible = true
 	game_state = "RUNNING"
 	world.call("reset_world")
 	next_super_jump_score = FIRST_SUPER_JUMP_SCORE
@@ -1033,6 +1072,11 @@ func _start_run() -> void:
 	lane_index = 1
 	lane_position = 0.0
 	lane_bank = 0.0
+	lane_transition_from_x = 0.0
+	lane_transition_to_x = 0.0
+	lane_transition_clock = LANE_SHIFT_DURATION
+	lane_transition_direction = 0.0
+	lane_transition_initial_bank = 0.0
 	scroll_speed = BASE_SPEED
 	run_clock = 0.0
 	distance_m = 0.0
