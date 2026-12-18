@@ -385,14 +385,17 @@ func spawn_pit_jump() -> bool:
 	var hazard_marking := _mat(Color("#e7a64d"), 0.58, 0.04, Color("#d78b37"), 0.10)
 
 	# Take-off and landing ramps make the gap a visible, traversable jump.
-	_box(root, Vector3(4.35, 0.18, PIT_APPROACH_RAMP_LENGTH), Vector3(0.0, 0.15, PIT_APPROACH_RAMP_Z), ramp_material, Vector3(0.22, 0.0, 0.0))
+	var takeoff_ramp := _box(root, Vector3(4.35, 0.18, PIT_APPROACH_RAMP_LENGTH), Vector3(0.0, 0.15, PIT_APPROACH_RAMP_Z), ramp_material, Vector3(0.22, 0.0, 0.0))
+	takeoff_ramp.name = "PitTakeoffRamp"
 	_box(root, Vector3(4.42, 0.045, 0.12), Vector3(0.0, 0.38, PIT_APPROACH_RAMP_Z - 0.92), ramp_edge, Vector3(0.22, 0.0, 0.0))
-	_box(root, Vector3(4.35, 0.18, PIT_LANDING_RAMP_LENGTH), Vector3(0.0, 0.15, PIT_LANDING_RAMP_Z), ramp_material, Vector3(-0.22, 0.0, 0.0))
+	var landing_ramp := _box(root, Vector3(4.35, 0.18, PIT_LANDING_RAMP_LENGTH), Vector3(0.0, 0.15, PIT_LANDING_RAMP_Z), ramp_material, Vector3(-0.22, 0.0, 0.0))
+	landing_ramp.name = "PitLandingRamp"
 	_box(root, Vector3(4.42, 0.045, 0.12), Vector3(0.0, 0.38, PIT_LANDING_RAMP_Z + 0.92), ramp_edge, Vector3(-0.22, 0.0, 0.0))
 
 	var gap_center_z := (PIT_GAP_START_Z + PIT_GAP_END_Z) * 0.5
 	var gap_length := PIT_GAP_START_Z - PIT_GAP_END_Z
-	_box(root, Vector3(PIT_WIDTH, 0.18, gap_length), Vector3(0.0, -PIT_DEPTH, gap_center_z), pit_floor)
+	var gap_floor := _box(root, Vector3(PIT_WIDTH, 0.18, gap_length), Vector3(0.0, -PIT_DEPTH, gap_center_z), pit_floor)
+	gap_floor.name = "PitBottom"
 	for side in [-1.0, 1.0]:
 		_box(root, Vector3(0.22, PIT_DEPTH + 0.55, gap_length + 0.55), Vector3(side * (PIT_WIDTH * 0.5 + 0.10), -PIT_DEPTH * 0.5, gap_center_z), pit_wall)
 		_box(root, Vector3(0.28, 0.05, gap_length + 0.55), Vector3(side * (PIT_WIDTH * 0.5 + 0.10), 0.05, gap_center_z), hazard_marking)
