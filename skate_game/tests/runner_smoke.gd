@@ -138,7 +138,7 @@ func _run_runner_smoke() -> void:
 		quit(1)
 		return
 	var staircase_world := world
-	staircase_world.call("spawn_super_jump")
+	staircase_world.call("spawn_super_jump", 0, "ramp")
 	if not bool(staircase_world.get("super_jump_pending")):
 		push_error("RUNNER_SMOKE_FAILED: score-triggered staircase did not spawn")
 		quit(1)
@@ -149,6 +149,23 @@ func _run_runner_smoke() -> void:
 		quit(1)
 		return
 	var stair_trigger := staircase.get_node_or_null("SuperJumpTrigger") as Node3D
+	var assist_lane := int(staircase.get_meta("stair_alternative_lane", -1))
+	if assist_lane != 0 or str(staircase.get_meta("stair_alternative_kind", "")) != "ramp" or staircase.get_node_or_null("StairAssistRamp") == null or staircase.get_node_or_null("StairGrindRail") != null:
+		push_error("RUNNER_SMOKE_FAILED: first staircase did not create its single lane-specific kicker option")
+		quit(1)
+		return
+	var ramp_record_count := 0
+	for assist_record in staircase_world.call("get_obstacle_records"):
+		if str(assist_record.get("kind", "")) == "stair_ramp":
+			ramp_record_count += 1
+			if int(assist_record.get("lane", -1)) != assist_lane:
+				push_error("RUNNER_SMOKE_FAILED: staircase kicker is not on its assigned lane")
+				quit(1)
+				return
+	if ramp_record_count != 1:
+		push_error("RUNNER_SMOKE_FAILED: staircase does not have exactly one kicker record")
+		quit(1)
+		return
 	if stair_trigger == null:
 		push_error("RUNNER_SMOKE_FAILED: staircase collision marker is missing")
 		quit(1)
@@ -167,7 +184,7 @@ func _run_runner_smoke() -> void:
 		quit(1)
 		return
 	var collision_after_lip := float(staircase.get_meta("collision_after_lip"))
-	if absf(collision_after_lip - 1.55) > 0.01 or stair_trigger.position.z >= entry_edge_z:
+	if absf(collision_after_lip) > 0.01 or absf(stair_trigger.position.z - entry_edge_z) > 0.01:
 		push_error("RUNNER_SMOKE_FAILED: collision plane is not delayed until the skater has entered the steps")
 		quit(1)
 		return
@@ -257,12 +274,64 @@ func _run_runner_smoke() -> void:
 		quit(1)
 		return
 	instance.call("_request_jump")
-	if not bool(instance.get("jump_active")) or str(instance.get("active_traversal_kind")) != "stairs" or absf(float(instance.get("active_jump_duration")) - 1.24) > 0.001 or absf(float(instance.get("active_jump_height")) - 2.45) > 0.001:
+	if not bool(instance.get("jump_active")) or str(instance.get("active_traversal_kind")) != "stairs" or absf(float(instance.get("active_jump_duration")) - 1.24) > 0.001 or absf(float(instance.get("active_jump_height")) - 1.02) > 0.001:
 		push_error("RUNNER_SMOKE_FAILED: stair Ollie did not restore the earlier working traversal arc")
 		quit(1)
 		return
 	if not bool(staircase_world.call("begin_super_jump_descent", stair_trigger)):
 		push_error("RUNNER_SMOKE_FAILED: valid super ollie did not enter the stair descent")
+		quit(1)
+		return
+
+	# The tread-contact region starts after the lip, not above the staircase.
+	root_global = staircase.global_position
+	root_global.z = -4.40
+	staircase.global_position = root_global
+	if bool(staircase_world.call("is_player_on_stair_steps")):
+		push_error("RUNNER_SMOKE_FAILED: step-contact region begins before the first tread")
+		quit(1)
+		return
+	instance.set("jump_active", false)
+	instance.set("jump_height", 0.0)
+	instance.set("active_traversal_kind", "")
+	instance.set("lane_index", 0)
+	instance.set("grind_timer", 0.0)
+	instance.set("grind_exit_timer", 0.0)
+	instance.set("slide_pose", 0.0)
+	instance.call("_check_obstacles")
+	if not bool(instance.get("jump_active")) or str(instance.get("active_traversal_kind")) != "stairs" or absf(float(instance.get("active_jump_height")) - 1.02) > 0.001 or absf(float(instance.get("active_jump_duration")) - 1.24) > 0.001:
+		push_error("RUNNER_SMOKE_FAILED: staircase kicker did not launch the regular-height stair Ollie")
+		quit(1)
+		return
+	# Force a landing mid-flight and verify exactly one hit on the actual treads.
+	instance.set("jump_active", false)
+	instance.set("jump_height", 0.0)
+	instance.set("stair_drop_bonus_pending", false)
+	root_global = staircase.global_position
+	root_global.z = -(entry_edge_z - stair_run_length * 0.5)
+	staircase.global_position = root_global
+	if not bool(staircase_world.call("is_player_on_stair_steps")):
+		push_error("RUNNER_SMOKE_FAILED: player is not recognized as standing over the actual stair treads")
+		quit(1)
+		return
+	instance.set("lane_index", 1)
+	instance.set("invulnerability_timer", 0.0)
+	var lives_before_stair_landing := int(instance.get("lives"))
+	instance.set("stair_jump_landing_armed", false)
+	instance.call("_check_obstacles")
+	if int(instance.get("lives")) != lives_before_stair_landing:
+		push_error("RUNNER_SMOKE_FAILED: simply rolling onto stairs caused damage without landing from a jump")
+		quit(1)
+		return
+	instance.set("stair_jump_landing_armed", true)
+	instance.call("_check_obstacles")
+	if int(instance.get("lives")) != lives_before_stair_landing - 1:
+		push_error("RUNNER_SMOKE_FAILED: landing on actual stair treads did not cause one hit")
+		quit(1)
+		return
+	instance.call("_check_obstacles")
+	if int(instance.get("lives")) != lives_before_stair_landing - 1:
+		push_error("RUNNER_SMOKE_FAILED: a single stair landing was counted as multiple hits")
 		quit(1)
 		return
 
@@ -303,7 +372,7 @@ func _run_runner_smoke() -> void:
 		quit(1)
 		return
 
-	staircase_world.call("spawn_super_jump")
+	staircase_world.call("spawn_super_jump", 2, "rail")
 	var second_staircase := staircase_world.get("super_jump_root") as Node3D
 	if second_staircase == null:
 		push_error("RUNNER_SMOKE_FAILED: second staircase did not spawn on the lower district")
@@ -314,8 +383,23 @@ func _run_runner_smoke() -> void:
 		push_error("RUNNER_SMOKE_FAILED: second staircase collision marker is missing")
 		quit(1)
 		return
-	if not bool(staircase_world.call("begin_super_jump_descent", second_trigger)):
-		push_error("RUNNER_SMOKE_FAILED: second super ollie could not begin")
+	var second_assist_lane := int(second_staircase.get_meta("stair_alternative_lane", -1))
+	var second_rail := second_staircase.get_node_or_null("StairGrindRail") as Node3D
+	if second_assist_lane != 2 or str(second_staircase.get_meta("stair_alternative_kind", "")) != "rail" or second_rail == null or second_staircase.get_node_or_null("StairAssistRamp") != null:
+		push_error("RUNNER_SMOKE_FAILED: second staircase did not create its single lane-specific grind rail")
+		quit(1)
+		return
+	var second_global := second_staircase.global_position
+	second_global.z = -1.0 - second_rail.position.z
+	second_staircase.global_position = second_global
+	instance.set("lane_index", second_assist_lane)
+	instance.set("jump_active", false)
+	instance.set("jump_height", 0.0)
+	instance.set("invulnerability_timer", 0.0)
+	var lives_before_stair_rail := int(instance.get("lives"))
+	instance.call("_check_obstacles")
+	if float(instance.get("grind_timer")) <= 0.0 or instance.get("current_grind_rail") != second_rail or int(instance.get("lives")) != lives_before_stair_rail or not bool(staircase_world.get("super_jump_cleared")):
+		push_error("RUNNER_SMOKE_FAILED: stair grind rail did not automatically mount as a no-jump alternative")
 		quit(1)
 		return
 	root_global = second_staircase.global_position
