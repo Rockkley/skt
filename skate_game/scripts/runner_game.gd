@@ -8,8 +8,8 @@ const BASE_SPEED := 8.8
 const MAX_SPEED := 13.6
 const JUMP_DURATION := 0.72
 const JUMP_HEIGHT := 1.02
-const SUPER_JUMP_DURATION := 1.55
-const SUPER_JUMP_HEIGHT := 2.85
+const SUPER_JUMP_DURATION := 1.10
+const SUPER_JUMP_HEIGHT := 1.75
 const PIT_JUMP_TRAVEL_DISTANCE := 17.3
 const PIT_JUMP_MIN_DURATION := 1.20
 const PIT_JUMP_MAX_DURATION := 1.98
@@ -502,8 +502,9 @@ func _update_grind(delta: float) -> void:
 		var settle := 1.0 - smoothstep(0.0, 1.0, exit_progress)
 		var small_pop := 0.055 * sin(exit_progress * PI)
 		skater.position.y = ground_height_offset + GRIND_RIDE_HEIGHT * settle + small_pop
-	else:
-		skater.position.y = ground_height_offset
+	# Do not write the skater's Y position here when no grind is active.
+	# _update_jump_and_slide() has already placed the rider on the Ollie arc;
+	# resetting to ground height here cancelled every ordinary jump each frame.
 
 func _mount_grind(rail: Node3D) -> void:
 	current_grind_rail = rail
