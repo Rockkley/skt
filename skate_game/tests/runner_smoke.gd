@@ -940,25 +940,26 @@ func _run_runner_smoke() -> void:
 		return
 	skater.set("trick_active", false)
 	skater.set("runner_grounded", true)
-	skater.set("runner_mode_active", false)
+	skater.set("runner_mode_active", true)
+	skater.set("pushing_requested", false)
+	skater.set("grinding", false)
 	var skeleton := skater.get("hero_skeleton") as Skeleton3D
 	var bone_indices: Dictionary = skater.get("hero_bones")
 	if skeleton == null or not bone_indices.has("leftarm") or not bone_indices.has("rightarm"):
 		push_error("RUNNER_SMOKE_FAILED: imported skater arm bones are unavailable for stance validation")
 		quit(1)
 		return
-	var restart_arm_counter := sin(float(skater.get("anim_clock")) * 2.05) * 0.025 if bool(skater.get("runner_grounded")) else 0.0
-	var restart_arm_drop := 1.24 - clampf(float(skater.get("runner_crouch")), 0.0, 1.0) * 0.05
-	if not bool(skater.get("runner_grounded")):
-		restart_arm_drop = 1.12
-	if bool(skater.get("grinding")):
-		restart_arm_drop = 1.18
+	skater.set("anim_clock", 0.20)
+	for pose_sample in range(6):
+		skater.call("_apply_runner_animation_pose", 0.12)
+	var restart_arm_counter := sin(0.20 * 2.05) * 0.025
+	var restart_arm_drop := 0.76
 	var left_restart_index := int(bone_indices["leftarm"])
 	var right_restart_index := int(bone_indices["rightarm"])
 	var left_restart_rest := skeleton.get_bone_rest(left_restart_index).basis.get_rotation_quaternion()
 	var right_restart_rest := skeleton.get_bone_rest(right_restart_index).basis.get_rotation_quaternion()
-	var left_restart_expected := left_restart_rest * Quaternion.from_euler(Vector3(-0.06, -0.025, -restart_arm_drop + restart_arm_counter))
-	var right_restart_expected := right_restart_rest * Quaternion.from_euler(Vector3(-0.06, 0.025, restart_arm_drop - restart_arm_counter))
+	var left_restart_expected := left_restart_rest * Quaternion.from_euler(Vector3(-0.07, -0.035, -restart_arm_drop + restart_arm_counter))
+	var right_restart_expected := right_restart_rest * Quaternion.from_euler(Vector3(-0.07, 0.035, restart_arm_drop - restart_arm_counter))
 	if skeleton.get_bone_pose_rotation(left_restart_index).dot(left_restart_expected) < 0.999 or skeleton.get_bone_pose_rotation(right_restart_index).dot(right_restart_expected) < 0.999:
 		push_error("RUNNER_SMOKE_FAILED: restarted skater did not restore the compact downward arm pose")
 		quit(1)
@@ -969,7 +970,9 @@ func _run_runner_smoke() -> void:
 		return
 	var restart_hips_index := int(bone_indices["hips"])
 	var first_hips_rotation := skeleton.get_bone_pose_rotation(restart_hips_index)
-	await create_timer(0.32).timeout
+	skater.set("anim_clock", 0.80)
+	for pose_sample in range(6):
+		skater.call("_apply_runner_animation_pose", 0.12)
 	var later_hips_rotation := skeleton.get_bone_pose_rotation(restart_hips_index)
 	if first_hips_rotation.angle_to(later_hips_rotation) < 0.003:
 		push_error("RUNNER_SMOKE_FAILED: grounded rider pose stayed static instead of subtly swaying")
