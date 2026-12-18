@@ -492,6 +492,10 @@ func _apply_authored_skate_animation_pose() -> void:
 	_retarget_authored_bone("arm-right", "rightarm", 1.0)
 	_retarget_authored_bone("leg-left", "leftupleg", 1.0)
 	_retarget_authored_bone("leg-right", "rightupleg", 1.0)
+	# Keep the elbows close to a natural skating stance instead of letting the
+	# generic source clip hold both arms out like a permanent balance pose.
+	_set_hero_bone_pose("leftarm", Vector3(-0.04, -0.02, -0.12), 0.76)
+	_set_hero_bone_pose("rightarm", Vector3(-0.04, 0.02, 0.12), 0.76)
 	# Keep the target's additional Mixamo joints articulated. These are small
 	# secondary bends; the main silhouette and phase now come from real clips.
 	var grounded_for_animation := runner_grounded if runner_mode_active else is_on_floor()
@@ -500,8 +504,8 @@ func _apply_authored_skate_animation_pose() -> void:
 	_set_hero_bone_pose("rightleg", Vector3(knee_bend, 0.0, 0.0), 0.86)
 	_set_hero_bone_pose("leftfoot", Vector3(-knee_bend * 0.48, 0.0, 0.0), 0.86)
 	_set_hero_bone_pose("rightfoot", Vector3(-knee_bend * 0.48, 0.0, 0.0), 0.86)
-	_set_hero_bone_pose("leftforearm", Vector3(-0.08, 0.0, -0.42), 0.82)
-	_set_hero_bone_pose("rightforearm", Vector3(-0.08, 0.0, 0.42), 0.82)
+	_set_hero_bone_pose("leftforearm", Vector3(-0.06, 0.0, -0.10), 0.88)
+	_set_hero_bone_pose("rightforearm", Vector3(-0.06, 0.0, 0.10), 0.88)
 	# The source skate clip is authored for a generic rolling push. Overlay the
 	# actual one-foot mechanics after retargeting so it cannot turn into a
 	# sideways walk: one foot remains planted on the deck, the other drives back.
@@ -599,10 +603,10 @@ func _apply_runner_skate_overlays() -> void:
 		_set_hero_bone_pose("spine", Vector3(0.22 + crouch * 0.42, -SKATE_STANCE_YAW * 0.20, 0.025), 0.84)
 		_set_hero_bone_pose("spine1", Vector3(0.09 + crouch * 0.15, -SKATE_STANCE_YAW * 0.08, 0.0), 0.72)
 		_set_hero_bone_pose("head", Vector3(0.03 + crouch * 0.07, 0.0, 0.0), 0.66)
-		_set_hero_bone_pose("leftarm", Vector3(-0.12 - crouch * 0.18, 0.0, -0.32 - crouch * 0.20), 0.76)
-		_set_hero_bone_pose("rightarm", Vector3(0.12 + crouch * 0.14, 0.0, 0.32 + crouch * 0.20), 0.76)
-		_set_hero_bone_pose("leftforearm", Vector3(-0.16 - crouch * 0.12, 0.0, -0.24), 0.68)
-		_set_hero_bone_pose("rightforearm", Vector3(-0.16 - crouch * 0.12, 0.0, 0.24), 0.68)
+		_set_hero_bone_pose("leftarm", Vector3(-0.12 - crouch * 0.12, 0.0, -0.18 - crouch * 0.08), 0.76)
+		_set_hero_bone_pose("rightarm", Vector3(0.12 + crouch * 0.10, 0.0, 0.18 + crouch * 0.08), 0.76)
+		_set_hero_bone_pose("leftforearm", Vector3(-0.12 - crouch * 0.08, 0.0, -0.10), 0.68)
+		_set_hero_bone_pose("rightforearm", Vector3(-0.12 - crouch * 0.08, 0.0, 0.10), 0.68)
 		_set_hero_bone_pose("leftupleg", Vector3(thigh, -0.20, 0.02), 0.96)
 		_set_hero_bone_pose("rightupleg", Vector3(thigh, 0.16, -0.02), 0.96)
 		_set_hero_bone_pose("leftleg", Vector3(knee, 0.0, 0.0), 0.98)
@@ -630,8 +634,8 @@ func _apply_runner_skate_overlays() -> void:
 		_set_hero_bone_position_offset("rightfoot", Vector3.ZERO, 0.94)
 		_set_hero_bone_pose("hips", Vector3(0.19 + drive * 0.08, SKATE_STANCE_YAW * 0.70, -0.045 - drive * 0.045), 0.44)
 		_set_hero_bone_pose("spine", Vector3(0.24 - drive * 0.06, -SKATE_STANCE_YAW * 0.22, 0.05), 0.38)
-		_set_hero_bone_pose("leftarm", Vector3(-0.12 + drive * 0.10, -0.08, -0.46), 0.50)
-		_set_hero_bone_pose("rightarm", Vector3(0.10 - drive * 0.08, 0.08, 0.46), 0.50)
+		_set_hero_bone_pose("leftarm", Vector3(-0.12 + drive * 0.08, -0.05, -0.18), 0.44)
+		_set_hero_bone_pose("rightarm", Vector3(0.10 - drive * 0.06, 0.05, 0.18), 0.44)
 	elif airborne:
 		# Ollie sequence: compress, snap the rear (left) foot down, slide the
 		# front (right) shoe toward the nose, tuck both knees, then catch.
@@ -657,6 +661,11 @@ func _apply_runner_skate_overlays() -> void:
 		_set_hero_bone_pose("rightleg", Vector3(right_knee, 0.0, 0.0), 0.88)
 		_set_hero_bone_pose("leftfoot", Vector3(left_ankle, 0.16, 0.025), 0.86)
 		_set_hero_bone_pose("rightfoot", Vector3(right_ankle, -0.12, -0.025), 0.86)
+		# Compact counterbalance in the air; elbows stay slightly bent and close.
+		_set_hero_bone_pose("leftarm", Vector3(-0.04 - tuck * 0.06, -0.03, -0.13), 0.72)
+		_set_hero_bone_pose("rightarm", Vector3(-0.04 - tuck * 0.06, 0.03, 0.13), 0.72)
+		_set_hero_bone_pose("leftforearm", Vector3(-0.10, 0.0, -0.08), 0.72)
+		_set_hero_bone_pose("rightforearm", Vector3(-0.10, 0.0, 0.08), 0.72)
 	else:
 		if hero_bones.has("hips"):
 			var hips_index := int(hero_bones["hips"])
