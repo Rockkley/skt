@@ -969,6 +969,9 @@ func _start_run() -> void:
 	slide_pose = 0.0
 	grind_timer = 0.0
 	grind_score_clock = 0.0
+	grind_exit_timer = 0.0
+	current_grind_rail = null
+	active_traversal_kind = ""
 	push_clock = 0.0
 	previous_push_amount = 0.0
 	gesture_consumed = false
