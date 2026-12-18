@@ -16,6 +16,17 @@ const STAIR_COLLISION_AFTER_LIP := 1.55
 const STAIR_DROP_HEIGHT := STAIR_STEP_HEIGHT * float(STAIR_STEP_COUNT)
 const STAIR_ORIGIN_REBASE_INTERVAL := 2
 const STAIR_CLEARANCE_AFTER_LAST_STEP := 0.65
+const PIT_APPROACH_RAMP_Z := 2.30
+const PIT_APPROACH_RAMP_LENGTH := 2.10
+const PIT_GAP_START_Z := 1.20
+const PIT_GAP_END_Z := -4.50
+const PIT_GAP_TRIGGER_Z := -1.65
+const PIT_APPROACH_TRIGGER_Z := 5.00
+const PIT_LANDING_RAMP_Z := -5.55
+const PIT_LANDING_RAMP_LENGTH := 2.10
+const PIT_LANDING_END_Z := -6.65
+const PIT_DEPTH := 2.30
+const PIT_WIDTH := 10.70
 
 var chunks: Array[Node3D] = []
 var obstacle_records: Array[Dictionary] = []
@@ -48,7 +59,9 @@ var run_seed: int = 0
 var super_jump_pending := false
 var super_jump_root: Node3D
 var super_jump_marker: Node3D
+var super_jump_approach_marker: Node3D
 var super_jump_cleared := false
+var next_traversal_kind := "stairs"
 var current_terrain_level: int = 0
 var terrain_generation_level: int = 0
 var terrain_origin_level: int = 0
@@ -82,10 +95,12 @@ func reset_world() -> void:
 	difficulty = 0.0
 	super_jump_pending = false
 	super_jump_cleared = false
+	next_traversal_kind = "stairs"
 	if is_instance_valid(super_jump_root):
 		super_jump_root.queue_free()
 	super_jump_root = null
 	super_jump_marker = null
+	super_jump_approach_marker = null
 	for record in obstacle_records:
 		var node := record.get("node") as Node3D
 		if is_instance_valid(node) and node.get_parent() == self:
@@ -99,6 +114,14 @@ func reset_world() -> void:
 
 func advance(delta: float, speed: float, difficulty_value: float) -> void:
 	difficulty = difficulty_value
+	if super_jump_pending and super_jump_cleared and is_instance_valid(super_jump_root) and str(super_jump_root.get_meta("feature_type", "stairs")) == "pit":
+		var pit_local_player_z := -super_jump_root.global_position.z
+		if pit_local_player_z < PIT_LANDING_END_Z - 1.0:
+			super_jump_pending = false
+			super_jump_cleared = false
+			super_jump_root = null
+			super_jump_marker = null
+			super_jump_approach_marker = null
 	for chunk in chunks:
 		chunk.position.z += speed * delta
 		if chunk.position.z > RECYCLE_DISTANCE:
@@ -157,9 +180,9 @@ func _get_chunk_under_player() -> Node3D:
 			selected = chunk
 	return selected
 
-func spawn_super_jump() -> void:
+func spawn_super_jump() -> bool:
 	if super_jump_pending or chunks.is_empty():
-		return
+		return false
 
 	# Place the drop on a chunk at the player's current elevation.
 	var spawn_world_z := -48.0
@@ -173,10 +196,10 @@ func spawn_super_jump() -> void:
 			root_local_z = candidate_local_z
 			break
 	if carrier == null:
-		return
+		return false
 	var content := carrier.get_node_or_null("Content") as Node3D
 	if content == null:
-		return
+		return false
 	terrain_generation_level = current_terrain_level + 1
 
 	_clear_stair_drop_lane(carrier, root_local_z)
@@ -185,6 +208,7 @@ func spawn_super_jump() -> void:
 	var root := Node3D.new()
 	root.name = "SuperJumpStaircase"
 	root.position = Vector3(0.0, 0.0, root_local_z)
+	root.set_meta("feature_type", "stairs")
 	content.add_child(root)
 	super_jump_root = root
 	super_jump_pending = true
@@ -252,9 +276,12 @@ func spawn_super_jump() -> void:
 	marker.set_meta("resolved", false)
 	root.add_child(marker)
 	super_jump_marker = marker
+	super_jump_approach_marker = marker
 	obstacle_records.append({"node": marker, "chunk": carrier, "lane": -1, "kind": "super_jump"})
 
 	_lower_downstream_chunk_content(content, root_local_z + STAIR_ENTRY_EDGE_Z - STAIR_RUN_LENGTH)
+	next_traversal_kind = "pit"
+	return true
 
 func _cut_road_for_stair_drop(content: Node3D, root_local_z: float) -> void:
 	var road := content.get_node_or_null("MainRoadSurface") as MeshInstance3D
@@ -264,8 +291,16 @@ func _cut_road_for_stair_drop(content: Node3D, root_local_z: float) -> void:
 	var road_material := road.material_override
 	road.visible = false
 	road.set_meta("stair_drop_cutout", true)
+	var ground := content.get_node_or_null("GroundUnderlay") as MeshInstance3D
+	var ground_material: Material = ground.material_override if ground != null else _mat(Color("#687a73"), 1.0)
+	if ground != null:
+		ground.visible = false
+	var details := content.get_node_or_null("RoadSurfaceDetails") as Node3D
+	if details != null:
+		details.visible = false
 
 	var side_width := (12.6 - STAIR_PIT_WIDTH) * 0.5
+	var side_ground_width := (28.0 - STAIR_PIT_WIDTH) * 0.5
 	for side in [-1.0, 1.0]:
 		var side_road := _box(
 			content,
@@ -274,6 +309,8 @@ func _cut_road_for_stair_drop(content: Node3D, root_local_z: float) -> void:
 			road_material
 		)
 		side_road.name = "StairDropRoadShoulder"
+		var side_ground := _box(content, Vector3(side_ground_width, 0.12, CHUNK_LENGTH), Vector3(side * (STAIR_PIT_WIDTH * 0.5 + side_ground_width * 0.5), -0.31, -CHUNK_LENGTH * 0.5), ground_material)
+		side_ground.name = "StairDropGroundShoulder"
 
 	var entry_chunk_z := root_local_z + STAIR_ENTRY_EDGE_Z
 	var lower_start_chunk_z := root_local_z + STAIR_ENTRY_EDGE_Z - STAIR_RUN_LENGTH
@@ -301,19 +338,136 @@ func _cut_road_for_stair_drop(content: Node3D, root_local_z: float) -> void:
 		lower.name = "LowerRoadSurface"
 		lower.set_meta("terrain_level", terrain_generation_level)
 
+func spawn_next_traversal_feature() -> String:
+	if super_jump_pending:
+		return ""
+	if next_traversal_kind == "stairs":
+		return "stairs" if spawn_super_jump() else ""
+	return "pit" if spawn_pit_jump() else ""
+
+func spawn_pit_jump() -> bool:
+	if super_jump_pending or chunks.is_empty():
+		return false
+	var spawn_world_z := -48.0
+	var carrier: Node3D
+	var root_local_z := 0.0
+	for chunk in chunks:
+		var candidate_local_z := spawn_world_z - chunk.position.z
+		var chunk_level := int(chunk.get_meta("terrain_level", current_terrain_level))
+		if chunk_level == current_terrain_level and candidate_local_z <= 0.0 and candidate_local_z >= -CHUNK_LENGTH:
+			carrier = chunk
+			root_local_z = candidate_local_z
+			break
+	if carrier == null:
+		return false
+	var content := carrier.get_node_or_null("Content") as Node3D
+	if content == null:
+		return false
+
+	_clear_stair_drop_lane(carrier, root_local_z, PIT_APPROACH_RAMP_Z + PIT_APPROACH_RAMP_LENGTH * 0.5, PIT_LANDING_END_Z)
+	_cut_road_for_pit_jump(content, root_local_z)
+
+	var root := Node3D.new()
+	root.name = "PitJumpFeature"
+	root.position = Vector3(0.0, 0.0, root_local_z)
+	root.set_meta("feature_type", "pit")
+	root.set_meta("gap_start_z", PIT_GAP_START_Z)
+	root.set_meta("gap_end_z", PIT_GAP_END_Z)
+	content.add_child(root)
+	super_jump_root = root
+	super_jump_pending = true
+	super_jump_cleared = false
+
+	var ramp_material := _mat(Color("#4c8f8b"), 0.72)
+	var ramp_edge := _mat(Color("#edb55f"), 0.58, 0.05, Color("#c98c3f"), 0.10)
+	var pit_wall := _mat(Color("#42494c"), 0.96)
+	var pit_floor := _mat(Color("#252d32"), 1.0)
+	var hazard_marking := _mat(Color("#e7a64d"), 0.58, 0.04, Color("#d78b37"), 0.10)
+
+	# Take-off and landing ramps make the gap a visible, traversable jump.
+	var takeoff_ramp := _box(root, Vector3(4.35, 0.18, PIT_APPROACH_RAMP_LENGTH), Vector3(0.0, 0.15, PIT_APPROACH_RAMP_Z), ramp_material, Vector3(0.22, 0.0, 0.0))
+	takeoff_ramp.name = "PitTakeoffRamp"
+	_box(root, Vector3(4.42, 0.045, 0.12), Vector3(0.0, 0.38, PIT_APPROACH_RAMP_Z - 0.92), ramp_edge, Vector3(0.22, 0.0, 0.0))
+	var landing_ramp := _box(root, Vector3(4.35, 0.18, PIT_LANDING_RAMP_LENGTH), Vector3(0.0, 0.15, PIT_LANDING_RAMP_Z), ramp_material, Vector3(-0.22, 0.0, 0.0))
+	landing_ramp.name = "PitLandingRamp"
+	_box(root, Vector3(4.42, 0.045, 0.12), Vector3(0.0, 0.38, PIT_LANDING_RAMP_Z + 0.92), ramp_edge, Vector3(-0.22, 0.0, 0.0))
+
+	var gap_center_z := (PIT_GAP_START_Z + PIT_GAP_END_Z) * 0.5
+	var gap_length := PIT_GAP_START_Z - PIT_GAP_END_Z
+	var gap_floor := _box(root, Vector3(PIT_WIDTH, 0.18, gap_length), Vector3(0.0, -PIT_DEPTH, gap_center_z), pit_floor)
+	gap_floor.name = "PitBottom"
+	for side in [-1.0, 1.0]:
+		_box(root, Vector3(0.22, PIT_DEPTH + 0.55, gap_length + 0.55), Vector3(side * (PIT_WIDTH * 0.5 + 0.10), -PIT_DEPTH * 0.5, gap_center_z), pit_wall)
+		_box(root, Vector3(0.28, 0.05, gap_length + 0.55), Vector3(side * (PIT_WIDTH * 0.5 + 0.10), 0.05, gap_center_z), hazard_marking)
+	for debris_index in range(4):
+		var debris_z := PIT_GAP_START_Z - 0.7 - float(debris_index) * 1.15
+		var debris_x := -2.0 if debris_index % 2 == 0 else 1.8
+		_box(root, Vector3(0.42, 0.12, 0.32), Vector3(debris_x, -PIT_DEPTH + 0.14, debris_z), pit_wall, Vector3(0.0, float(debris_index) * 0.32, 0.12))
+
+	var approach_marker := Node3D.new()
+	approach_marker.name = "PitApproachTrigger"
+	approach_marker.position = Vector3(0.0, 0.0, PIT_APPROACH_TRIGGER_Z)
+	root.add_child(approach_marker)
+	super_jump_approach_marker = approach_marker
+
+	var gap_marker := Node3D.new()
+	gap_marker.name = "PitGapTrigger"
+	gap_marker.position = Vector3(0.0, 0.0, PIT_GAP_TRIGGER_Z)
+	gap_marker.set_meta("resolved", false)
+	root.add_child(gap_marker)
+	super_jump_marker = gap_marker
+	obstacle_records.append({"node": gap_marker, "chunk": carrier, "lane": -1, "kind": "pit_jump"})
+	next_traversal_kind = "stairs"
+	return true
+
+func _cut_road_for_pit_jump(content: Node3D, root_local_z: float) -> void:
+	var road := content.get_node_or_null("MainRoadSurface") as MeshInstance3D
+	if road == null:
+		push_warning("PIT_JUMP: main road mesh was not found")
+		return
+	var road_material := road.material_override
+	road.visible = false
+	var ground := content.get_node_or_null("GroundUnderlay") as MeshInstance3D
+	var ground_material: Material = ground.material_override if ground != null else _mat(Color("#687a73"), 1.0)
+	if ground != null:
+		ground.visible = false
+	var details := content.get_node_or_null("RoadSurfaceDetails") as Node3D
+	if details != null:
+		details.visible = false
+
+	var side_width := (12.6 - STAIR_PIT_WIDTH) * 0.5
+	var side_ground_width := (28.0 - STAIR_PIT_WIDTH) * 0.5
+	for side in [-1.0, 1.0]:
+		_box(content, Vector3(side_width, 0.24, CHUNK_LENGTH), Vector3(side * (STAIR_PIT_WIDTH * 0.5 + side_width * 0.5), -0.14, -CHUNK_LENGTH * 0.5), road_material)
+		_box(content, Vector3(side_ground_width, 0.12, CHUNK_LENGTH), Vector3(side * (STAIR_PIT_WIDTH * 0.5 + side_ground_width * 0.5), -0.31, -CHUNK_LENGTH * 0.5), ground_material)
+
+	var approach_end := root_local_z + PIT_APPROACH_RAMP_Z + PIT_APPROACH_RAMP_LENGTH * 0.5
+	var approach_length := maxf(0.0, -approach_end)
+	if approach_length > 0.05:
+		_box(content, Vector3(STAIR_PIT_WIDTH, 0.24, approach_length), Vector3(0.0, -0.14, approach_end * 0.5), road_material)
+	var landing_start := root_local_z + PIT_LANDING_END_Z
+	var landing_length := maxf(0.0, landing_start + CHUNK_LENGTH)
+	if landing_length > 0.05:
+		_box(content, Vector3(STAIR_PIT_WIDTH, 0.24, landing_length), Vector3(0.0, -0.14, (landing_start - CHUNK_LENGTH) * 0.5), road_material)
+
 func _lower_downstream_chunk_content(content: Node3D, lower_start_chunk_z: float) -> void:
 	for child in content.get_children():
 		if not child is Node3D:
 			continue
-		if child.name in ["SuperJumpStaircase", "LowerRoadSurface", "StairDropRoadShoulder", "MainRoadSurface"]:
+		if child.name in ["SuperJumpStaircase", "PitJumpFeature", "LowerRoadSurface", "StairDropRoadShoulder", "StairDropGroundShoulder", "MainRoadSurface", "GroundUnderlay", "RoadSurfaceDetails"]:
 			continue
 		var scene_node := child as Node3D
 		if scene_node.position.z <= lower_start_chunk_z:
 			scene_node.position.y -= STAIR_DROP_HEIGHT
 
-func _clear_stair_drop_lane(carrier: Node3D, root_local_z: float) -> void:
-	var entry_z := root_local_z + STAIR_ENTRY_EDGE_Z
-	var end_z := root_local_z + STAIR_ENTRY_EDGE_Z - STAIR_RUN_LENGTH
+func _clear_stair_drop_lane(
+	carrier: Node3D,
+	root_local_z: float,
+	front_z: float = STAIR_ENTRY_EDGE_Z,
+	back_z: float = STAIR_ENTRY_EDGE_Z - STAIR_RUN_LENGTH
+) -> void:
+	var entry_z := root_local_z + front_z
+	var end_z := root_local_z + back_z
 	var kept_obstacles: Array[Dictionary] = []
 	for record in obstacle_records:
 		var obstacle := record.get("node") as Node3D
@@ -334,13 +488,38 @@ func _clear_stair_drop_lane(carrier: Node3D, root_local_z: float) -> void:
 		kept_coins.append(record)
 	coin_records = kept_coins
 
+func get_approaching_traversal_type() -> String:
+	if not super_jump_pending or super_jump_cleared or not is_instance_valid(super_jump_root):
+		return ""
+	var feature_type := str(super_jump_root.get_meta("feature_type", "stairs"))
+	var marker := super_jump_approach_marker if is_instance_valid(super_jump_approach_marker) else super_jump_marker
+	if not is_instance_valid(marker):
+		return ""
+	var marker_z := marker.global_position.z
+	if feature_type == "pit":
+		return "pit" if marker_z >= -6.2 and marker_z <= -5.0 else ""
+	return "stairs" if marker_z >= -7.5 and marker_z <= -4.2 else ""
+
 func is_super_jump_approaching() -> bool:
-	if not super_jump_pending or super_jump_cleared or not is_instance_valid(super_jump_marker):
-		return false
-	return super_jump_marker.global_position.z >= -7.5 and super_jump_marker.global_position.z <= -4.2
+	return get_approaching_traversal_type() == "stairs"
+
+func is_pit_jump_approaching() -> bool:
+	return get_approaching_traversal_type() == "pit"
 
 func begin_super_jump_descent(marker: Node3D) -> bool:
-	if not super_jump_pending or super_jump_cleared or not is_instance_valid(marker) or marker != super_jump_marker:
+	if not super_jump_pending or super_jump_cleared or not is_instance_valid(super_jump_root) or str(super_jump_root.get_meta("feature_type", "stairs")) != "stairs" or not is_instance_valid(marker) or marker != super_jump_marker:
+		return false
+	marker.set_meta("resolved", true)
+	var keep: Array[Dictionary] = []
+	for record in obstacle_records:
+		if record.get("node") != marker:
+			keep.append(record)
+	obstacle_records = keep
+	super_jump_cleared = true
+	return true
+
+func begin_pit_jump(marker: Node3D) -> bool:
+	if not super_jump_pending or super_jump_cleared or not is_instance_valid(super_jump_root) or str(super_jump_root.get_meta("feature_type", "")) != "pit" or not is_instance_valid(marker) or marker != super_jump_marker:
 		return false
 	marker.set_meta("resolved", true)
 	var keep: Array[Dictionary] = []
@@ -356,6 +535,8 @@ func get_player_ground_height() -> float:
 
 func get_super_jump_ground_height() -> float:
 	var base_height := get_player_ground_height()
+	if super_jump_pending and is_instance_valid(super_jump_root) and str(super_jump_root.get_meta("feature_type", "stairs")) == "pit":
+		return base_height
 	if not super_jump_pending or not super_jump_cleared or not is_instance_valid(super_jump_root):
 		return base_height
 
@@ -396,6 +577,7 @@ func _commit_stair_drop() -> void:
 		super_jump_root.queue_free()
 	super_jump_root = null
 	super_jump_marker = null
+	super_jump_approach_marker = null
 	super_jump_pending = false
 	super_jump_cleared = false
 	terrain_generation_level = current_terrain_level
@@ -629,33 +811,37 @@ func _build_road(parent: Node3D) -> void:
 	_box(parent, Vector3(2.6, 0.22, CHUNK_LENGTH), Vector3(7.55, -0.15, -CHUNK_LENGTH * 0.5), sidewalk)
 	_box(parent, Vector3(0.22, 0.30, CHUNK_LENGTH), Vector3(-6.25, -0.08, -CHUNK_LENGTH * 0.5), curb)
 	_box(parent, Vector3(0.22, 0.30, CHUNK_LENGTH), Vector3(6.25, -0.08, -CHUNK_LENGTH * 0.5), curb)
-	_box(parent, Vector3(28.0, 0.12, CHUNK_LENGTH), Vector3(0.0, -0.31, -CHUNK_LENGTH * 0.5), _mat(Color("#687a73"), 1.0))
+	var ground_underlay := _box(parent, Vector3(28.0, 0.12, CHUNK_LENGTH), Vector3(0.0, -0.31, -CHUNK_LENGTH * 0.5), _mat(Color("#687a73"), 1.0))
+	ground_underlay.name = "GroundUnderlay"
+	var road_details := Node3D.new()
+	road_details.name = "RoadSurfaceDetails"
+	parent.add_child(road_details)
 	if district == 1:
 		# Paving slabs with visible grout joints.
 		for row in range(19):
 			var z := -1.0 - float(row) * 1.82
-			_box(parent, Vector3(12.42, 0.012, 0.045), Vector3(0.0, 0.004, z), tile_joint)
+			_box(road_details, Vector3(12.42, 0.012, 0.045), Vector3(0.0, 0.004, z), tile_joint)
 		for column in range(7):
 			var x := -5.35 + float(column) * 1.78
 			for row in range(18):
 				var z := -1.9 - float(row) * 1.82
-				_box(parent, Vector3(0.035, 0.013, 1.72), Vector3(x, 0.006, z), tile_joint)
+				_box(road_details, Vector3(0.035, 0.013, 1.72), Vector3(x, 0.006, z), tile_joint)
 	else:
 		for row in range(6):
 			var z := -3.0 - float(row) * 6.1
-			_box(parent, Vector3(12.4, 0.012, 0.035), Vector3(0.0, 0.004, z), tile_joint)
+			_box(road_details, Vector3(12.4, 0.012, 0.035), Vector3(0.0, 0.004, z), tile_joint)
 	for cover_z in [-4.0, -16.0, -28.0]:
 		var manhole := CylinderMesh.new()
 		manhole.top_radius = 0.34
 		manhole.bottom_radius = 0.34
 		manhole.height = 0.028
 		manhole.radial_segments = 24
-		_mesh(parent, manhole, metal, Vector3(-4.8, 0.006, cover_z))
+		_mesh(road_details, manhole, metal, Vector3(-4.8, 0.006, cover_z))
 		for grate_index in range(4):
-			_box(parent, Vector3(0.42, 0.012, 0.025), Vector3(4.95, 0.008, cover_z - 0.15 + float(grate_index) * 0.10), gold)
+			_box(road_details, Vector3(0.42, 0.012, 0.025), Vector3(4.95, 0.008, cover_z - 0.15 + float(grate_index) * 0.10), gold)
 	for patch_z in [-9.0, -22.0]:
-		_box(parent, Vector3(1.35, 0.012, 0.48), Vector3(2.6, 0.002, patch_z), concrete)
-		_box(parent, Vector3(0.08, 0.015, 0.54), Vector3(2.6, 0.006, patch_z), asphalt)
+		_box(road_details, Vector3(1.35, 0.012, 0.48), Vector3(2.6, 0.002, patch_z), concrete)
+		_box(road_details, Vector3(0.08, 0.015, 0.54), Vector3(2.6, 0.006, patch_z), asphalt)
 
 func _build_city_edge(parent: Node3D) -> void:
 	var theme := _district_for_generation(generation_index)
@@ -845,6 +1031,9 @@ func _add_obstacle(parent: Node3D, lane: int, z: float, kind: String) -> void:
 				_cylinder(pivot, 0.075, 0.43, Vector3(leg_side * 0.16, -0.90, 0.0), gold)
 				_box(pivot, Vector3(0.14, 0.16, 0.28), Vector3(leg_side * 0.16, -1.16, -0.08), metal)
 			_box(pivot, Vector3(0.26, 0.34, 0.16), Vector3(-0.43, -0.18, -0.12), brick)
+	if kind == "rail":
+		root.set_meta("grind_half_length", 2.0)
+		root.set_meta("grind_deck_height", 0.32)
 	root.set_meta("lane", record_lane)
 	root.set_meta("kind", kind)
 	root.set_meta("resolved", false)

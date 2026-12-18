@@ -174,12 +174,30 @@ func _run_runner_smoke() -> void:
 		quit(1)
 		return
 
+	if str(staircase_world.get("next_traversal_kind")) != "pit":
+		push_error("RUNNER_SMOKE_FAILED: staircase event did not schedule a pit as the next special feature")
+		quit(1)
+		return
 	var drop_content := staircase.get_parent() as Node3D
 	var carrier := drop_content.get_parent() as Node3D
 	var old_road := drop_content.get_node_or_null("MainRoadSurface") as MeshInstance3D
 	var lower_road := drop_content.get_node_or_null("LowerRoadSurface") as MeshInstance3D
 	if old_road == null or old_road.visible:
 		push_error("RUNNER_SMOKE_FAILED: original upper road surface was not cut away")
+		quit(1)
+		return
+	var ground_underlay := drop_content.get_node_or_null("GroundUnderlay") as MeshInstance3D
+	var road_details := drop_content.get_node_or_null("RoadSurfaceDetails") as Node3D
+	if ground_underlay == null or ground_underlay.visible or road_details == null or road_details.visible:
+		push_error("RUNNER_SMOKE_FAILED: ground slab or road decals still cover the stair aperture")
+		quit(1)
+		return
+	var side_ground_count := 0
+	for drop_child in drop_content.get_children():
+		if str(drop_child.name).begins_with("StairDropGroundShoulder"):
+			side_ground_count += 1
+	if side_ground_count != 2:
+		push_error("RUNNER_SMOKE_FAILED: separated side ground support strips are missing")
 		quit(1)
 		return
 	if lower_road == null:
@@ -355,6 +373,69 @@ func _run_runner_smoke() -> void:
 			push_error("RUNNER_SMOKE_FAILED: directional air swipe did not start a trick")
 			quit(1)
 			return
+	# Pits alternate with stair drops and must also cut every opaque surface
+	# above the gap, including the wide ground underlay and road decals.
+	# Restart the runner as well as the world so the earlier trick-input test
+	# does not leave an active jump that blocks the pit Ollie request.
+	instance.call("_start_run")
+	if not bool(world.call("spawn_pit_jump")):
+		push_error("RUNNER_SMOKE_FAILED: pit jump feature did not spawn")
+		quit(1)
+		return
+	if str(world.get("next_traversal_kind")) != "stairs":
+		push_error("RUNNER_SMOKE_FAILED: pit event did not schedule the next staircase")
+		quit(1)
+		return
+	var pit_root := world.get("super_jump_root") as Node3D
+	if pit_root == null or str(pit_root.get_meta("feature_type", "")) != "pit":
+		push_error("RUNNER_SMOKE_FAILED: pit feature root is missing or has the wrong type")
+		quit(1)
+		return
+	var pit_content := pit_root.get_parent() as Node3D
+	var pit_road := pit_content.get_node_or_null("MainRoadSurface") as MeshInstance3D
+	var pit_ground := pit_content.get_node_or_null("GroundUnderlay") as MeshInstance3D
+	var pit_details := pit_content.get_node_or_null("RoadSurfaceDetails") as Node3D
+	if pit_road == null or pit_road.visible or pit_ground == null or pit_ground.visible or pit_details == null or pit_details.visible:
+		push_error("RUNNER_SMOKE_FAILED: pit is still covered by an opaque road layer")
+		quit(1)
+		return
+	if pit_root.get_node_or_null("PitTakeoffRamp") == null or pit_root.get_node_or_null("PitLandingRamp") == null or pit_root.get_node_or_null("PitBottom") == null:
+		push_error("RUNNER_SMOKE_FAILED: pit ramps or lowered pit bottom are missing")
+		quit(1)
+		return
+	var pit_approach := pit_root.get_node_or_null("PitApproachTrigger") as Node3D
+	var pit_gap := pit_root.get_node_or_null("PitGapTrigger") as Node3D
+	if pit_approach == null or pit_gap == null:
+		push_error("RUNNER_SMOKE_FAILED: pit approach or gap trigger is missing")
+		quit(1)
+		return
+	var pit_root_global := pit_root.global_position
+	pit_root_global.z = -5.8 - pit_approach.position.z
+	pit_root.global_position = pit_root_global
+	if str(world.call("get_approaching_traversal_type")) != "pit":
+		push_error("RUNNER_SMOKE_FAILED: pit ollie cue is not reachable before the take-off ramp")
+		quit(1)
+		return
+	instance.call("_request_jump")
+	var expected_pit_duration := clampf(17.3 / maxf(float(instance.get("scroll_speed")), 1.0), 1.20, 1.98)
+	if not bool(instance.get("jump_active")) or str(instance.get("active_traversal_kind")) != "pit" or absf(float(instance.get("active_jump_duration")) - expected_pit_duration) > 0.02:
+		push_error("RUNNER_SMOKE_FAILED: pit Ollie is not using the speed-adjusted gap flight arc")
+		quit(1)
+		return
+	if not bool(world.call("begin_pit_jump", pit_gap)):
+		push_error("RUNNER_SMOKE_FAILED: a valid pit jump did not resolve the gap trigger")
+		quit(1)
+		return
+	pit_root_global = pit_root.global_position
+	pit_root_global.z = 8.0
+	pit_root.global_position = pit_root_global
+	world.call("advance", 0.0, 8.8, 0.0)
+	if bool(world.get("super_jump_pending")):
+		push_error("RUNNER_SMOKE_FAILED: cleared pit feature did not release its traversal lock after landing")
+		quit(1)
+		return
+	instance.call("_start_run")
+
 	# Rail mount must convert a valid jump into a grind without removing a life.
 	instance.set("trick_active", false)
 	skater.set("trick_active", false)
@@ -368,10 +449,56 @@ func _run_runner_smoke() -> void:
 	var mutable_obstacles: Array = world.call("get_obstacle_records")
 	mutable_obstacles.append({"node": fake_rail, "chunk": world, "lane": 1, "kind": "rail"})
 	instance.call("_check_obstacles")
-	if float(instance.get("grind_timer")) <= 0.0 or int(instance.get("lives")) != lives_before_rail:
-		push_error("RUNNER_SMOKE_FAILED: valid rail jump caused damage instead of entering grind")
+	if float(instance.get("grind_timer")) <= 0.0 or int(instance.get("lives")) != lives_before_rail or instance.get("current_grind_rail") != fake_rail:
+		push_error("RUNNER_SMOKE_FAILED: valid rail jump caused damage instead of mounting the rail")
 		quit(1)
 		return
+
+	# A grind ends when the back of the rail has passed the skater, then
+	# performs a short controlled dismount instead of sticking in the air.
+	fake_rail.global_position.z = 2.25
+	instance.call("_update_grind", 0.016)
+	if float(instance.get("grind_timer")) > 0.0 or float(instance.get("grind_exit_timer")) <= 0.0 or bool(skater.get("grinding")):
+		push_error("RUNNER_SMOKE_FAILED: grind did not release when the rail passed")
+		quit(1)
+		return
+	for grind_exit_frame in range(16):
+		instance.call("_update_grind", 0.016)
+	if float(instance.get("grind_exit_timer")) > 0.001 or float(skater.position.y) > float(instance.get("ground_height_offset")) + 0.04:
+		push_error("RUNNER_SMOKE_FAILED: controlled grind dismount did not settle onto the street")
+		quit(1)
+		return
+
+	# A jump that clears the bar from above must not be punished or mounted;
+	# a low collision still causes damage.
+	var high_rail := Node3D.new()
+	high_rail.position = Vector3(0.0, 0.0, 0.0)
+	instance.add_child(high_rail)
+	mutable_obstacles.append({"node": high_rail, "chunk": world, "lane": 1, "kind": "rail"})
+	instance.set("jump_active", true)
+	instance.set("jump_height", 1.60)
+	var lives_before_high_clear := int(instance.get("lives"))
+	instance.call("_check_obstacles")
+	if int(instance.get("lives")) != lives_before_high_clear or float(instance.get("grind_timer")) > 0.0:
+		push_error("RUNNER_SMOKE_FAILED: high ollie over a rail incorrectly caused damage or mounted")
+		quit(1)
+		return
+
+	var low_rail := Node3D.new()
+	low_rail.position = Vector3(0.0, 0.0, 0.0)
+	instance.add_child(low_rail)
+	mutable_obstacles.append({"node": low_rail, "chunk": world, "lane": 1, "kind": "rail"})
+	instance.set("jump_active", true)
+	instance.set("jump_height", 0.05)
+	instance.set("invulnerability_timer", 0.0)
+	var lives_before_low_hit := int(instance.get("lives"))
+	instance.call("_check_obstacles")
+	if int(instance.get("lives")) != lives_before_low_hit - 1:
+		push_error("RUNNER_SMOKE_FAILED: low rail contact did not register a collision")
+		quit(1)
+		return
+	instance.set("jump_active", false)
+	instance.set("jump_height", 0.0)
 	var camera := instance.get("camera") as Camera3D
 	if camera == null or camera.projection != Camera3D.PROJECTION_ORTHOGONAL:
 		push_error("RUNNER_SMOKE_FAILED: orthographic isometric camera is missing")
