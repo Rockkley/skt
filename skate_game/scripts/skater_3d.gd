@@ -782,10 +782,10 @@ func _apply_runner_animation_pose(delta: float) -> void:
 	var blend := 1.0 - exp(-24.0 * maxf(delta, 0.001))
 	var air_phase := clampf(air_time / maxf(air_duration_estimate, 0.01), 0.0, 1.0)
 	var air_arc := sin(air_phase * PI) if not runner_grounded else 0.0
-	var preload := clampf(runner_jump_preload, 0.0, 1.0)
+	var preload_phase := clampf(runner_jump_preload, 0.0, 1.0)
 	var pop := clampf(runner_jump_pop, 0.0, 1.0)
 	var landing := clampf(runner_jump_catch, 0.0, 1.0)
-	var crouch := clampf(maxf(runner_crouch, preload), 0.0, 1.0)
+	var crouch := clampf(maxf(runner_crouch, preload_phase), 0.0, 1.0)
 	var speed_ratio := clampf(absf(longitudinal_speed) / MAX_SPEED, 0.0, 1.0)
 
 	var hips_position := Vector3(0.0, -0.055 * crouch, 0.0)
@@ -875,11 +875,11 @@ func _apply_runner_animation_pose(delta: float) -> void:
 		if absf(shove_side) > 0.0:
 			left_foot_offset.z += shove_side * trick_flight * 0.11
 			right_foot_offset.z -= shove_side * trick_flight * 0.11
-	elif not runner_grounded or preload > 0.01:
+	elif not runner_grounded or preload_phase > 0.01:
 		# Ollie: compress -> rear-foot pop -> front-foot slide -> tuck -> catch.
-		hips_position.y = -0.16 * preload + 0.025 * pop + 0.04 * landing
-		hips_rotation.x = 0.36 + 0.22 * preload + 0.15 * air_arc - 0.12 * pop + 0.10 * landing
-		spine_rotation.x = 0.30 + 0.13 * preload + 0.08 * air_arc
+		hips_position.y = -0.16 * preload_phase + 0.025 * pop + 0.04 * landing
+		hips_rotation.x = 0.36 + 0.22 * preload_phase + 0.15 * air_arc - 0.12 * pop + 0.10 * landing
+		spine_rotation.x = 0.30 + 0.13 * preload_phase + 0.08 * air_arc
 		spine_rotation.y = -0.10 * steer_amount
 		left_arm = Vector3(-0.10, -0.06, -0.80 - air_arc * 0.12)
 		right_arm = Vector3(-0.08, 0.06, 0.80 + air_arc * 0.12)
