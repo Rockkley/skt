@@ -317,7 +317,7 @@ func _add_stair_alternative(root: Node3D, marker: Node3D, carrier: Node3D, lane_
 	var rail_center_z := (STAIR_ENTRY_EDGE_Z + (STAIR_ENTRY_EDGE_Z - STAIR_RUN_LENGTH)) * 0.5
 	var grind_rail := Node3D.new()
 	grind_rail.name = "StairGrindRail"
-	grind_rail.position = Vector3(lane_x, -0.46, rail_center_z)
+	grind_rail.position = Vector3(lane_x, -0.82, rail_center_z)
 	grind_rail.set_meta("grind_half_length", rail_length * 0.5)
 	grind_rail.set_meta("grind_trigger_range", rail_length * 0.5 + 0.55)
 	grind_rail.set_meta("is_stair_grind_rail", true)
