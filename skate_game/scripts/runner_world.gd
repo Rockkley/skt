@@ -11,9 +11,11 @@ const STAIR_STEP_DEPTH := 0.72
 const STAIR_ENTRY_EDGE_Z := 3.60
 const STAIR_RUN_LENGTH := STAIR_STEP_COUNT * STAIR_STEP_DEPTH
 const STAIR_EXIT_HEIGHT := -STAIR_STEP_COUNT * STAIR_STEP_HEIGHT
-const STAIR_RAMP_START_Z := -11.0
-const STAIR_RAMP_END_Z := -19.0
 const STAIR_PIT_WIDTH := 10.9
+const STAIR_COLLISION_AFTER_LIP := 1.55
+const STAIR_DROP_HEIGHT := STAIR_STEP_HEIGHT * float(STAIR_STEP_COUNT)
+const STAIR_ORIGIN_REBASE_INTERVAL := 2
+const STAIR_CLEARANCE_AFTER_LAST_STEP := 0.65
 
 var chunks: Array[Node3D] = []
 var obstacle_records: Array[Dictionary] = []
@@ -47,6 +49,10 @@ var super_jump_pending := false
 var super_jump_root: Node3D
 var super_jump_marker: Node3D
 var super_jump_cleared := false
+var current_terrain_level: int = 0
+var terrain_generation_level: int = 0
+var terrain_origin_level: int = 0
+var pending_origin_rebase_y: float = 0.0
 
 func build() -> void:
 	rng.randomize()
@@ -60,6 +66,10 @@ func build() -> void:
 		_build_chunk(chunk, 0.0)
 
 func reset_world() -> void:
+	current_terrain_level = 0
+	terrain_generation_level = 0
+	terrain_origin_level = 0
+	pending_origin_rebase_y = 0.0
 	var previous_seed := run_seed
 	rng.randomize()
 	run_seed = int(rng.seed)
@@ -151,14 +161,14 @@ func spawn_super_jump() -> void:
 	if super_jump_pending or chunks.is_empty():
 		return
 
-	# Keep the drop attached to the road chunk so every piece moves together
-	# and the road cut-out remains aligned with the staircase.
+	# Place the drop on a chunk at the player's current elevation.
 	var spawn_world_z := -48.0
 	var carrier: Node3D
 	var root_local_z := 0.0
 	for chunk in chunks:
 		var candidate_local_z := spawn_world_z - chunk.position.z
-		if candidate_local_z <= 0.0 and candidate_local_z >= -CHUNK_LENGTH:
+		var chunk_level := int(chunk.get_meta("terrain_level", current_terrain_level))
+		if chunk_level == current_terrain_level and candidate_local_z <= 0.0 and candidate_local_z >= -CHUNK_LENGTH:
 			carrier = chunk
 			root_local_z = candidate_local_z
 			break
@@ -167,6 +177,7 @@ func spawn_super_jump() -> void:
 	var content := carrier.get_node_or_null("Content") as Node3D
 	if content == null:
 		return
+	terrain_generation_level = current_terrain_level + 1
 
 	_clear_stair_drop_lane(carrier, root_local_z)
 	_cut_road_for_stair_drop(content, root_local_z)
@@ -179,6 +190,13 @@ func spawn_super_jump() -> void:
 	super_jump_pending = true
 	super_jump_cleared = false
 
+	# Future districts are authored one level lower from the moment the drop
+	# appears. Their Y transforms stay bounded by the rolling origin below.
+	for future_chunk in chunks:
+		if future_chunk != carrier and future_chunk.position.z < carrier.position.z:
+			future_chunk.set_meta("terrain_level", terrain_generation_level)
+			_apply_chunk_terrain_height(future_chunk)
+
 	var stair_side := _mat(Color("#9d998f"), 0.88)
 	var stair_front := _mat(Color("#d4cbbb"), 0.90)
 	var warning := _mat(Color("#e7a64d"), 0.55, 0.08, Color("#e68d35"), 0.14)
@@ -186,23 +204,23 @@ func spawn_super_jump() -> void:
 	var rail := _mat(Color("#3c464b"), 0.38, 0.66)
 	root.set_meta("stair_direction", "down")
 	root.set_meta("stair_entry_height", 0.0)
-	root.set_meta("stair_exit_height", STAIR_EXIT_HEIGHT)
+	root.set_meta("stair_exit_height", -STAIR_DROP_HEIGHT)
 	root.set_meta("stair_entry_edge_z", STAIR_ENTRY_EDGE_Z)
 	root.set_meta("stair_run_length", STAIR_RUN_LENGTH)
-	root.set_meta("stair_ramp_start_z", STAIR_RAMP_START_Z)
-	root.set_meta("stair_ramp_end_z", STAIR_RAMP_END_Z)
+	root.set_meta("stair_bottom_z", STAIR_ENTRY_EDGE_Z - STAIR_RUN_LENGTH)
+	root.set_meta("collision_after_lip", STAIR_COLLISION_AFTER_LIP)
 
-	# The upper street ends flush with the first riser. Each tread drops by
-	# 22 cm, and the final tread meets the lower road at -1.76 m.
+	# Eight actual descending treads. The top of the first tread is flush
+	# with the upper road and the last tread meets the lower street.
 	for step in range(STAIR_STEP_COUNT):
 		var top_y := -STAIR_STEP_HEIGHT * float(step + 1)
 		var z := STAIR_ENTRY_EDGE_Z - STAIR_STEP_DEPTH * 0.5 - float(step) * STAIR_STEP_DEPTH
-		var body_height := maxf(top_y - STAIR_EXIT_HEIGHT - 0.09, 0.0)
+		var body_height := maxf(top_y + STAIR_DROP_HEIGHT - 0.09, 0.0)
 		if body_height > 0.01:
 			var body := _box(
 				root,
 				Vector3(STAIR_PIT_WIDTH - 0.25, body_height, STAIR_STEP_DEPTH),
-				Vector3(0.0, STAIR_EXIT_HEIGHT + 0.03 + body_height * 0.5, z),
+				Vector3(0.0, -STAIR_DROP_HEIGHT + 0.03 + body_height * 0.5, z),
 				stair_side
 			)
 			body.name = "StairRiser_%02d" % step
@@ -218,21 +236,25 @@ func spawn_super_jump() -> void:
 		if step % 2 == 0:
 			_box(root, Vector3(STAIR_PIT_WIDTH - 0.42, 0.018, 0.045), Vector3(0.0, top_y + 0.008, z - 0.20), warning)
 
-	# Low retaining walls expose the depth of the cut while keeping the riding
-	# corridor visually framed; these are outside the skateable 3-lane area.
-	var wall_length := STAIR_ENTRY_EDGE_Z - STAIR_RAMP_END_Z
-	var wall_center_z := (STAIR_ENTRY_EDGE_Z + STAIR_RAMP_END_Z) * 0.5
+	# Retaining walls make the cut read as a real lower street, not a texture
+	# drawn onto the original road plane.
+	var wall_length := STAIR_ENTRY_EDGE_Z - (STAIR_ENTRY_EDGE_Z - STAIR_RUN_LENGTH) + 11.0
+	var wall_center_z := (STAIR_ENTRY_EDGE_Z + (STAIR_ENTRY_EDGE_Z - STAIR_RUN_LENGTH - 11.0)) * 0.5
 	for side in [-1.0, 1.0]:
 		_box(root, Vector3(0.24, 1.92, wall_length), Vector3(side * 5.43, -0.96, wall_center_z), retaining)
 		_box(root, Vector3(0.32, 0.08, wall_length), Vector3(side * 5.43, 0.02, wall_center_z), rail)
 
 	var marker := Node3D.new()
 	marker.name = "SuperJumpTrigger"
-	marker.position = Vector3(0.0, 0.0, STAIR_ENTRY_EDGE_Z + 0.65)
+	# The failure plane is deliberately inside the stair run, not in front of
+	# the lip: the skater gets onto the steps before the collision is counted.
+	marker.position = Vector3(0.0, 0.0, STAIR_ENTRY_EDGE_Z - STAIR_COLLISION_AFTER_LIP)
 	marker.set_meta("resolved", false)
 	root.add_child(marker)
 	super_jump_marker = marker
 	obstacle_records.append({"node": marker, "chunk": carrier, "lane": -1, "kind": "super_jump"})
+
+	_lower_downstream_chunk_content(content, root_local_z + STAIR_ENTRY_EDGE_Z - STAIR_RUN_LENGTH)
 
 func _cut_road_for_stair_drop(content: Node3D, root_local_z: float) -> void:
 	var road := content.get_node_or_null("MainRoadSurface") as MeshInstance3D
@@ -255,50 +277,43 @@ func _cut_road_for_stair_drop(content: Node3D, root_local_z: float) -> void:
 
 	var entry_chunk_z := root_local_z + STAIR_ENTRY_EDGE_Z
 	var lower_start_chunk_z := root_local_z + STAIR_ENTRY_EDGE_Z - STAIR_RUN_LENGTH
-	var ramp_start_chunk_z := root_local_z + STAIR_RAMP_START_Z
-	var ramp_end_chunk_z := root_local_z + STAIR_RAMP_END_Z
 
-	# Preserve the upper road before the lip and the normal-height road after
-	# the exit ramp, while replacing the middle with a real recessed corridor.
+	# Upper approach is flush to the first step. After the final tread, the
+	# road stays at the lower elevation for the full remaining chunk length.
 	var upper_length := maxf(0.0, -entry_chunk_z)
 	if upper_length > 0.05:
-		var upper := _box(content, Vector3(STAIR_PIT_WIDTH, 0.24, upper_length), Vector3(0.0, -0.14, entry_chunk_z * 0.5), road_material)
+		var upper := _box(
+			content,
+			Vector3(STAIR_PIT_WIDTH, 0.24, upper_length),
+			Vector3(0.0, -0.14, entry_chunk_z * 0.5),
+			road_material
+		)
 		upper.name = "StairApproachSurface"
 
-	var lower_length := maxf(0.0, lower_start_chunk_z - ramp_start_chunk_z)
+	var lower_length := maxf(0.0, lower_start_chunk_z + CHUNK_LENGTH)
 	if lower_length > 0.05:
 		var lower := _box(
 			content,
 			Vector3(STAIR_PIT_WIDTH, 0.24, lower_length),
-			Vector3(0.0, STAIR_EXIT_HEIGHT - 0.12, (lower_start_chunk_z + ramp_start_chunk_z) * 0.5),
+			Vector3(0.0, -STAIR_DROP_HEIGHT - 0.12, (lower_start_chunk_z - CHUNK_LENGTH) * 0.5),
 			road_material
 		)
 		lower.name = "LowerRoadSurface"
+		lower.set_meta("terrain_level", terrain_generation_level)
 
-	var ramp_length := absf(ramp_start_chunk_z - ramp_end_chunk_z)
-	var ramp_angle := atan(absf(STAIR_EXIT_HEIGHT) / ramp_length)
-	var ramp := _box(
-		content,
-		Vector3(STAIR_PIT_WIDTH, 0.16, ramp_length),
-		Vector3(0.0, STAIR_EXIT_HEIGHT * 0.5, (ramp_start_chunk_z + ramp_end_chunk_z) * 0.5),
-		road_material,
-		Vector3(ramp_angle, 0.0, 0.0)
-	)
-	ramp.name = "StairDropExitRamp"
-
-	var after_length := maxf(0.0, ramp_end_chunk_z + CHUNK_LENGTH)
-	if after_length > 0.05:
-		var after := _box(
-			content,
-			Vector3(STAIR_PIT_WIDTH, 0.24, after_length),
-			Vector3(0.0, -0.14, (-CHUNK_LENGTH + ramp_end_chunk_z) * 0.5),
-			road_material
-		)
-		after.name = "StairDropExitSurface"
+func _lower_downstream_chunk_content(content: Node3D, lower_start_chunk_z: float) -> void:
+	for child in content.get_children():
+		if not child is Node3D:
+			continue
+		if child.name in ["SuperJumpStaircase", "LowerRoadSurface", "StairDropRoadShoulder", "MainRoadSurface"]:
+			continue
+		var scene_node := child as Node3D
+		if scene_node.position.z <= lower_start_chunk_z:
+			scene_node.position.y -= STAIR_DROP_HEIGHT
 
 func _clear_stair_drop_lane(carrier: Node3D, root_local_z: float) -> void:
 	var entry_z := root_local_z + STAIR_ENTRY_EDGE_Z
-	var end_z := root_local_z + STAIR_RAMP_END_Z
+	var end_z := root_local_z + STAIR_ENTRY_EDGE_Z - STAIR_RUN_LENGTH
 	var kept_obstacles: Array[Dictionary] = []
 	for record in obstacle_records:
 		var obstacle := record.get("node") as Node3D
@@ -336,38 +351,63 @@ func begin_super_jump_descent(marker: Node3D) -> bool:
 	super_jump_cleared = true
 	return true
 
-func get_super_jump_ground_height() -> float:
-	if not super_jump_pending or not super_jump_cleared or not is_instance_valid(super_jump_root):
-		return 0.0
+func get_player_ground_height() -> float:
+	return -float(current_terrain_level - terrain_origin_level) * STAIR_DROP_HEIGHT
 
-	# The player is fixed at world Z=0; converting that position into the
-	# moving staircase's local space gives the exact section under the board.
+func get_super_jump_ground_height() -> float:
+	var base_height := get_player_ground_height()
+	if not super_jump_pending or not super_jump_cleared or not is_instance_valid(super_jump_root):
+		return base_height
+
+	# Convert fixed player Z=0 into the moving staircase's local coordinate.
 	var local_player_z := -super_jump_root.global_position.z
 	var entry_z := float(super_jump_root.get_meta("stair_entry_edge_z", STAIR_ENTRY_EDGE_Z))
 	var stair_length := float(super_jump_root.get_meta("stair_run_length", STAIR_RUN_LENGTH))
-	var lower_y := float(super_jump_root.get_meta("stair_exit_height", STAIR_EXIT_HEIGHT))
-	var ramp_start_z := float(super_jump_root.get_meta("stair_ramp_start_z", STAIR_RAMP_START_Z))
-	var ramp_end_z := float(super_jump_root.get_meta("stair_ramp_end_z", STAIR_RAMP_END_Z))
+	var lower_y := float(super_jump_root.get_meta("stair_exit_height", -STAIR_DROP_HEIGHT))
+	var bottom_z := float(super_jump_root.get_meta("stair_bottom_z", entry_z - stair_length))
 
 	if local_player_z >= entry_z:
-		return 0.0
-	var drop_progress := clampf((entry_z - local_player_z) / stair_length, 0.0, 1.0)
-	if drop_progress < 1.0:
-		return lower_y * smoothstep(0.0, 1.0, drop_progress)
-	if local_player_z >= ramp_start_z:
-		return lower_y
-	if local_player_z > ramp_end_z:
-		var ramp_progress := clampf((ramp_start_z - local_player_z) / (ramp_start_z - ramp_end_z), 0.0, 1.0)
-		return lower_y * (1.0 - smoothstep(0.0, 1.0, ramp_progress))
+		return base_height
+	if local_player_z > bottom_z - STAIR_CLEARANCE_AFTER_LAST_STEP:
+		var drop_progress := clampf((entry_z - local_player_z) / stair_length, 0.0, 1.0)
+		return base_height + lower_y * smoothstep(0.0, 1.0, drop_progress)
 
-	# The return ramp has passed. The lower-road section stays in the chunk;
-	# only the staircase mesh and its temporary trigger are removed.
-	super_jump_root.queue_free()
+	_commit_stair_drop()
+	return get_player_ground_height()
+
+func _commit_stair_drop() -> void:
+	if not super_jump_pending or not super_jump_cleared:
+		return
+	current_terrain_level = maxi(current_terrain_level + 1, terrain_generation_level)
+
+	# Keep only a two-level vertical window around the skater. On each second
+	# descent, move the local origin up by one drop and shift every chunk by
+	# the same amount. The scene never accumulates enormous Y coordinates.
+	var levels_from_origin := current_terrain_level - terrain_origin_level
+	if levels_from_origin >= STAIR_ORIGIN_REBASE_INTERVAL:
+		var origin_levels_to_shift := levels_from_origin - 1
+		terrain_origin_level += origin_levels_to_shift
+		pending_origin_rebase_y += float(origin_levels_to_shift) * STAIR_DROP_HEIGHT
+
+	for chunk in chunks:
+		_apply_chunk_terrain_height(chunk)
+
+	if is_instance_valid(super_jump_root):
+		super_jump_root.queue_free()
 	super_jump_root = null
 	super_jump_marker = null
 	super_jump_pending = false
 	super_jump_cleared = false
-	return 0.0
+	terrain_generation_level = current_terrain_level
+
+func _apply_chunk_terrain_height(chunk: Node3D) -> void:
+	var chunk_level := int(chunk.get_meta("terrain_level", terrain_generation_level))
+	chunk.position.y = -float(chunk_level - terrain_origin_level) * STAIR_DROP_HEIGHT
+
+func consume_origin_rebase_delta() -> float:
+	var result := pending_origin_rebase_y
+	pending_origin_rebase_y = 0.0
+	return result
 
 func resolve_super_jump(marker: Node3D) -> void:
 	# Compatibility entry point for older test/build scripts.
@@ -531,6 +571,8 @@ func _build_chunk(chunk: Node3D, challenge: float) -> void:
 	chunk.add_child(content)
 	generation_index += 1
 	var district := _district_for_generation(generation_index)
+	chunk.set_meta("terrain_level", terrain_generation_level)
+	_apply_chunk_terrain_height(chunk)
 	var surface_names := ["concrete", "pavers", "plaza", "skatepark"]
 	chunk.set_meta("district_id", district)
 	chunk.set_meta("surface_type", surface_names[district])

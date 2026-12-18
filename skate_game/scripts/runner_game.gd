@@ -651,6 +651,9 @@ func _update_surface_haptics(delta: float) -> void:
 func _update_camera(delta: float) -> void:
 	if not is_instance_valid(camera):
 		return
+	var origin_rebase := float(world.call("consume_origin_rebase_delta"))
+	if absf(origin_rebase) > 0.001:
+		camera.position.y += origin_rebase
 	var focus := Vector3(lane_position * 0.15 - 0.65, ground_height_offset + 0.95 + jump_height * 0.16, -5.4)
 	var desired := Vector3(lane_position * 0.16 + 6.9, 11.6 + ground_height_offset + jump_height * 0.10, 12.8)
 	var blend := 1.0 - exp(-5.2 * delta)
