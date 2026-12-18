@@ -174,12 +174,26 @@ func _run_runner_smoke() -> void:
 		quit(1)
 		return
 
+	if str(staircase_world.get("next_traversal_kind")) != "pit":
+		push_error("RUNNER_SMOKE_FAILED: staircase event did not schedule a pit as the next special feature")
+		quit(1)
+		return
 	var drop_content := staircase.get_parent() as Node3D
 	var carrier := drop_content.get_parent() as Node3D
 	var old_road := drop_content.get_node_or_null("MainRoadSurface") as MeshInstance3D
 	var lower_road := drop_content.get_node_or_null("LowerRoadSurface") as MeshInstance3D
 	if old_road == null or old_road.visible:
 		push_error("RUNNER_SMOKE_FAILED: original upper road surface was not cut away")
+		quit(1)
+		return
+	var ground_underlay := drop_content.get_node_or_null("GroundUnderlay") as MeshInstance3D
+	var road_details := drop_content.get_node_or_null("RoadSurfaceDetails") as Node3D
+	if ground_underlay == null or ground_underlay.visible or road_details == null or road_details.visible:
+		push_error("RUNNER_SMOKE_FAILED: ground slab or road decals still cover the stair aperture")
+		quit(1)
+		return
+	if drop_content.find_children("StairDropGroundShoulder", "MeshInstance3D", true, false).size() != 2:
+		push_error("RUNNER_SMOKE_FAILED: separated side ground support strips are missing")
 		quit(1)
 		return
 	if lower_road == null:
@@ -355,6 +369,61 @@ func _run_runner_smoke() -> void:
 			push_error("RUNNER_SMOKE_FAILED: directional air swipe did not start a trick")
 			quit(1)
 			return
+	# Pits alternate with stair drops and must also cut every opaque surface
+	# above the gap, including the wide ground underlay and road decals.
+	world.call("reset_world")
+	if not bool(world.call("spawn_pit_jump")):
+		push_error("RUNNER_SMOKE_FAILED: pit jump feature did not spawn")
+		quit(1)
+		return
+	if str(world.get("next_traversal_kind")) != "stairs":
+		push_error("RUNNER_SMOKE_FAILED: pit event did not schedule the next staircase")
+		quit(1)
+		return
+	var pit_root := world.get("super_jump_root") as Node3D
+	if pit_root == null or str(pit_root.get_meta("feature_type", "")) != "pit":
+		push_error("RUNNER_SMOKE_FAILED: pit feature root is missing or has the wrong type")
+		quit(1)
+		return
+	var pit_content := pit_root.get_parent() as Node3D
+	var pit_road := pit_content.get_node_or_null("MainRoadSurface") as MeshInstance3D
+	var pit_ground := pit_content.get_node_or_null("GroundUnderlay") as MeshInstance3D
+	var pit_details := pit_content.get_node_or_null("RoadSurfaceDetails") as Node3D
+	if pit_road == null or pit_road.visible or pit_ground == null or pit_ground.visible or pit_details == null or pit_details.visible:
+		push_error("RUNNER_SMOKE_FAILED: pit is still covered by an opaque road layer")
+		quit(1)
+		return
+	if pit_root.get_node_or_null("PitTakeoffRamp") == null or pit_root.get_node_or_null("PitLandingRamp") == null or pit_root.get_node_or_null("PitBottom") == null:
+		push_error("RUNNER_SMOKE_FAILED: pit ramps or lowered pit bottom are missing")
+		quit(1)
+		return
+	var pit_approach := pit_root.get_node_or_null("PitApproachTrigger") as Node3D
+	var pit_gap := pit_root.get_node_or_null("PitGapTrigger") as Node3D
+	if pit_approach == null or pit_gap == null:
+		push_error("RUNNER_SMOKE_FAILED: pit approach or gap trigger is missing")
+		quit(1)
+		return
+	var pit_root_global := pit_root.global_position
+	pit_root_global.z = -5.8 - pit_approach.position.z
+	pit_root.global_position = pit_root_global
+	if str(world.call("get_approaching_traversal_type")) != "pit":
+		push_error("RUNNER_SMOKE_FAILED: pit ollie cue is not reachable before the take-off ramp")
+		quit(1)
+		return
+	if not bool(world.call("begin_pit_jump", pit_gap)):
+		push_error("RUNNER_SMOKE_FAILED: a valid pit jump did not resolve the gap trigger")
+		quit(1)
+		return
+	pit_root_global = pit_root.global_position
+	pit_root_global.z = 8.0
+	pit_root.global_position = pit_root_global
+	world.call("advance", 0.0, 8.8, 0.0)
+	if bool(world.get("super_jump_pending")):
+		push_error("RUNNER_SMOKE_FAILED: cleared pit feature did not release its traversal lock after landing")
+		quit(1)
+		return
+	instance.call("_start_run")
+
 	# Rail mount must convert a valid jump into a grind without removing a life.
 	instance.set("trick_active", false)
 	skater.set("trick_active", false)
