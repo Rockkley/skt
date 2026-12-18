@@ -972,6 +972,7 @@ func _build_city_edge(parent: Node3D) -> void:
 			var ac_z := -8.0 - float(ac_index) * 13.0
 			_box(parent, Vector3(0.54, 0.34, 0.38), Vector3(inner_face_x - side * 0.18, 3.85, ac_z), concrete)
 			_box(parent, Vector3(0.42, 0.22, 0.06), Vector3(inner_face_x - side * 0.39, 3.85, ac_z), metal)
+		_build_graffiti_tag(parent, Vector3(x - side * width * 0.22, 1.08, -2.875))
 
 func _build_street_details(parent: Node3D) -> void:
 	var theme := _district_for_generation(generation_index)
@@ -993,9 +994,59 @@ func _build_street_details(parent: Node3D) -> void:
 			_box(parent, Vector3(0.08, 0.48, 0.08), Vector3(side * 7.35 + leg_x, 0.20, -27.0), metal)
 		_cylinder(parent, 0.22, 0.54, Vector3(side * 7.8, 0.56, -8.0), teal)
 		_cylinder(parent, 0.18, 0.42, Vector3(side * 7.64, 0.52, -8.15), violet)
+		for litter_index in range(3):
+			var litter_x := side * rng.randf_range(6.75, 8.35)
+			var litter_z := -5.0 - float(litter_index) * 8.2 - rng.randf_range(0.0, 2.0)
+			_box(parent, Vector3(0.20, 0.018, 0.14), Vector3(litter_x, 0.012, litter_z), curb, Vector3(0.0, rng.randf_range(-PI, PI), rng.randf_range(-0.12, 0.12)))
 		if theme == 1:
 			for crate_index in range(3):
 				_box(parent, Vector3(0.48, 0.42, 0.46), Vector3(side * (6.9 + float(crate_index) * 0.55), 0.22, -19.0 - float(crate_index) * 0.38), brick)
+	if rng.randf() < 0.48:
+		_build_seated_skater(parent, -1.0 if rng.randf() < 0.5 else 1.0, -17.0 - rng.randf_range(0.0, 11.0))
+
+func _build_graffiti_tag(parent: Node3D, origin: Vector3) -> void:
+	var red := _mat(Color("#d65c4b"), 0.94)
+	var ochre := _mat(Color("#e5b85e"), 0.92)
+	var dark := _mat(Color("#29383d"), 0.98)
+	for stroke in range(7):
+		var x := -0.62 + float(stroke) * 0.19
+		var h := 0.32 + float((stroke * 3) % 4) * 0.095
+		_box(parent, Vector3(0.075, h, 0.028), origin + Vector3(x, h * 0.10, 0.0), dark, Vector3(0.0, 0.0, float(stroke % 2) * 0.18 - 0.09))
+		_box(parent, Vector3(0.043, h * 0.80, 0.014), origin + Vector3(x + 0.025, h * 0.10 + 0.012, 0.018), red if stroke % 2 == 0 else ochre)
+	for speck in range(16):
+		_box(parent, Vector3(0.025, 0.025, 0.012), origin + Vector3(rng.randf_range(-0.82, 0.82), rng.randf_range(-0.38, 0.42), 0.032), red if speck % 3 else ochre)
+
+
+func _build_seated_skater(parent: Node3D, side: float, z: float) -> void:
+	var person := Node3D.new()
+	person.name = "SeatedStreetSkater"
+	person.position = Vector3(side * 7.55, 0.0, z)
+	person.rotation.y = -side * 0.18
+	parent.add_child(person)
+	var hoodie := _mat(Color("#344c5c"), 0.96)
+	var pants := _mat(Color("#34363d"), 0.98)
+	var skin := _mat(Color("#c58d70"), 0.94)
+	var shoes := _mat(Color("#d5d0c5"), 0.88)
+	var dark := _mat(Color("#252b31"), 0.98)
+	_box(person, Vector3(0.96, 0.18, 0.42), Vector3(0.0, 0.22, 0.0), concrete)
+	var torso := CapsuleMesh.new()
+	torso.radius = 0.23
+	torso.height = 0.64
+	_mesh(person, torso, hoodie, Vector3(0.0, 0.73, 0.03), Vector3(0.18, 0.0, 0.0))
+	var head := SphereMesh.new()
+	head.radius = 0.16
+	head.height = 0.32
+	_mesh(person, head, skin, Vector3(0.0, 1.16, -0.05))
+	for arm_side in [-1.0, 1.0]:
+		_cylinder(person, 0.07, 0.46, Vector3(arm_side * 0.28, 0.70, 0.02), hoodie, Vector3(0.0, 0.0, arm_side * 0.55))
+		_box(person, Vector3(0.15, 0.13, 0.50), Vector3(arm_side * 0.19, 0.32, -0.40), pants)
+		_box(person, Vector3(0.18, 0.10, 0.28), Vector3(arm_side * 0.21, 0.17, -0.73), shoes)
+	var board := _box(person, Vector3(0.25, 0.045, 0.78), Vector3(side * 0.72, 0.06, -0.18), dark)
+	board.rotation.y = side * 0.25
+	for wheel_z in [-0.43, 0.43]:
+		for wheel_x in [-0.14, 0.14]:
+			_cylinder(person, 0.052, 0.045, Vector3(side * 0.72 + wheel_x, 0.015, -0.18 + wheel_z), shoes, Vector3(PI * 0.5, 0.0, 0.0))
+
 
 func _build_wave_set(parent: Node3D, challenge: float, seed_index: int) -> void:
 	# New random hazard sequence on every newly generated section and every run.
