@@ -414,6 +414,12 @@ func _run_runner_smoke() -> void:
 		push_error("RUNNER_SMOKE_FAILED: pit ollie cue is not reachable before the take-off ramp")
 		quit(1)
 		return
+	instance.call("_request_jump")
+	var expected_pit_duration := clampf(17.3 / maxf(float(instance.get("scroll_speed")), 1.0), 1.20, 1.98)
+	if not bool(instance.get("jump_active")) or str(instance.get("active_traversal_kind")) != "pit" or absf(float(instance.get("active_jump_duration")) - expected_pit_duration) > 0.02:
+		push_error("RUNNER_SMOKE_FAILED: pit Ollie is not using the speed-adjusted gap flight arc")
+		quit(1)
+		return
 	if not bool(world.call("begin_pit_jump", pit_gap)):
 		push_error("RUNNER_SMOKE_FAILED: a valid pit jump did not resolve the gap trigger")
 		quit(1)
