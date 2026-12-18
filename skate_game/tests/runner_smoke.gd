@@ -375,7 +375,9 @@ func _run_runner_smoke() -> void:
 			return
 	# Pits alternate with stair drops and must also cut every opaque surface
 	# above the gap, including the wide ground underlay and road decals.
-	world.call("reset_world")
+	# Restart the runner as well as the world so the earlier trick-input test
+	# does not leave an active jump that blocks the pit Ollie request.
+	instance.call("_start_run")
 	if not bool(world.call("spawn_pit_jump")):
 		push_error("RUNNER_SMOKE_FAILED: pit jump feature did not spawn")
 		quit(1)
