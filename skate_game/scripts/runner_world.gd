@@ -55,7 +55,6 @@ var plaza_surface: StandardMaterial3D
 var skatepark_surface: StandardMaterial3D
 var tile_joint: StandardMaterial3D
 var micro_grain_texture: Texture2D
-var authored_asphalt_texture: Texture2D
 var district_sequence: Array[int] = [0, 1, 2, 3]
 var run_seed: int = 0
 var super_jump_pending := false
@@ -693,11 +692,9 @@ func animate_pedestrian_fall(pedestrian: Node3D) -> void:
 func _build_materials() -> void:
 	micro_grain_texture = _noise_texture(990, Color("#77736b"), Color("#aaa59a"), 128)
 	asphalt = _mat(Color("#777b7d"), 0.94)
-	authored_asphalt_texture = load("res://assets/textures/skate_asphalt.jpg") as Texture2D
-	asphalt.albedo_texture = authored_asphalt_texture if authored_asphalt_texture != null else _noise_texture(71, Color("#55595d"), Color("#858a8c"), 128)
+	asphalt.albedo_texture = _build_asphalt_texture(384)
 	asphalt.uv1_triplanar = true
 	asphalt.uv1_scale = Vector3(5.0, 1.0, 5.0)
-	asphalt.uv1_scale = Vector3(7.0, 1.0, 25.0)
 	sidewalk = _mat(Color("#c0b9aa"), 0.94)
 	sidewalk.albedo_texture = _noise_texture(72, Color("#9b9a92"), Color("#d3cbb9"), 128)
 	sidewalk.uv1_scale = Vector3(5.0, 1.0, 20.0)
@@ -742,6 +739,38 @@ func _noise_texture(seed_value: int, low_color: Color, high_color: Color, size: 
 			var grain := sin(float(x) * 2.31 + float(y) * 5.17) * 0.025
 			image.set_pixel(x, y, low_color.lerp(high_color, clampf(value + grain, 0.0, 1.0)))
 	return ImageTexture.create_from_image(image)
+
+func _build_asphalt_texture(size: int = 384) -> Texture2D:
+	var aggregate := FastNoiseLite.new()
+	aggregate.seed = 711
+	aggregate.noise_type = FastNoiseLite.TYPE_SIMPLEX
+	aggregate.frequency = 0.075
+	aggregate.fractal_octaves = 4
+	aggregate.fractal_gain = 0.52
+	var grit := FastNoiseLite.new()
+	grit.seed = 193
+	grit.noise_type = FastNoiseLite.TYPE_CELLULAR
+	grit.frequency = 0.24
+	var fine := FastNoiseLite.new()
+	fine.seed = 921
+	fine.noise_type = FastNoiseLite.TYPE_SIMPLEX
+	fine.frequency = 0.42
+	var image := Image.create(size, size, false, Image.FORMAT_RGBA8)
+	for y in range(size):
+		for x in range(size):
+			var px := float(x)
+			var py := float(y)
+			var broad := aggregate.get_noise_2d(px, py)
+			var stones := grit.get_noise_2d(px, py)
+			var grain := fine.get_noise_2d(px, py)
+			var crack_line := absf(aggregate.get_noise_2d(px * 0.42 + 41.0, py * 0.42 - 17.0))
+			var value := clampf(0.54 + broad * 0.20 + stones * 0.11 + grain * 0.065, 0.0, 1.0)
+			var color := Color("#34383b").lerp(Color("#8a8981"), value)
+			if crack_line < 0.012 and broad < -0.12:
+				color = color.darkened(0.34)
+			image.set_pixel(x, y, color)
+	return ImageTexture.create_from_image(image)
+
 
 func _brick_texture() -> Texture2D:
 	var image := Image.create(128, 128, false, Image.FORMAT_RGBA8)
@@ -972,6 +1001,7 @@ func _build_city_edge(parent: Node3D) -> void:
 			var ac_z := -8.0 - float(ac_index) * 13.0
 			_box(parent, Vector3(0.54, 0.34, 0.38), Vector3(inner_face_x - side * 0.18, 3.85, ac_z), concrete)
 			_box(parent, Vector3(0.42, 0.22, 0.06), Vector3(inner_face_x - side * 0.39, 3.85, ac_z), metal)
+		_build_graffiti_tag(parent, Vector3(x - side * width * 0.22, 1.08, -2.82))
 		_build_graffiti_tag(parent, Vector3(x - side * width * 0.22, 1.08, -2.875))
 		_build_graffiti_tag(parent, Vector3(x - side * width * 0.22, 1.08, -2.875))
 
@@ -996,62 +1026,14 @@ func _build_street_details(parent: Node3D) -> void:
 		_cylinder(parent, 0.22, 0.54, Vector3(side * 7.8, 0.56, -8.0), teal)
 		_cylinder(parent, 0.18, 0.42, Vector3(side * 7.64, 0.52, -8.15), violet)
 		for litter_index in range(3):
-			var litter_x := side * rng.randf_range(6.75, 8.35)
-			var litter_z := -5.0 - float(litter_index) * 8.2 - rng.randf_range(0.0, 2.0)
+			var litter_x: float = float(side) * rng.randf_range(6.75, 8.35)
+			var litter_z: float = -5.0 - float(litter_index) * 8.2 - rng.randf_range(0.0, 2.0)
 			_box(parent, Vector3(0.20, 0.018, 0.14), Vector3(litter_x, 0.012, litter_z), curb, Vector3(0.0, rng.randf_range(-PI, PI), rng.randf_range(-0.12, 0.12)))
 		if theme == 1:
 			for crate_index in range(3):
 				_box(parent, Vector3(0.48, 0.42, 0.46), Vector3(side * (6.9 + float(crate_index) * 0.55), 0.22, -19.0 - float(crate_index) * 0.38), brick)
 	if rng.randf() < 0.48:
 		_build_seated_skater(parent, -1.0 if rng.randf() < 0.5 else 1.0, -17.0 - rng.randf_range(0.0, 11.0))
-
-func _build_graffiti_tag(parent: Node3D, origin: Vector3) -> void:
-	var red := _mat(Color("#d65c4b"), 0.94)
-	var ochre := _mat(Color("#e5b85e"), 0.92)
-	var dark := _mat(Color("#29383d"), 0.98)
-	for stroke in range(7):
-		var x := -0.62 + float(stroke) * 0.19
-		var h := 0.32 + float((stroke * 3) % 4) * 0.095
-		_box(parent, Vector3(0.075, h, 0.028), origin + Vector3(x, h * 0.10, 0.0), dark, Vector3(0.0, 0.0, float(stroke % 2) * 0.18 - 0.09))
-		_box(parent, Vector3(0.043, h * 0.80, 0.014), origin + Vector3(x + 0.025, h * 0.10 + 0.012, 0.018), red if stroke % 2 == 0 else ochre)
-	for speck in range(16):
-		_box(parent, Vector3(0.025, 0.025, 0.012), origin + Vector3(rng.randf_range(-0.82, 0.82), rng.randf_range(-0.38, 0.42), 0.032), red if speck % 3 else ochre)
-
-
-func _build_seated_skater(parent: Node3D, side: float, z: float) -> void:
-	var person := Node3D.new()
-	person.name = "SeatedStreetSkater"
-	person.position = Vector3(side * 7.55, 0.0, z)
-	person.rotation.y = -side * 0.18
-	parent.add_child(person)
-	var hoodie := _mat(Color("#344c5c"), 0.96)
-	var pants := _mat(Color("#34363d"), 0.98)
-	var skin := _mat(Color("#c58d70"), 0.94)
-	var shoes := _mat(Color("#d5d0c5"), 0.88)
-	var dark := _mat(Color("#252b31"), 0.98)
-	_box(person, Vector3(0.96, 0.18, 0.42), Vector3(0.0, 0.22, 0.0), concrete)
-	var torso := CapsuleMesh.new()
-	torso.radius = 0.23
-	torso.height = 0.64
-	_mesh(person, torso, hoodie, Vector3(0.0, 0.73, 0.03), Vector3(0.18, 0.0, 0.0))
-	var head := SphereMesh.new()
-	head.radius = 0.16
-	head.height = 0.32
-	_mesh(person, head, skin, Vector3(0.0, 1.16, -0.05))
-	for arm_side in [-1.0, 1.0]:
-		_cylinder(person, 0.07, 0.46, Vector3(arm_side * 0.28, 0.70, 0.02), hoodie, Vector3(0.0, 0.0, arm_side * 0.55))
-		_box(person, Vector3(0.15, 0.13, 0.50), Vector3(arm_side * 0.19, 0.32, -0.40), pants)
-		_box(person, Vector3(0.18, 0.10, 0.28), Vector3(arm_side * 0.21, 0.17, -0.73), shoes)
-	var board := _box(person, Vector3(0.25, 0.045, 0.78), Vector3(side * 0.72, 0.06, -0.18), dark)
-	board.rotation.y = side * 0.25
-	for wheel_z in [-0.43, 0.43]:
-		for wheel_x in [-0.14, 0.14]:
-			_cylinder(person, 0.052, 0.045, Vector3(side * 0.72 + wheel_x, 0.015, -0.18 + wheel_z), shoes, Vector3(PI * 0.5, 0.0, 0.0))
-
-
-	if rng.randf() < 0.48:
-		_build_seated_skater(parent, -1.0 if rng.randf() < 0.5 else 1.0, -17.0 - rng.randf_range(0.0, 11.0))
-
 
 func _build_graffiti_tag(parent: Node3D, origin: Vector3) -> void:
 	var red := _mat(Color("#d65c4b"), 0.94)
@@ -1125,7 +1107,7 @@ func _build_wave_set(parent: Node3D, challenge: float, seed_index: int) -> void:
 			pedestrian.position.x = center_x
 			pedestrian.set_meta("walk_min_x", center_x - 0.30)
 			pedestrian.set_meta("walk_max_x", center_x + 0.30)
-			pedestrian.rotation.y = float(pedestrian.get_meta("move_direction", 1.0)) * PI * 0.5
+			pedestrian.rotation.y = -float(pedestrian.get_meta("move_direction", 1.0)) * PI * 0.5
 
 func _add_obstacle(parent: Node3D, lane: int, z: float, kind: String) -> void:
 	var root := Node3D.new()
