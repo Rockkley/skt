@@ -718,7 +718,7 @@ func _run_runner_smoke() -> void:
 		push_error("RUNNER_SMOKE_FAILED: restarted skater model did not return to its rider root")
 		quit(1)
 		return
-	await process_frame
+	await create_timer(0.08).timeout
 	var skeleton := skater.get("hero_skeleton") as Skeleton3D
 	var bone_indices: Dictionary = skater.get("hero_bones")
 	if skeleton == null or not bone_indices.has("leftarm") or not bone_indices.has("rightarm"):
