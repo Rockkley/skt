@@ -573,13 +573,12 @@ func _process(delta: float) -> void:
 		return
 	if recovery_active:
 		_apply_ground_getup_animation_pose()
+	elif runner_mode_active:
+		_apply_runner_animation_pose(delta)
 	else:
 		_apply_authored_skate_animation_pose()
 		_apply_runner_skate_overlays()
 		_apply_air_trick_pose()
-		if runner_mode_active and not trick_active and not runner_trick_catch_locked:
-			_apply_runner_riding_sway(delta)
-			_apply_runner_compact_arm_pose()
 
 
 func _add_hero_bone_pose_offset(bone_name: String, euler: Vector3, blend: float) -> void:
@@ -646,7 +645,10 @@ func finish_runner_trick() -> void:
 	board_spin.quaternion = _get_runner_trick_board_rotation(1.0)
 	board.position.y = 0.18
 	if absf(trick_spin) > 0.001 and is_instance_valid(skater_visual):
-		skater_visual.rotation.y = wrapf(SKATE_STANCE_YAW + PI * trick_spin + steering_yaw * 0.45, -PI, PI)
+		if runner_mode_active:
+			skater_visual.rotation.y = SKATE_STANCE_YAW + steering_yaw * 0.45
+		else:
+			skater_visual.rotation.y = wrapf(SKATE_STANCE_YAW + PI * trick_spin + steering_yaw * 0.45, -PI, PI)
 	runner_trick_catch_locked = true
 
 func _get_runner_trick_board_rotation(phase: float) -> Quaternion:
@@ -773,6 +775,171 @@ func _apply_runner_skate_overlays() -> void:
 			var hips_target := hips_rest.origin
 			hero_skeleton.set_bone_pose_position(hips_index,
 				hero_skeleton.get_bone_pose_position(hips_index).lerp(hips_target, blend))
+
+func _apply_runner_animation_pose(delta: float) -> void:
+	if not using_imported_hero or not is_instance_valid(hero_skeleton):
+		return
+	var blend := 1.0 - exp(-24.0 * maxf(delta, 0.001))
+	var air_phase := clampf(air_time / maxf(air_duration_estimate, 0.01), 0.0, 1.0)
+	var air_arc := sin(air_phase * PI) if not runner_grounded else 0.0
+	var preload := clampf(runner_jump_preload, 0.0, 1.0)
+	var pop := clampf(runner_jump_pop, 0.0, 1.0)
+	var landing := clampf(runner_jump_catch, 0.0, 1.0)
+	var crouch := clampf(maxf(runner_crouch, preload), 0.0, 1.0)
+	var speed_ratio := clampf(absf(longitudinal_speed) / MAX_SPEED, 0.0, 1.0)
+
+	var hips_position := Vector3(0.0, -0.055 * crouch, 0.0)
+	var hips_rotation := Vector3(0.27 + crouch * 0.20, SKATE_STANCE_YAW * 0.72, -steer_amount * 0.07)
+	var spine_rotation := Vector3(0.25 + crouch * 0.12, -SKATE_STANCE_YAW * 0.20, steer_amount * 0.055)
+	var spine1_rotation := Vector3(0.085, -0.035, 0.0)
+	var head_rotation := Vector3(-0.025, -steer_amount * 0.05, 0.0)
+	var left_arm := Vector3(-0.07, -0.035, -0.76)
+	var right_arm := Vector3(-0.07, 0.035, 0.76)
+	var left_forearm := Vector3(-0.10, 0.0, -0.43)
+	var right_forearm := Vector3(-0.10, 0.0, 0.43)
+	var left_thigh := Vector3(-0.23, -0.19, 0.025)
+	var right_thigh := Vector3(-0.23, 0.16, -0.025)
+	var left_knee := Vector3(0.58, 0.0, 0.0)
+	var right_knee := Vector3(0.56, 0.0, 0.0)
+	var left_foot := Vector3(-0.31, 0.16, 0.025)
+	var right_foot := Vector3(-0.30, -0.12, -0.025)
+	var left_foot_offset := Vector3.ZERO
+	var right_foot_offset := Vector3.ZERO
+	var left_leg_offset := Vector3.ZERO
+	var right_leg_offset := Vector3.ZERO
+
+	if grinding:
+		var grind_bob := sin(anim_clock * 8.0) * 0.025
+		hips_rotation.x = 0.32 + grind_bob
+		spine_rotation.x = 0.30 - grind_bob * 0.5
+		left_thigh.x = -0.37
+		right_thigh.x = -0.37
+		left_knee.x = 0.76
+		right_knee.x = 0.76
+		left_arm.z = -0.88
+		right_arm.z = 0.68
+		left_forearm.z = -0.48
+		right_forearm.z = 0.36
+		if current_grind_style == "BOARDSLIDE":
+			hips_rotation.y = SKATE_STANCE_YAW + 0.28
+			spine_rotation.y = -0.34
+			left_thigh.y = -0.30
+			right_thigh.y = 0.28
+			left_foot_offset.z = 0.14
+			right_foot_offset.z = -0.14
+		else:
+			# 50-50 keeps both feet over the trucks and the deck parallel to rail.
+			hips_rotation.y = SKATE_STANCE_YAW * 0.72
+			left_thigh.y = -0.12
+			right_thigh.y = 0.10
+	elif trick_active:
+		var trick_phase := clampf(trick_clock / maxf(trick_duration, 0.01), 0.0, 1.0)
+		var anticipation := 1.0 - smoothstep(0.0, 0.17, trick_phase)
+		var trick_pop := smoothstep(0.13, 0.25, trick_phase) * (1.0 - smoothstep(0.31, 0.43, trick_phase))
+		var trick_flight := smoothstep(0.25, 0.39, trick_phase) * (1.0 - smoothstep(0.72, 0.86, trick_phase))
+		var trick_catch := smoothstep(0.72, 0.94, trick_phase)
+		var trick_peak := sin(trick_phase * PI)
+		var balance_counter := sin(trick_phase * TAU)
+		var tuck := trick_flight * 0.72
+		var flip_side := signf(trick_flip)
+		var shove_side := signf(trick_shove)
+		var spin_side := signf(trick_spin)
+		hips_position.y = -0.13 * anticipation + 0.035 * trick_pop + 0.035 * trick_catch
+		hips_rotation.x = 0.37 + 0.22 * anticipation + 0.16 * tuck - 0.12 * trick_pop
+		hips_rotation.y = SKATE_STANCE_YAW * 0.72 + sin(trick_phase * TAU) * 0.11 * spin_side
+		hips_rotation.z = -shove_side * trick_flight * 0.13
+		spine_rotation.x = 0.31 + 0.12 * anticipation + 0.09 * tuck
+		spine_rotation.y = -hips_rotation.y * 0.32 - balance_counter * spin_side * 0.07
+		spine_rotation.z = shove_side * trick_flight * 0.11
+		head_rotation = Vector3(-0.03, -balance_counter * spin_side * 0.055, 0.0)
+		left_arm = Vector3(-0.10 - trick_peak * 0.05, -balance_counter * 0.10, -0.82 - trick_flight * 0.14)
+		right_arm = Vector3(-0.08 - trick_peak * 0.05, balance_counter * 0.10, 0.82 + trick_flight * 0.14)
+		left_forearm = Vector3(-0.15, 0.0, -0.48)
+		right_forearm = Vector3(-0.15, 0.0, 0.48)
+		left_thigh.x = -0.28 - tuck * 0.46
+		right_thigh.x = -0.26 - tuck * 0.42
+		left_knee.x = 0.66 + tuck * 0.54 + trick_catch * 0.22
+		right_knee.x = 0.64 + tuck * 0.50 + trick_catch * 0.22
+		left_thigh.y -= shove_side * trick_flight * 0.25
+		right_thigh.y += shove_side * trick_flight * 0.25
+		if flip_side >= 0.0:
+			left_thigh.x -= trick_peak * 0.42
+			left_knee.x += trick_peak * 0.48
+			left_foot_offset.y += trick_peak * 0.14
+			right_thigh.x += trick_peak * 0.12
+		else:
+			right_thigh.x -= trick_peak * 0.42
+			right_knee.x += trick_peak * 0.48
+			right_foot_offset.y += trick_peak * 0.14
+			left_thigh.x += trick_peak * 0.12
+		if absf(shove_side) > 0.0:
+			left_foot_offset.z += shove_side * trick_flight * 0.11
+			right_foot_offset.z -= shove_side * trick_flight * 0.11
+	elif not runner_grounded or preload > 0.01:
+		# Ollie: compress -> rear-foot pop -> front-foot slide -> tuck -> catch.
+		hips_position.y = -0.16 * preload + 0.025 * pop + 0.04 * landing
+		hips_rotation.x = 0.36 + 0.22 * preload + 0.15 * air_arc - 0.12 * pop + 0.10 * landing
+		spine_rotation.x = 0.30 + 0.13 * preload + 0.08 * air_arc
+		spine_rotation.y = -0.10 * steer_amount
+		left_arm = Vector3(-0.10, -0.06, -0.80 - air_arc * 0.12)
+		right_arm = Vector3(-0.08, 0.06, 0.80 + air_arc * 0.12)
+		left_forearm = Vector3(-0.14, 0.0, -0.46)
+		right_forearm = Vector3(-0.14, 0.0, 0.46)
+		left_thigh.x = -0.26 - air_arc * 0.48
+		right_thigh.x = -0.25 - air_arc * 0.44
+		left_knee.x = 0.64 + air_arc * 0.62 + landing * 0.26
+		right_knee.x = 0.62 + air_arc * 0.58 + landing * 0.26
+		left_thigh.x -= pop * 0.55
+		left_knee.x = lerpf(left_knee.x, 0.22, pop)
+		right_foot_offset.z = -0.18 * smoothstep(0.08, 0.48, air_phase) * (1.0 - landing)
+		left_foot_offset.y = air_arc * 0.10
+		right_foot_offset.y = air_arc * 0.10
+	elif pushing_requested:
+		# Front/right foot stays fixed on the deck; rear/left foot pushes against road.
+		var push_phase := fposmod(push_cycle, 1.0)
+		var swing := smoothstep(0.02, 0.15, push_phase) * (1.0 - smoothstep(0.20, 0.29, push_phase))
+		var drive := smoothstep(0.22, 0.36, push_phase) * (1.0 - smoothstep(0.55, 0.70, push_phase))
+		var recover := smoothstep(0.62, 0.76, push_phase) * (1.0 - smoothstep(0.89, 0.99, push_phase))
+		left_thigh.x = -0.24 - swing * 0.50 - drive * 0.62 + recover * 0.18
+		left_knee.x = 0.56 + swing * 0.42 + drive * 0.12 + recover * 0.96
+		left_foot.x = -left_thigh.x - left_knee.x + drive * 0.22
+		left_foot_offset = Vector3(0.0, swing * 0.14 - drive * 0.13 + recover * 0.06, drive * 0.24 - recover * 0.17)
+		hips_position.x = 0.055 * drive - 0.025 * recover
+		hips_rotation.z = 0.08 * drive
+		spine_rotation.z = -0.065 * drive
+		left_arm.z -= drive * 0.12
+		right_arm.z += drive * 0.12
+	else:
+		hips_rotation.x += speed_ratio * 0.035
+
+	if runner_trick_catch_locked and not runner_grounded:
+		hips_position.y = maxf(hips_position.y, -0.04)
+		hips_rotation.x = maxf(hips_rotation.x, 0.34)
+		left_knee.x = maxf(left_knee.x, 0.78)
+		right_knee.x = maxf(right_knee.x, 0.78)
+
+	_set_hero_bone_position_offset("hips", hips_position, blend)
+	_set_hero_bone_position_offset("leftupleg", left_leg_offset, blend)
+	_set_hero_bone_position_offset("rightupleg", right_leg_offset, blend)
+	_set_hero_bone_position_offset("leftfoot", left_foot_offset, blend)
+	_set_hero_bone_position_offset("rightfoot", right_foot_offset, blend)
+	_set_hero_bone_pose("hips", hips_rotation, blend)
+	_set_hero_bone_pose("spine", spine_rotation, blend)
+	_set_hero_bone_pose("spine1", spine1_rotation, blend)
+	_set_hero_bone_pose("head", head_rotation, blend)
+	_set_hero_bone_pose("leftarm", left_arm, blend)
+	_set_hero_bone_pose("rightarm", right_arm, blend)
+	_set_hero_bone_pose("leftforearm", left_forearm, blend)
+	_set_hero_bone_pose("rightforearm", right_forearm, blend)
+	_set_hero_bone_pose("leftupleg", left_thigh, blend)
+	_set_hero_bone_pose("rightupleg", right_thigh, blend)
+	_set_hero_bone_pose("leftleg", left_knee, blend)
+	_set_hero_bone_pose("rightleg", right_knee, blend)
+	_set_hero_bone_pose("leftfoot", left_foot, blend)
+	_set_hero_bone_pose("rightfoot", right_foot, blend)
+	_set_hero_bone_pose("lefttoebase", Vector3(0.02, 0.0, 0.0), blend)
+	_set_hero_bone_pose("righttoebase", Vector3(0.02, 0.0, 0.0), blend)
+
 
 func _apply_air_trick_pose() -> void:
 	if (not trick_active and not runner_trick_catch_locked) or not using_imported_hero or not is_instance_valid(hero_skeleton):
@@ -2056,7 +2223,11 @@ func _update_pose(delta: float, grounded: bool) -> void:
 		board_spin.quaternion = _get_runner_trick_board_rotation(phase) * Quaternion(Vector3.BACK, tail_pop_pitch)
 		board.position.y = 0.23 + sin(phase * PI) * 0.095
 		if absf(trick_spin) > 0.0:
-			skater_visual.rotation.y = SKATE_STANCE_YAW + phase * PI * trick_spin + steering_yaw * 0.45
+			if runner_mode_active:
+				# The deck completes the 360; the rider only counterbalances.
+				skater_visual.rotation.y = SKATE_STANCE_YAW + sin(phase * TAU) * 0.10 * signf(trick_spin) + steering_yaw * 0.45
+			else:
+				skater_visual.rotation.y = SKATE_STANCE_YAW + phase * PI * trick_spin + steering_yaw * 0.45
 	elif runner_trick_catch_locked and not grounded:
 		# Hold the caught deck orientation through the jump. The idle blend must
 		# not animate a completed 360-degree deck spin backwards.
@@ -2284,6 +2455,14 @@ func _spawn_skeletal_ragdoll(inherited_velocity: Vector3) -> void:
 		" attempts=", 12)
 	if not missing_bones.is_empty() or ragdoll_physical_bones.size() != _required_ragdoll_bones().size():
 		push_error("Skater ragdoll setup failed: anatomical chain is incomplete. Missing: " + ", ".join(missing_bones))
+		_clear_ragdoll_simulator()
+		if is_instance_valid(skater_visual):
+			skater_visual.reparent(self, false)
+			skater_visual.transform = skater_visual_home_transform
+			skater_visual.visible = true
+		if is_instance_valid(ragdoll_instance):
+			ragdoll_instance.queue_free()
+		ragdoll_instance = null
 		return
 	RagdollManagerScript.start_simulation(ragdoll_simulator)
 	ragdoll_ready = true
@@ -2499,13 +2678,20 @@ func _make_pin_joint(parent: Node3D, joint_name: String, body_a: String, body_b:
 	joint.node_b = NodePath("../" + body_b)
 	parent.add_child(joint)
 
-func _respawn() -> void:
-	ragdoll_ready = false
+func _clear_ragdoll_simulator() -> void:
 	if is_instance_valid(ragdoll_simulator):
 		RagdollManagerScript.stop_simulation(ragdoll_simulator)
+		var simulator_parent := ragdoll_simulator.get_parent()
+		if simulator_parent != null:
+			simulator_parent.remove_child(ragdoll_simulator)
 		ragdoll_simulator.queue_free()
 	ragdoll_simulator = null
 	ragdoll_physical_bones.clear()
+	ragdoll_ready = false
+
+
+func _respawn() -> void:
+	_clear_ragdoll_simulator()
 	if is_instance_valid(hero_skeleton):
 		hero_skeleton.reset_bone_poses()
 		hero_skeleton.force_update_all_bone_transforms()
@@ -2596,6 +2782,7 @@ func _complete_lap() -> void:
 	finish_z = -124.0
 
 func _reset_run() -> void:
+	_clear_ragdoll_simulator()
 	score = 0
 	run_number = 1
 	jump_buffer = 0.0
@@ -2648,10 +2835,10 @@ func _reset_run() -> void:
 	collision_layer = 2
 	collision_mask = 1
 	if is_instance_valid(skater_visual):
-		skater_visual.visible = true
 		if skater_visual.get_parent() != self:
-			skater_visual.reparent(self, true)
+			skater_visual.reparent(self, false)
 		skater_visual.transform = skater_visual_home_transform
+		skater_visual.visible = true
 	if is_instance_valid(ragdoll_instance):
 		ragdoll_instance.queue_free()
 	ragdoll_instance = null

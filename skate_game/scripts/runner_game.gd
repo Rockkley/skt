@@ -195,7 +195,7 @@ func _build_skater() -> void:
 		skater_visual.visible = true
 	skater.set("longitudinal_speed", BASE_SPEED)
 	skater.set("runner_mode_active", true)
-	skater.set("pushing_requested", true)
+	skater.set("pushing_requested", false)
 	skater.set("air_duration_estimate", JUMP_DURATION)
 
 func _build_camera() -> void:
@@ -1027,6 +1027,8 @@ func _add_bottom_button(parent: Control, text_value: String, position_value: Vec
 
 func _show_title() -> void:
 	game_state = "TITLE"
+	if is_instance_valid(skater):
+		skater.set("pushing_requested", false)
 	if is_instance_valid(title_overlay):
 		title_overlay.visible = true
 		pause_overlay.visible = false
@@ -1259,6 +1261,8 @@ func _show_wipeout_feedback() -> void:
 
 func _game_over() -> void:
 	game_over_sequence_active = false
+	if is_instance_valid(skater):
+		skater.set("pushing_requested", false)
 	if is_instance_valid(wipeout_layer):
 		wipeout_layer.queue_free()
 		wipeout_layer = null

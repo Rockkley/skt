@@ -48,7 +48,7 @@ func _run_runner_smoke() -> void:
 	var grandma_preview := Node3D.new()
 	var grandma_pivot := Node3D.new()
 	grandma_pivot.name = "FallPivot"
-	grandma_pivot.position.y = 1.0
+	grandma_pivot.position.y = 1.30
 	grandma_preview.add_child(grandma_pivot)
 	instance.add_child(grandma_preview)
 	world.call("_build_grandma_pedestrian", grandma_pivot)
@@ -80,13 +80,24 @@ func _run_runner_smoke() -> void:
 		push_error("RUNNER_SMOKE_FAILED: generated chunks did not alternate grandma and standalone stroller crossings")
 		quit(1)
 		return
+	var opening_crossing_visible := false
+	for obstacle_record in obstacle_records:
+		var crossing_node := obstacle_record.get("node") as Node3D
+		var crossing_kind := str(obstacle_record.get("kind", ""))
+		if crossing_kind in ["pedestrian", "rolling_stroller"] and is_instance_valid(crossing_node):
+			if crossing_node.global_position.z < -10.0 and crossing_node.global_position.z > -30.0:
+				opening_crossing_visible = true
+	if not opening_crossing_visible:
+		push_error("RUNNER_SMOKE_FAILED: no grandma/stroller crossing is placed in the opening playable camera segment")
+		quit(1)
+		return
 
 	# Verify a grandmother crosses every lane in one direction, without turning
 	# back, and that the separate stroller does the same with rolling wheels.
 	var crossing_test_grandma := Node3D.new()
 	var crossing_test_pivot := Node3D.new()
 	crossing_test_pivot.name = "FallPivot"
-	crossing_test_pivot.position.y = 1.0
+	crossing_test_pivot.position.y = 1.30
 	crossing_test_grandma.add_child(crossing_test_pivot)
 	world.add_child(crossing_test_grandma)
 	world.call("_build_grandma_pedestrian", crossing_test_pivot)
@@ -136,6 +147,30 @@ func _run_runner_smoke() -> void:
 		quit(1)
 		return
 	crossing_test_stroller_root.queue_free()
+	var first_building := (chunks[0] as Node3D).find_child("BuildingFacade_Left", true, false) as MeshInstance3D
+	var first_building_material := first_building.material_override as StandardMaterial3D if first_building != null else null
+	if first_building_material == null or first_building_material.albedo_texture == null or first_building_material.albedo_texture.get_width() < 512:
+		push_error("RUNNER_SMOKE_FAILED: left-side building facade is still untextured or low-resolution")
+		quit(1)
+		return
+	var building_image := first_building_material.albedo_texture.get_image()
+	var facade_darkest := 1.0
+	var facade_lightest := 0.0
+	for sample_y in range(0, building_image.get_height(), 40):
+		for sample_x in range(0, building_image.get_width(), 40):
+			var facade_luma := building_image.get_pixel(sample_x, sample_y).r
+			facade_darkest = minf(facade_darkest, facade_luma)
+			facade_lightest = maxf(facade_lightest, facade_luma)
+	if facade_lightest - facade_darkest < 0.20:
+		push_error("RUNNER_SMOKE_FAILED: house façade texture lacks visible contrast")
+		quit(1)
+		return
+	var sidewalk_bench := (chunks[0] as Node3D).find_child("StreetBench_Left", true, false) as Node3D
+	var bench_model := sidewalk_bench.find_child("BenchModel", true, false) as Node3D if sidewalk_bench != null else null
+	if bench_model == null or bench_model.find_children("BenchSeatSlat*", "MeshInstance3D", true, false).size() != 4 or bench_model.find_children("BenchBackSlat*", "MeshInstance3D", true, false).size() != 3:
+		push_error("RUNNER_SMOKE_FAILED: sidewalk bench does not have a single seat and upright backrest")
+		quit(1)
+		return
 	var road_concrete := world.get("concrete") as StandardMaterial3D
 	var road_sidewalk := world.get("sidewalk") as StandardMaterial3D
 	var road_pavers := world.get("pavers") as StandardMaterial3D
@@ -789,6 +824,11 @@ func _run_runner_smoke() -> void:
 		push_error("RUNNER_SMOKE_FAILED: restarting after game over did not restore the skateboard and rider state")
 		quit(1)
 		return
+	var restart_simulator := skater.get("ragdoll_simulator") as PhysicalBoneSimulator3D
+	if restart_simulator != null or bool(skater.get("ragdoll_ready")):
+		push_error("RUNNER_SMOKE_FAILED: game restart left an active ragdoll simulator attached to the skater")
+		quit(1)
+		return
 	var skater_model := instance.get("skater_visual") as Node3D
 	if skater_model == null or not skater_model.visible or skater_model.get_parent() != skater:
 		push_error("RUNNER_SMOKE_FAILED: restarted skater model did not return to its rider root")
@@ -853,6 +893,51 @@ func _run_runner_smoke() -> void:
 	skater.set("grinding", false)
 
 	await create_timer(0.08).timeout
+	var runner_skeleton := skater.get("hero_skeleton") as Skeleton3D
+	var runner_bones: Dictionary = skater.get("hero_bones")
+	if runner_skeleton == null or not bool(skater.get("using_imported_hero")) or not runner_bones.has("leftupleg"):
+		push_error("RUNNER_SMOKE_FAILED: imported rider rig is unavailable for runner animation validation")
+		quit(1)
+		return
+	skater.set("runner_mode_active", true)
+	skater.set("runner_grounded", true)
+	skater.set("pushing_requested", true)
+	skater.set("push_side", -1.0)
+	skater.set("push_cycle", 0.32)
+	skater.call("_apply_runner_animation_pose", 0.12)
+	var push_drive_pose := runner_skeleton.get_bone_pose_rotation(int(runner_bones["leftupleg"]))
+	skater.set("push_cycle", 0.84)
+	skater.call("_apply_runner_animation_pose", 0.12)
+	var push_recover_pose := runner_skeleton.get_bone_pose_rotation(int(runner_bones["leftupleg"]))
+	if absf(push_drive_pose.dot(push_recover_pose)) > 0.995:
+		push_error("RUNNER_SMOKE_FAILED: rear-foot push and recovery are not distinct animation poses")
+		quit(1)
+		return
+	skater.set("pushing_requested", false)
+	skater.set("runner_grounded", false)
+	skater.set("air_time", 0.34)
+	skater.set("air_duration_estimate", 0.68)
+	skater.call("_apply_runner_animation_pose", 0.12)
+	var ollie_flight_pose := runner_skeleton.get_bone_pose_rotation(int(runner_bones["leftupleg"]))
+	if absf(push_recover_pose.dot(ollie_flight_pose)) > 0.995:
+		push_error("RUNNER_SMOKE_FAILED: Ollie flight pose did not differ from grounded push recovery")
+		quit(1)
+		return
+	skater.set("trick_active", true)
+	skater.set("trick_clock", 0.36)
+	skater.set("trick_duration", 0.72)
+	skater.set("trick_flip", 1.0)
+	skater.set("trick_shove", 0.5)
+	skater.set("trick_spin", 1.0)
+	skater.call("_apply_runner_animation_pose", 0.12)
+	var tre_flip_pose := runner_skeleton.get_bone_pose_rotation(int(runner_bones["leftupleg"]))
+	if absf(ollie_flight_pose.dot(tre_flip_pose)) > 0.999:
+		push_error("RUNNER_SMOKE_FAILED: tre flip uses the same rider pose as a plain Ollie")
+		quit(1)
+		return
+	skater.set("trick_active", false)
+	skater.set("runner_grounded", true)
+	skater.set("runner_mode_active", false)
 	var skeleton := skater.get("hero_skeleton") as Skeleton3D
 	var bone_indices: Dictionary = skater.get("hero_bones")
 	if skeleton == null or not bone_indices.has("leftarm") or not bone_indices.has("rightarm"):

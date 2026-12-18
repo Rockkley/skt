@@ -47,6 +47,8 @@ var plaza_surface: StandardMaterial3D
 var skatepark_surface: StandardMaterial3D
 var tile_joint: StandardMaterial3D
 var micro_grain_texture: Texture2D
+var facade_textures: Array[Texture2D] = []
+var bench_wood: StandardMaterial3D
 var district_sequence: Array[int] = [0, 1, 2, 3]
 var run_seed: int = 0
 var super_jump_pending := false
@@ -553,7 +555,7 @@ func animate_pedestrian_fall(pedestrian: Node3D) -> void:
 	var tween := pedestrian.create_tween()
 	tween.set_parallel(true)
 	tween.tween_property(pivot, "rotation:z", -direction * 1.42, 0.42).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
-	tween.tween_property(pivot, "position:y", -0.40, 0.42).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	tween.tween_property(pivot, "position:y", pivot.position.y - 0.42, 0.42).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
 	tween.tween_property(pedestrian, "position:x", pedestrian.position.x + direction * 0.25, 0.42)
 	var stroller := pedestrian.get_node_or_null("Stroller") as Node3D
 	if is_instance_valid(stroller):
@@ -562,6 +564,10 @@ func animate_pedestrian_fall(pedestrian: Node3D) -> void:
 
 func _build_materials() -> void:
 	micro_grain_texture = _noise_texture(990, Color("#77736b"), Color("#aaa59a"), 128)
+	facade_textures.clear()
+	for theme_index in range(4):
+		facade_textures.append(_build_building_facade_texture(theme_index))
+	bench_wood = _mat(Color("#8b6347"), 0.86)
 	asphalt = _mat(Color("#777b7d"), 0.94)
 	asphalt.albedo_texture = _build_asphalt_texture(512)
 	asphalt.uv1_triplanar = true
@@ -600,6 +606,43 @@ func _build_materials() -> void:
 	coral = _mat(Color("#ed765f"), 0.44, 0.05, Color("#d95c4e"), 0.22)
 	violet = _mat(Color("#9b83c9"), 0.42, 0.10, Color("#8261bd"), 0.30)
 	lamp_glow = _mat(Color("#ffe2a5"), 0.25, 0.0, Color("#ffc86e"), 1.2)
+
+func _build_building_facade_texture(theme: int) -> Texture2D:
+	var size := 512
+	var image := Image.create(size, size, false, Image.FORMAT_RGBA8)
+	var noise := FastNoiseLite.new()
+	noise.seed = 4100 + theme * 137
+	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
+	noise.frequency = 0.021
+	noise.fractal_octaves = 3
+	noise.fractal_gain = 0.54
+	var palettes: Array[Color] = [
+		Color("#a77f68"), Color("#8f8980"), Color("#b6a98e"), Color("#718087")
+	]
+	var base: Color = palettes[posmod(theme, palettes.size())]
+	for y in range(size):
+		var row := floori(float(y) / 48.0)
+		var row_offset := 58 if row % 2 == 0 else 0
+		for x in range(size):
+			var n := noise.get_noise_2d(float(x), float(y))
+			var stain := noise.get_noise_2d(float(x) * 0.31, float(y) * 0.19)
+			var course_joint := posmod(y, 48) < 3
+			var vertical_joint := posmod(x + row_offset, 116) < 3
+			var seam := false
+			if theme == 0 or theme == 3:
+				seam = course_joint or vertical_joint
+			elif theme == 1:
+				seam = posmod(y, 96) < 3 or (posmod(x + row_offset, 172) < 2 and posmod(y, 96) < 48)
+			else:
+				seam = posmod(y, 128) < 2 and posmod(x + row_offset, 210) < 95
+			var variation := clampf(n * 0.18 + stain * 0.10 + sin(float(y) * 0.017) * 0.035, -0.24, 0.24)
+			var pixel := base.lerp(base.lightened(0.20), maxf(variation, 0.0) * 1.7)
+			pixel = pixel.darkened(maxf(-variation, 0.0) * 1.65)
+			if seam:
+				pixel = base.darkened(0.34 + absf(n) * 0.12)
+			image.set_pixel(x, y, pixel)
+	return ImageTexture.create_from_image(image)
+
 
 func _noise_texture(seed_value: int, low_color: Color, high_color: Color, size: int = 128) -> Texture2D:
 	var noise := FastNoiseLite.new()
@@ -789,8 +832,9 @@ func _build_chunk(chunk: Node3D, challenge: float) -> void:
 	_build_city_edge(content)
 	_build_street_details(content)
 	_build_landmark_set(content, generation_index)
-	# Give the player at least three seconds of clear path at run start.
-	if generation_index > 1:
+	if generation_index == 1:
+		_add_crossing_event(content, -18.0)
+	else:
 		_build_wave_set(content, challenge, generation_index)
 
 func _remove_chunk_records(chunk: Node3D) -> void:
@@ -889,8 +933,12 @@ func _build_city_edge(parent: Node3D) -> void:
 		var x: float = side * (10.75 + rng.randf_range(0.0, 0.70))
 		var width: float = rng.randf_range(4.0, 5.3)
 		var height: float = rng.randf_range(5.2, 9.2)
-		var building_material := _mat(wall_colors[theme].darkened(rng.randf_range(0.0, 0.18)), 0.92)
-		_box(parent, Vector3(width, height, 30.0), Vector3(x, height * 0.5 - 0.12, -18.0), building_material)
+		var building_material := _mat(Color.WHITE, 0.94)
+		building_material.albedo_texture = facade_textures[theme]
+		building_material.uv1_triplanar = true
+		building_material.uv1_scale = Vector3(0.88, 0.92, 1.12)
+		var building_wall := _box(parent, Vector3(width, height, 30.0), Vector3(x, height * 0.5 - 0.12, -18.0), building_material)
+		building_wall.name = "BuildingFacade_Left" if side < 0.0 else "BuildingFacade_Right"
 		# Street-facing facade: shopfront glazing, window reveals, lintels and sills.
 		for floor_index in range(1, 4):
 			var window_y := 0.82 + float(floor_index) * (height / 4.5)
@@ -940,11 +988,11 @@ func _build_street_details(parent: Node3D) -> void:
 		var prop_z := -13.0 - float(side > 0.0) * 10.0
 		_box(parent, Vector3(0.72, 0.74, 0.68), Vector3(side * 7.35, 0.27, prop_z), metal)
 		_box(parent, Vector3(0.76, 0.08, 0.72), Vector3(side * 7.35, 0.68, prop_z), [coral, teal, gold, violet][theme])
-		_box(parent, Vector3(1.48, 0.10, 0.42), Vector3(side * 7.35, 0.46, -27.0), brick)
-		_box(parent, Vector3(1.48, 0.10, 0.42), Vector3(side * 7.35, 0.86, -27.12), brick)
-		_box(parent, Vector3(1.52, 0.07, 0.46), Vector3(side * 7.35, 0.34, -27.0), metal)
-		for leg_x in [-0.58, 0.58]:
-			_box(parent, Vector3(0.08, 0.48, 0.08), Vector3(side * 7.35 + leg_x, 0.20, -27.0), metal)
+		var street_bench := Node3D.new()
+		street_bench.name = "StreetBench_Left" if side < 0.0 else "StreetBench_Right"
+		street_bench.position = Vector3(side * 7.35, 0.0, -27.0)
+		parent.add_child(street_bench)
+		_build_bench_model(street_bench, 1.48)
 		_cylinder(parent, 0.22, 0.54, Vector3(side * 7.8, 0.56, -8.0), teal)
 		_cylinder(parent, 0.18, 0.42, Vector3(side * 7.64, 0.52, -8.15), violet)
 		for litter_index in range(3):
@@ -1001,6 +1049,25 @@ func _build_seated_skater(parent: Node3D, side: float, z: float) -> void:
 			_cylinder(person, 0.052, 0.045, Vector3(side * 0.72 + wheel_x, 0.015, -0.18 + wheel_z), shoes, Vector3(PI * 0.5, 0.0, 0.0))
 
 
+func _build_bench_model(parent: Node3D, width: float) -> void:
+	var model := Node3D.new()
+	model.name = "BenchModel"
+	parent.add_child(model)
+	var leg_spacing := width * 0.37
+	for slat in range(4):
+		var seat_z := -0.20 + float(slat) * 0.13
+		var seat := _box(model, Vector3(width, 0.065, 0.105), Vector3(0.0, 0.47, seat_z), bench_wood)
+		seat.name = "BenchSeatSlat_%02d" % slat
+	for side in [-1.0, 1.0]:
+		_box(model, Vector3(0.075, 0.48, 0.075), Vector3(side * leg_spacing, 0.24, 0.02), metal)
+		_box(model, Vector3(0.075, 0.62, 0.075), Vector3(side * leg_spacing, 0.74, -0.29), metal, Vector3(-0.10, 0.0, 0.0))
+		_box(model, Vector3(0.16, 0.075, 0.58), Vector3(side * leg_spacing, 0.10, -0.02), metal)
+	for slat in range(3):
+		var back := _box(model, Vector3(width, 0.095, 0.065), Vector3(0.0, 0.68 + float(slat) * 0.15, -0.33), bench_wood)
+		back.name = "BenchBackSlat_%02d" % slat
+	_box(model, Vector3(width * 0.82, 0.055, 0.055), Vector3(0.0, 0.63, -0.29), metal)
+
+
 func _build_wave_set(parent: Node3D, challenge: float, seed_index: int) -> void:
 	# New random hazard sequence on every newly generated section and every run.
 	var used_lanes: Array[int] = []
@@ -1020,11 +1087,12 @@ func _build_wave_set(parent: Node3D, challenge: float, seed_index: int) -> void:
 		if challenge > 0.72 and wave == 1 and rng.randf() < 0.48:
 			var second_lane := (lane + 1) % 3
 			_add_obstacle(parent, second_lane, z - 0.75, "jump" if kind != "jump" else "slide")
-	# Every generated street section gets one crossing event. Alternate a
-	# walking grandmother with an unaccompanied stroller so both are reliably seen.
+	_add_crossing_event(parent, -25.0 - rng.randf_range(0.0, 2.0))
+
+func _add_crossing_event(parent: Node3D, z: float) -> void:
 	var crossing_kind := "pedestrian" if sidewalk_pedestrian_spawn_index % 2 == 0 else "rolling_stroller"
 	sidewalk_pedestrian_spawn_index += 1
-	_add_obstacle(parent, 1, -25.0 - rng.randf_range(0.0, 2.0), crossing_kind)
+	_add_obstacle(parent, 1, z, crossing_kind)
 
 func _add_obstacle(parent: Node3D, lane: int, z: float, kind: String) -> void:
 	var root := Node3D.new()
@@ -1100,14 +1168,7 @@ func _add_obstacle(parent: Node3D, lane: int, z: float, kind: String) -> void:
 				var size := rng.randf_range(0.18, 0.42)
 				_box(root, Vector3(size, size * 0.28, size * 0.72), Vector3(rng.randf_range(-0.62, 0.62), size * 0.14, rng.randf_range(-0.42, 0.42)), brick if piece % 2 == 0 else curb, Vector3(rng.randf_range(-0.2, 0.2), rng.randf_range(-PI, PI), rng.randf_range(-0.2, 0.2)))
 		"bench":
-			for slat in range(5):
-				var z_slat := -0.32 + float(slat) * 0.16
-				_box(root, Vector3(1.92, 0.10, 0.13), Vector3(0.0, 0.48, z_slat), brick)
-				_box(root, Vector3(1.92, 0.10, 0.13), Vector3(0.0, 0.92, z_slat - 0.28), brick)
-			for leg_x in [-0.72, 0.72]:
-				_box(root, Vector3(0.10, 0.72, 0.10), Vector3(leg_x, 0.42, 0.0), metal)
-				_box(root, Vector3(0.12, 0.10, 0.70), Vector3(leg_x, 0.10, 0.0), metal)
-				_box(root, Vector3(0.10, 0.78, 0.10), Vector3(leg_x, 0.86, -0.42), metal)
+			_build_bench_model(root, 1.92)
 		"ramp":
 			var variant := rng.randi_range(0, 2)
 			var ramp_color: Material = [teal, coral, violet][variant]
@@ -1144,7 +1205,7 @@ func _add_obstacle(parent: Node3D, lane: int, z: float, kind: String) -> void:
 			root.set_meta("crossing_finished", false)
 			var pivot := Node3D.new()
 			pivot.name = "FallPivot"
-			pivot.position.y = 1.0 if kind == "pedestrian" else 0.0
+			pivot.position.y = 1.30 if kind == "pedestrian" else 0.0
 			root.add_child(pivot)
 			if kind == "pedestrian":
 				root.set_meta("walk_clock", rng.randf_range(0.0, TAU))
