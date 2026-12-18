@@ -50,6 +50,19 @@ func _run_runner_smoke() -> void:
 		return
 
 	instance.call("_start_run")
+
+	# Regression: a normal Ollie must visibly lift the skater. Grind cleanup
+	# must never overwrite the vertical jump arc when no grind is active.
+	instance.call("_request_jump")
+	instance.call("_update_jump_and_slide", 0.18)
+	var regular_ollie_peak_sample := float(instance.get("jump_height"))
+	var skater_y_before_grind_update := skater.position.y
+	instance.call("_update_grind", 0.016)
+	if not bool(instance.get("jump_active")) or regular_ollie_peak_sample < 0.60 or skater.position.y < skater_y_before_grind_update - 0.02:
+		push_error("RUNNER_SMOKE_FAILED: regular Ollie was not visibly preserved after grind update")
+		quit(1)
+		return
+	instance.call("_start_run")
 	var first_run_seed := int(world.get("run_seed"))
 	var nearest_initial_obstacle := -INF
 	for record in world.call("get_obstacle_records"):
