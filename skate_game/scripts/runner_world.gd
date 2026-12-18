@@ -16,6 +16,17 @@ const STAIR_COLLISION_AFTER_LIP := 1.55
 const STAIR_DROP_HEIGHT := STAIR_STEP_HEIGHT * float(STAIR_STEP_COUNT)
 const STAIR_ORIGIN_REBASE_INTERVAL := 2
 const STAIR_CLEARANCE_AFTER_LAST_STEP := 0.65
+const PIT_APPROACH_RAMP_Z := 2.30
+const PIT_APPROACH_RAMP_LENGTH := 2.10
+const PIT_GAP_START_Z := 1.20
+const PIT_GAP_END_Z := -4.50
+const PIT_GAP_TRIGGER_Z := -1.65
+const PIT_APPROACH_TRIGGER_Z := 3.50
+const PIT_LANDING_RAMP_Z := -5.55
+const PIT_LANDING_RAMP_LENGTH := 2.10
+const PIT_LANDING_END_Z := -6.65
+const PIT_DEPTH := 2.30
+const PIT_WIDTH := 10.70
 
 var chunks: Array[Node3D] = []
 var obstacle_records: Array[Dictionary] = []
@@ -48,7 +59,9 @@ var run_seed: int = 0
 var super_jump_pending := false
 var super_jump_root: Node3D
 var super_jump_marker: Node3D
+var super_jump_approach_marker: Node3D
 var super_jump_cleared := false
+var next_traversal_kind := "stairs"
 var current_terrain_level: int = 0
 var terrain_generation_level: int = 0
 var terrain_origin_level: int = 0
@@ -82,10 +95,12 @@ func reset_world() -> void:
 	difficulty = 0.0
 	super_jump_pending = false
 	super_jump_cleared = false
+	next_traversal_kind = "stairs"
 	if is_instance_valid(super_jump_root):
 		super_jump_root.queue_free()
 	super_jump_root = null
 	super_jump_marker = null
+	super_jump_approach_marker = null
 	for record in obstacle_records:
 		var node := record.get("node") as Node3D
 		if is_instance_valid(node) and node.get_parent() == self:
@@ -99,6 +114,14 @@ func reset_world() -> void:
 
 func advance(delta: float, speed: float, difficulty_value: float) -> void:
 	difficulty = difficulty_value
+	if super_jump_pending and super_jump_cleared and is_instance_valid(super_jump_root) and str(super_jump_root.get_meta("feature_type", "stairs")) == "pit":
+		var pit_local_player_z := -super_jump_root.global_position.z
+		if pit_local_player_z < PIT_LANDING_END_Z - 1.0:
+			super_jump_pending = false
+			super_jump_cleared = false
+			super_jump_root = null
+			super_jump_marker = null
+			super_jump_approach_marker = null
 	for chunk in chunks:
 		chunk.position.z += speed * delta
 		if chunk.position.z > RECYCLE_DISTANCE:
@@ -157,9 +180,9 @@ func _get_chunk_under_player() -> Node3D:
 			selected = chunk
 	return selected
 
-func spawn_super_jump() -> void:
+func spawn_super_jump() -> bool:
 	if super_jump_pending or chunks.is_empty():
-		return
+		return false
 
 	# Place the drop on a chunk at the player's current elevation.
 	var spawn_world_z := -48.0
@@ -173,10 +196,10 @@ func spawn_super_jump() -> void:
 			root_local_z = candidate_local_z
 			break
 	if carrier == null:
-		return
+		return false
 	var content := carrier.get_node_or_null("Content") as Node3D
 	if content == null:
-		return
+		return false
 	terrain_generation_level = current_terrain_level + 1
 
 	_clear_stair_drop_lane(carrier, root_local_z)
@@ -185,6 +208,7 @@ func spawn_super_jump() -> void:
 	var root := Node3D.new()
 	root.name = "SuperJumpStaircase"
 	root.position = Vector3(0.0, 0.0, root_local_z)
+	root.set_meta("feature_type", "stairs")
 	content.add_child(root)
 	super_jump_root = root
 	super_jump_pending = true
@@ -252,9 +276,12 @@ func spawn_super_jump() -> void:
 	marker.set_meta("resolved", false)
 	root.add_child(marker)
 	super_jump_marker = marker
+	super_jump_approach_marker = marker
 	obstacle_records.append({"node": marker, "chunk": carrier, "lane": -1, "kind": "super_jump"})
 
 	_lower_downstream_chunk_content(content, root_local_z + STAIR_ENTRY_EDGE_Z - STAIR_RUN_LENGTH)
+	next_traversal_kind = "pit"
+	return true
 
 func _cut_road_for_stair_drop(content: Node3D, root_local_z: float) -> void:
 	var road := content.get_node_or_null("MainRoadSurface") as MeshInstance3D
@@ -300,6 +327,13 @@ func _cut_road_for_stair_drop(content: Node3D, root_local_z: float) -> void:
 		)
 		lower.name = "LowerRoadSurface"
 		lower.set_meta("terrain_level", terrain_generation_level)
+
+func spawn_next_traversal_feature() -> String:
+	if super_jump_pending:
+		return ""
+	if next_traversal_kind == "stairs":
+		return "stairs" if spawn_super_jump() else ""
+	return "pit" if spawn_pit_jump() else ""
 
 func _lower_downstream_chunk_content(content: Node3D, lower_start_chunk_z: float) -> void:
 	for child in content.get_children():
