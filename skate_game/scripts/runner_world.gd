@@ -21,7 +21,7 @@ const PIT_APPROACH_RAMP_LENGTH := 2.10
 const PIT_GAP_START_Z := 1.20
 const PIT_GAP_END_Z := -4.50
 const PIT_GAP_TRIGGER_Z := -1.65
-const PIT_APPROACH_TRIGGER_Z := 3.50
+const PIT_APPROACH_TRIGGER_Z := 5.00
 const PIT_LANDING_RAMP_Z := -5.55
 const PIT_LANDING_RAMP_LENGTH := 2.10
 const PIT_LANDING_END_Z := -6.65
@@ -494,7 +494,7 @@ func get_approaching_traversal_type() -> String:
 		return ""
 	var marker_z := marker.global_position.z
 	if feature_type == "pit":
-		return "pit" if marker_z >= -9.0 and marker_z <= -6.0 else ""
+		return "pit" if marker_z >= -6.5 and marker_z <= -5.0 else ""
 	return "stairs" if marker_z >= -7.5 and marker_z <= -4.2 else ""
 
 func is_super_jump_approaching() -> bool:
