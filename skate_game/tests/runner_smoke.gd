@@ -62,8 +62,10 @@ func _run_runner_smoke() -> void:
 	instance.add_child(stroller_preview)
 	world.call("_build_rolling_stroller", stroller_preview)
 	var stroller_wheels := stroller_preview.find_children("StrollerWheel*", "MeshInstance3D", true, false)
-	if stroller_wheels.size() != 4 or stroller_preview.find_children("*", "MeshInstance3D", true, false).size() < 16:
-		push_error("RUNNER_SMOKE_FAILED: standalone rolling stroller is missing its carriage, frame or four wheels")
+	var stroller_spokes := stroller_preview.find_children("StrollerSpoke*", "MeshInstance3D", true, false)
+	var stroller_mesh_count := stroller_preview.find_children("*", "MeshInstance3D", true, false).size()
+	if stroller_wheels.size() != 4 or stroller_spokes.size() < 24 or stroller_mesh_count < 45:
+		push_error("RUNNER_SMOKE_FAILED: stroller is missing detailed textile panels, basket, wheel spokes or four wheels")
 		quit(1)
 		return
 	if stroller_preview.get_node_or_null("WalkLeftLeg") != null or stroller_preview.get_node_or_null("Mother") != null:

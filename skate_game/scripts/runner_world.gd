@@ -1282,8 +1282,45 @@ func _build_rolling_stroller(parent: Node3D) -> void:
 			var wheel_node := _mesh(carriage, wheel, dark_rubber, Vector3(side * 0.36, 0.145, axle_z), Vector3(0.0, 0.0, PI * 0.5))
 			wheel_node.name = "StrollerWheel_%s_%s" % [str(side), str(axle_z)]
 			_cylinder(carriage, 0.052, 0.078, Vector3(side * 0.36, 0.145, axle_z), metal_frame, Vector3(0.0, 0.0, PI * 0.5))
-	# The open fold beneath the carriage keeps the silhouette from reading as a box.
+	# A woven lower basket, sewn side pockets and reinforced textile piping
+	# break up the carrycot silhouette instead of leaving it as one plain box.
+	var basket_mesh := _mat(Color("#344247"), 0.96)
+	var basket_trim := _mat(Color("#d0b58a"), 0.62, 0.28)
+	_box(carriage, Vector3(0.45, 0.045, 0.43), Vector3(0.0, 0.31, 0.03), basket_mesh)
+	for basket_side in [-1.0, 1.0]:
+		_box(carriage, Vector3(0.025, 0.15, 0.43), Vector3(basket_side * 0.225, 0.385, 0.03), basket_mesh)
+		_box(carriage, Vector3(0.026, 0.018, 0.45), Vector3(basket_side * 0.23, 0.47, 0.03), metal_frame)
+		for weave_index in range(4):
+			_box(carriage, Vector3(0.018, 0.018, 0.39), Vector3(basket_side * (0.18 + float(weave_index) * 0.012), 0.34, 0.03), trim)
+		var side_pocket := _box(carriage, Vector3(0.035, 0.19, 0.25), Vector3(basket_side * 0.33, 0.60, 0.10), canopy_material)
+		side_pocket.name = "StrollerSidePocket_%s" % str(basket_side)
+		_box(carriage, Vector3(0.04, 0.018, 0.27), Vector3(basket_side * 0.35, 0.69, 0.10), basket_trim)
+		_box(carriage, Vector3(0.035, 0.025, 0.10), Vector3(basket_side * 0.35, 0.57, -0.01), trim)
+	# Double-stitched piping around the carrycot and a padded front lip.
+	_box(carriage, Vector3(0.66, 0.025, 0.035), Vector3(0.0, 0.79, 0.385), basket_trim)
+	_box(carriage, Vector3(0.55, 0.055, 0.045), Vector3(0.0, 0.79, -0.415), trim)
+	for stitch_side in [-1.0, 1.0]:
+		_box(carriage, Vector3(0.018, 0.20, 0.026), Vector3(stitch_side * 0.30, 0.61, -0.25), basket_trim)
+	# A folded blanket is visible in the cot; no accompanying adult is attached.
+	var blanket := _box(carriage, Vector3(0.32, 0.11, 0.22), Vector3(0.0, 0.86, -0.13), cushion)
+	blanket.name = "FoldedBlanket"
+	for fold_index in range(3):
+		_box(carriage, Vector3(0.34, 0.014, 0.018), Vector3(0.0, 0.91, -0.20 + float(fold_index) * 0.065), basket_trim)
+	# Wheel spokes and inset hubs make the four wheels read as real assemblies.
+	for wheel_side in [-1.0, 1.0]:
+		for axle_index in range(2):
+			var axle_z := -0.30 if axle_index == 0 else 0.32
+			for spoke_index in range(6):
+				var spoke_angle := TAU * float(spoke_index) / 6.0
+				var spoke := _box(carriage, Vector3(0.018, 0.105, 0.020),
+					Vector3(wheel_side * 0.405, 0.145 + cos(spoke_angle) * 0.043, axle_z + sin(spoke_angle) * 0.043),
+					metal_frame, Vector3(spoke_angle, 0.0, 0.0))
+				spoke.name = "StrollerSpoke_%s_%s_%s" % [str(wheel_side), str(axle_index), str(spoke_index)]
+			_cylinder(carriage, 0.032, 0.086, Vector3(wheel_side * 0.414, 0.145, axle_z), basket_trim, Vector3(0.0, 0.0, PI * 0.5))
+	# The open fold and padded footrest complete the frame beneath the cot.
 	_box(carriage, Vector3(0.44, 0.055, 0.46), Vector3(0.0, 0.37, 0.02), dark_rubber)
+	_box(carriage, Vector3(0.46, 0.045, 0.19), Vector3(0.0, 0.22, -0.43), fabric)
+	_box(carriage, Vector3(0.48, 0.025, 0.04), Vector3(0.0, 0.245, -0.52), metal_frame)
 
 
 func _build_grandma_pedestrian(pivot: Node3D) -> void:
