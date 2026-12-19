@@ -4,7 +4,7 @@ const RunnerWorldScript = preload("res://scripts/runner_world.gd")
 const SkaterScript = preload("res://scripts/skater_3d.gd")
 const LANE_WIDTH := 2.72
 const LANE_POSITIONS := [-LANE_WIDTH, 0.0, LANE_WIDTH]
-const LANE_SHIFT_DURATION := 0.46
+const LANE_SHIFT_DURATION := 0.27
 const OLLIE_PRELOAD_DURATION := 0.12
 const RAMP_APPROACH_DURATION := 0.78
 const GAME_OVER_PRESENT_DELAY := 2.0
@@ -24,6 +24,7 @@ const FIRST_SUPER_JUMP_SCORE := 20000
 const SUPER_JUMP_SCORE_INTERVAL := 20000
 const SLIDE_DURATION := 0.78
 const TRICK_DURATION := 0.54
+const RUNNER_GRAVITY := (8.0 * JUMP_HEIGHT) / (JUMP_DURATION * JUMP_DURATION)
 const GRIND_RIDE_HEIGHT := 0.32
 
 var world: Node3D
@@ -42,6 +43,7 @@ var lane_transition_to_x := 0.0
 var lane_transition_clock := LANE_SHIFT_DURATION
 var lane_transition_direction := 0.0
 var lane_transition_initial_bank := 0.0
+var lane_turn_yaw := 0.0
 var active_ramp_yaw := 0.0
 var ramp_approach_clock := 0.0
 var scroll_speed := BASE_SPEED
@@ -59,6 +61,10 @@ var jump_clock := 0.0
 var jump_height := 0.0
 var active_jump_duration := JUMP_DURATION
 var active_jump_height := JUMP_HEIGHT
+var jump_ballistic := false
+var jump_velocity_y := 0.0
+var current_trick_duration := TRICK_DURATION
+var runner_checkpoint_position := Vector3.ZERO
 var super_jump_active := false
 var active_traversal_kind := ""
 var ground_height_offset := 0.0
@@ -124,6 +130,7 @@ func _ready() -> void:
 	_build_skater()
 	_build_camera()
 	_build_ui()
+	runner_checkpoint_position = Vector3.ZERO
 	_show_title()
 
 func _load_save() -> void:
@@ -362,9 +369,10 @@ func _move_lane(direction: int) -> void:
 		lane_transition_direction = signf(lane_transition_to_x - lane_transition_from_x)
 		lane_transition_initial_bank = lane_bank
 		lane_transition_clock = 0.0
+		lane_turn_yaw = 0.0
 		_set_message("NICE LINE", 0.35)
 
-func _request_jump(force_stairs: bool = false) -> void:
+func _request_jump(force_stairs: bool = false, ramp_height: float = 0.0) -> void:
 	# Preserve the original Ollie input path: an ordinary jump is not coupled
 	# to special-feature state. Only the approach to a stair drop or pit
 	# substitutes its own traversal arc.
@@ -377,11 +385,22 @@ func _request_jump(force_stairs: bool = false) -> void:
 	jump_clock = -OLLIE_PRELOAD_DURATION
 	jump_height = 0.0
 	var stairs_approaching := force_stairs or bool(world.call("is_super_jump_approaching"))
-	active_traversal_kind = "stairs" if stairs_approaching else ""
+	jump_ballistic = false
+	jump_velocity_y = 0.0
+	active_traversal_kind = "stairs" if stairs_approaching else ("ramp" if ramp_height > 0.0 else "")
 	super_jump_active = stairs_approaching
 	if stairs_approaching:
 		active_jump_duration = SUPER_JUMP_DURATION
 		active_jump_height = JUMP_HEIGHT
+	elif ramp_height > 0.0:
+		# Preserve the standard Ollie as the base jump, then add the vertical
+		# velocity needed to climb the ramp's measured rise.
+		var base_vertical_speed := sqrt(2.0 * RUNNER_GRAVITY * JUMP_HEIGHT)
+		var ramp_vertical_speed := sqrt(2.0 * RUNNER_GRAVITY * ramp_height)
+		jump_velocity_y = base_vertical_speed + ramp_vertical_speed
+		active_jump_duration = 2.0 * jump_velocity_y / RUNNER_GRAVITY
+		active_jump_height = jump_velocity_y * jump_velocity_y / (2.0 * RUNNER_GRAVITY)
+		jump_ballistic = true
 	else:
 		active_jump_duration = JUMP_DURATION
 		active_jump_height = JUMP_HEIGHT
@@ -411,9 +430,6 @@ func _request_trick(swipe_direction: int = 0) -> void:
 	if not jump_active and grind_timer <= 0.0:
 		_set_message("POP FIRST — THEN TRICK", 0.75)
 		return
-	if jump_active and jump_clock < 0.045:
-		_set_message("WAIT FOR POP", 0.24)
-		return
 	if trick_active:
 		return
 
@@ -433,11 +449,12 @@ func _request_trick(swipe_direction: int = 0) -> void:
 
 	trick_name = str(trick["name"])
 	trick_points = int(trick["points"])
+	current_trick_duration = maxf(active_jump_duration, 0.01) if jump_active else TRICK_DURATION
 	trick_clock = 0.0
 	trick_active = true
 	skater.set("trick_active", true)
 	skater.set("trick_clock", 0.0)
-	skater.set("trick_duration", TRICK_DURATION)
+	skater.set("trick_duration", current_trick_duration)
 	skater.set("runner_trick_catch_locked", false)
 	skater.set("trick_name", trick_name)
 	skater.set("trick_flip", float(trick["flip"]))
@@ -457,9 +474,11 @@ func _update_lane(delta: float) -> void:
 		# a neutral stance exactly as the board reaches the new lane.
 		var target_bank := lane_transition_direction * sin(progress * PI) * 1.55
 		lane_bank = lerpf(lane_transition_initial_bank, target_bank, eased_progress)
+		lane_turn_yaw = lane_transition_direction * deg_to_rad(35.0) * sin(progress * PI)
 		if progress >= 1.0:
 			lane_position = lane_transition_to_x
 			lane_bank = 0.0
+			lane_turn_yaw = 0.0
 	else:
 		lane_position = lerpf(lane_position, target_x, 1.0 - exp(-14.0 * delta))
 		lane_bank = lerpf(lane_bank, 0.0, 1.0 - exp(-14.0 * delta))
@@ -470,9 +489,12 @@ func _update_jump_and_slide(delta: float) -> void:
 		jump_clock += delta
 		var flight_time := maxf(0.0, jump_clock)
 		var progress := clampf(flight_time / maxf(active_jump_duration, 0.01), 0.0, 1.0)
-		# The arc begins after anticipation, then clears treads and follows the
-		# recessed road profile on the way down.
-		jump_height = pow(maxf(0.0, sin(progress * PI)), 0.92) * active_jump_height
+		# Ordinary jumps and staircase traversals keep their authored runner arc.
+		# Ramps use a real projectile profile; duration and apex come from v_y/g.
+		if jump_ballistic:
+			jump_height = maxf(0.0, jump_velocity_y * flight_time - 0.5 * RUNNER_GRAVITY * flight_time * flight_time)
+		else:
+			jump_height = pow(maxf(0.0, sin(progress * PI)), 0.92) * active_jump_height
 		if progress >= 1.0:
 			if trick_active:
 				jump_clock = active_jump_duration
@@ -498,6 +520,9 @@ func _update_jump_and_slide(delta: float) -> void:
 				skater.set("trick_active", false)
 				active_jump_duration = JUMP_DURATION
 				active_jump_height = JUMP_HEIGHT
+				jump_ballistic = false
+				jump_velocity_y = 0.0
+				current_trick_duration = TRICK_DURATION
 				super_jump_active = false
 				active_traversal_kind = ""
 				skater.set("air_duration_estimate", JUMP_DURATION)
@@ -508,6 +533,8 @@ func _update_jump_and_slide(delta: float) -> void:
 	var total_skater_y := ground_height_offset + jump_height
 	var vertical_velocity := (total_skater_y - previous_skater_y) / maxf(delta, 0.001)
 	skater.position.y = total_skater_y
+	if not jump_active and grind_timer <= 0.0 and total_skater_y > -4.5:
+		runner_checkpoint_position = Vector3(lane_position, ground_height_offset, 0.0)
 	skater.set("velocity", Vector3(0.0, vertical_velocity, -scroll_speed))
 
 	if jump_active:
@@ -609,13 +636,18 @@ func _mount_grind(rail: Node3D) -> void:
 func _update_trick(delta: float) -> void:
 	if not trick_active:
 		return
-	trick_clock += delta
-	skater.set("trick_clock", minf(trick_clock, TRICK_DURATION))
-	if trick_clock >= TRICK_DURATION:
+	# Early trick input is buffered through the grounded anticipation. Rotation
+	# begins exactly when the tail leaves the ground.
+	if jump_active and jump_clock < 0.0:
+		trick_clock = 0.0
+	else:
+		trick_clock += delta
+	skater.set("trick_clock", minf(trick_clock, current_trick_duration))
+	if trick_clock >= current_trick_duration:
 		# Sample the exact end pose before switching the trick off. The old code
 		# wrapped the previous frame's partial rotation, making the deck appear
 		# to reverse direction just before the catch.
-		skater.set("trick_clock", TRICK_DURATION)
+		skater.set("trick_clock", current_trick_duration)
 		skater.call("_apply_air_trick_pose")
 		skater.call("finish_runner_trick")
 		trick_active = false
@@ -649,8 +681,9 @@ func _update_skater_animation(delta: float) -> void:
 	skater.set("runner_jump_pop", smoothstep(0.10, 0.20, flight_phase) * (1.0 - smoothstep(0.26, 0.42, flight_phase)))
 	skater.set("runner_jump_catch", landing_phase)
 	skater.set("runner_grounded", runner_is_grounded)
-	# COM lowers over the planted deck during the anticipation frames.
-	skater.set("runner_crouch", maxf(slide_pose, preload_phase * 0.48))
+	# Full COM drop during preload; the procedural runner rig supplies the
+	# corresponding hip hinge and bilateral knee flexion.
+	skater.set("runner_crouch", maxf(slide_pose, preload_phase))
 	var ramp_progress := 1.0 - clampf(ramp_approach_clock / RAMP_APPROACH_DURATION, 0.0, 1.0)
 	var ramp_turn_envelope := sin(ramp_progress * PI) if ramp_approach_clock > 0.0 else 0.0
 	var ramp_turn := active_ramp_yaw * ramp_turn_envelope
@@ -666,7 +699,7 @@ func _update_skater_animation(delta: float) -> void:
 		else:
 			skater_visual.visible = true
 	skater.position.x = lane_position
-	skater.rotation.y = lane_bank * 0.16 + ramp_turn
+	skater.rotation.y = lane_turn_yaw + ramp_turn
 	skater.rotation.z = lerpf(skater.rotation.z, -lane_bank * 0.19 - ramp_turn * 0.10, 1.0 - exp(-11.0 * delta))
 	skater.call("_update_rolling_audio", delta)
 
