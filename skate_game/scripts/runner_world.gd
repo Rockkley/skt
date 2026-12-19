@@ -841,7 +841,7 @@ func _apply_pbr_maps(
 ) -> void:
 	if material == null or source_texture == null:
 		return
-	var source_image := source_texture.get_image()
+	var source_image := source_texture.get_image().duplicate() as Image
 	if source_image == null:
 		return
 	# Compact 256px auxiliary maps keep Android memory use predictable while
