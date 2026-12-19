@@ -28,8 +28,8 @@ renderer/rendering_method.mobile="mobile"
 renderer/rendering_method.web="gl_compatibility"
 textures/default_filters/use_nearest_mipmap_filter=false
 textures/vram_compression/import_etc2_astc=true
-anti_aliasing/quality/msaa_3d=2
-scaling_3d/scale=0.95
+anti_aliasing/quality/msaa_3d=0
+scaling_3d/scale=0.88
 environment/defaults/default_clear_color=Color(0.035, 0.052, 0.065, 1)
 
 [audio]

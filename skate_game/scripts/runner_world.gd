@@ -27,7 +27,6 @@ var coin_records: Array[Dictionary] = []
 var rng := RandomNumberGenerator.new()
 var generation_index := 0
 var difficulty := 0.0
-var sidewalk_pedestrian_spawn_index := 0
 
 var asphalt: StandardMaterial3D
 var sidewalk: StandardMaterial3D
@@ -75,7 +74,6 @@ func build() -> void:
 		_build_chunk(chunk, 0.0)
 
 func reset_world() -> void:
-	sidewalk_pedestrian_spawn_index = 0
 	current_terrain_level = 0
 	terrain_generation_level = 0
 	terrain_origin_level = 0
@@ -162,8 +160,13 @@ func advance(delta: float, speed: float, difficulty_value: float) -> void:
 				fall_pivot.position.y = 1.0 + absf(sin(walk_clock * 2.0)) * 0.022
 				fall_pivot.rotation.z = sin(walk_clock) * 0.014
 		else:
-			for wheel in crossing.find_children("StrollerWheel*", "MeshInstance3D", true, false):
-				wheel.rotation.x += direction * delta * 5.5
+			# Wheel nodes are cached once at construction; avoid recursive scene-tree
+			# searches on every frame for an obstacle that may be off-screen.
+			var stroller_wheels: Array = crossing.get_meta("stroller_wheels", [])
+			for wheel_value in stroller_wheels:
+				var wheel := wheel_value as Node3D
+				if is_instance_valid(wheel):
+					wheel.rotation.x += direction * delta * 5.5
 		var crossing_end_x := float(crossing.get_meta("crossing_end_x", -direction * CROSSING_EDGE_X))
 		var reached_end := crossing.position.x >= crossing_end_x if direction > 0.0 else crossing.position.x <= crossing_end_x
 		if reached_end:
@@ -839,10 +842,7 @@ func _build_chunk(chunk: Node3D, challenge: float) -> void:
 	_build_city_edge(content)
 	_build_street_details(content)
 	_build_landmark_set(content, generation_index)
-	if generation_index == 1:
-		_add_crossing_event(content, -18.0)
-	else:
-		_build_wave_set(content, challenge, generation_index)
+	_build_wave_set(content, challenge, generation_index)
 
 func _remove_chunk_records(chunk: Node3D) -> void:
 	var keep_obstacles: Array[Dictionary] = []
@@ -862,7 +862,11 @@ func _mesh(parent: Node3D, mesh_value: Mesh, material: Material, position_value:
 	instance.material_override = material
 	instance.position = position_value
 	instance.rotation = rotation_value
-	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	# Tiny trim, window frames, seams and stroller spokes do not need to enter
+	# the directional shadow map. Keep shadows for large structural geometry.
+	var bounds_size := mesh_value.get_aabb().size
+	var largest_axis := maxf(bounds_size.x, maxf(bounds_size.y, bounds_size.z))
+	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if largest_axis >= 3.0 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(instance)
 	return instance
 
@@ -1076,10 +1080,18 @@ func _build_bench_model(parent: Node3D, width: float, along_street: bool = false
 	_box(model, Vector3(width * 0.82, 0.055, 0.055), Vector3(0.0, 0.63, -0.29), metal)
 
 
+func _random_obstacle_kind() -> String:
+	# Crossings compete for the same random spawn slots as every other hazard.
+	# Duplicate entries give them a useful frequency without a forced schedule.
+	var kinds: Array[String] = [
+		"jump", "slide", "wall", "rail", "ramp", "bin", "bench", "barrier", "cone", "debris",
+		"pedestrian", "rolling_stroller", "pedestrian", "rolling_stroller"
+	]
+	return kinds[rng.randi_range(0, kinds.size() - 1)]
+
 func _build_wave_set(parent: Node3D, challenge: float, seed_index: int) -> void:
-	# New random hazard sequence on every newly generated section and every run.
+	# Every slot receives its own random kind, lane and longitudinal offset.
 	var used_lanes: Array[int] = []
-	var kinds: Array[String] = ["jump", "slide", "wall", "rail", "ramp", "bin", "bench", "barrier", "cone", "debris"]
 	for wave in range(3):
 		var lane := rng.randi_range(0, 2)
 		var attempts := 0
@@ -1087,7 +1099,7 @@ func _build_wave_set(parent: Node3D, challenge: float, seed_index: int) -> void:
 			lane = rng.randi_range(0, 2)
 			attempts += 1
 		used_lanes.append(lane)
-		var kind := kinds[rng.randi_range(0, kinds.size() - 1)]
+		var kind := _random_obstacle_kind()
 		var z := -7.0 - float(wave) * 10.5 + rng.randf_range(-1.1, 1.1)
 		_add_obstacle(parent, lane, z, kind)
 		var coin_lane := (lane + rng.randi_range(1, 2)) % 3
@@ -1095,12 +1107,6 @@ func _build_wave_set(parent: Node3D, challenge: float, seed_index: int) -> void:
 		if challenge > 0.72 and wave == 1 and rng.randf() < 0.48:
 			var second_lane := (lane + 1) % 3
 			_add_obstacle(parent, second_lane, z - 0.75, "jump" if kind != "jump" else "slide")
-	_add_crossing_event(parent, -25.0 - rng.randf_range(0.0, 2.0))
-
-func _add_crossing_event(parent: Node3D, z: float) -> void:
-	var crossing_kind := "pedestrian" if sidewalk_pedestrian_spawn_index % 2 == 0 else "rolling_stroller"
-	sidewalk_pedestrian_spawn_index += 1
-	_add_obstacle(parent, 1, z, crossing_kind)
 
 func _add_obstacle(parent: Node3D, lane: int, z: float, kind: String) -> void:
 	var root := Node3D.new()
@@ -1233,6 +1239,7 @@ func _add_obstacle(parent: Node3D, lane: int, z: float, kind: String) -> void:
 				_build_grandma_pedestrian(pivot)
 			else:
 				_build_rolling_stroller(pivot)
+				root.set_meta("stroller_wheels", pivot.get_meta("stroller_wheels", []))
 			root.rotation.y = -crossing_direction * PI * 0.5
 	if kind == "rail":
 		root.set_meta("grind_half_length", 2.0)
@@ -1250,11 +1257,15 @@ func _build_rolling_stroller(parent: Node3D) -> void:
 	var metal_frame := _mat(Color("#a9b2ae"), 0.32, 0.76)
 	var dark_rubber := _mat(Color("#20282c"), 0.94)
 	var trim := _mat(Color("#c49b62"), 0.48, 0.40)
+	var baby_skin := _mat(Color("#d9ad91"), 0.92)
+	var baby_swaddle := _mat(Color("#d7a96e"), 0.92)
+	var baby_bonnet := _mat(Color("#eee0c7"), 0.94)
+	var baby_detail := _mat(Color("#51413c"), 0.92)
+	var stroller_wheels: Array[Node3D] = []
 
 	var carriage := Node3D.new()
 	carriage.name = "Stroller"
 	parent.add_child(carriage)
-	# Deep carrycot with a clearly visible raised hood and soft inner lining.
 	_box(carriage, Vector3(0.62, 0.42, 0.78), Vector3(0.0, 0.58, -0.02), fabric)
 	_box(carriage, Vector3(0.48, 0.07, 0.57), Vector3(0.0, 0.81, -0.03), cushion)
 	var hood := SphereMesh.new()
@@ -1262,16 +1273,15 @@ func _build_rolling_stroller(parent: Node3D) -> void:
 	hood.height = 0.46
 	hood.radial_segments = 20
 	hood.rings = 12
-	var hood_node := _mesh(carriage, hood, canopy_material, Vector3(0.0, 0.91, 0.18))
+	var hood_node := _mesh(carriage, hood, canopy_material, Vector3(0.0, 0.91, 0.20))
 	hood_node.scale = Vector3(1.02, 0.76, 1.20)
-	# A contrasting rim makes the front opening readable from the isometric camera.
 	_box(carriage, Vector3(0.50, 0.045, 0.055), Vector3(0.0, 0.80, -0.405), trim)
-	# Two sloping side struts, a lower crossbar and a rear push handle.
 	_box(carriage, Vector3(0.055, 0.82, 0.055), Vector3(-0.27, 0.43, 0.29), metal_frame, Vector3(-0.30, 0.0, -0.14))
 	_box(carriage, Vector3(0.055, 0.82, 0.055), Vector3(0.27, 0.43, 0.29), metal_frame, Vector3(-0.30, 0.0, 0.14))
 	_box(carriage, Vector3(0.60, 0.055, 0.055), Vector3(0.0, 0.91, 0.49), metal_frame)
 	_box(carriage, Vector3(0.58, 0.10, 0.08), Vector3(0.0, 1.18, 0.57), dark_rubber)
 	_box(carriage, Vector3(0.58, 0.055, 0.06), Vector3(0.0, 0.18, 0.02), metal_frame)
+
 	for side in [-1.0, 1.0]:
 		for axle_z in [-0.30, 0.32]:
 			var wheel := CylinderMesh.new()
@@ -1281,9 +1291,36 @@ func _build_rolling_stroller(parent: Node3D) -> void:
 			wheel.radial_segments = 24
 			var wheel_node := _mesh(carriage, wheel, dark_rubber, Vector3(side * 0.36, 0.145, axle_z), Vector3(0.0, 0.0, PI * 0.5))
 			wheel_node.name = "StrollerWheel_%s_%s" % [str(side), str(axle_z)]
+			stroller_wheels.append(wheel_node)
 			_cylinder(carriage, 0.052, 0.078, Vector3(side * 0.36, 0.145, axle_z), metal_frame, Vector3(0.0, 0.0, PI * 0.5))
-	# A woven lower basket, sewn side pockets and reinforced textile piping
-	# break up the carrycot silhouette instead of leaving it as one plain box.
+
+	# One MultiMesh batches all 24 spokes into a single draw call.
+	var spoke_mesh := BoxMesh.new()
+	spoke_mesh.size = Vector3(0.018, 0.105, 0.020)
+	var spoke_instances := MultiMesh.new()
+	spoke_instances.transform_format = MultiMesh.TRANSFORM_3D
+	spoke_instances.mesh = spoke_mesh
+	spoke_instances.instance_count = 24
+	var spoke_index := 0
+	for wheel_side in [-1.0, 1.0]:
+		for axle_index in range(2):
+			var axle_z := -0.30 if axle_index == 0 else 0.32
+			for spoke_number in range(6):
+				var spoke_angle := TAU * float(spoke_number) / 6.0
+				var spoke_origin := Vector3(wheel_side * 0.405, 0.145 + cos(spoke_angle) * 0.043, axle_z + sin(spoke_angle) * 0.043)
+				spoke_instances.set_instance_transform(spoke_index, Transform3D(Basis(Vector3.RIGHT, spoke_angle), spoke_origin))
+				spoke_index += 1
+	var spoke_batch := MultiMeshInstance3D.new()
+	spoke_batch.name = "StrollerSpokes"
+	spoke_batch.multimesh = spoke_instances
+	spoke_batch.material_override = metal_frame
+	spoke_batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	carriage.add_child(spoke_batch)
+	for wheel_side in [-1.0, 1.0]:
+		for axle_z in [-0.30, 0.32]:
+			_cylinder(carriage, 0.032, 0.086, Vector3(wheel_side * 0.414, 0.145, axle_z), trim, Vector3(0.0, 0.0, PI * 0.5))
+
+	# Woven basket, stitched side pockets and padded frame.
 	var basket_mesh := _mat(Color("#344247"), 0.96)
 	var basket_trim := _mat(Color("#d0b58a"), 0.62, 0.28)
 	_box(carriage, Vector3(0.45, 0.045, 0.43), Vector3(0.0, 0.31, 0.03), basket_mesh)
@@ -1296,31 +1333,63 @@ func _build_rolling_stroller(parent: Node3D) -> void:
 		side_pocket.name = "StrollerSidePocket_%s" % str(basket_side)
 		_box(carriage, Vector3(0.04, 0.018, 0.27), Vector3(basket_side * 0.35, 0.69, 0.10), basket_trim)
 		_box(carriage, Vector3(0.035, 0.025, 0.10), Vector3(basket_side * 0.35, 0.57, -0.01), trim)
-	# Double-stitched piping around the carrycot and a padded front lip.
 	_box(carriage, Vector3(0.66, 0.025, 0.035), Vector3(0.0, 0.79, 0.385), basket_trim)
 	_box(carriage, Vector3(0.55, 0.055, 0.045), Vector3(0.0, 0.79, -0.415), trim)
 	for stitch_side in [-1.0, 1.0]:
 		_box(carriage, Vector3(0.018, 0.20, 0.026), Vector3(stitch_side * 0.30, 0.61, -0.25), basket_trim)
-	# A folded blanket is visible in the cot; no accompanying adult is attached.
-	var blanket := _box(carriage, Vector3(0.32, 0.11, 0.22), Vector3(0.0, 0.86, -0.13), cushion)
+
+	var baby := Node3D.new()
+	baby.name = "Baby"
+	carriage.add_child(baby)
+	var swaddled_body := SphereMesh.new()
+	swaddled_body.radius = 0.20
+	swaddled_body.height = 0.34
+	swaddled_body.radial_segments = 18
+	swaddled_body.rings = 10
+	var baby_body_node := _mesh(baby, swaddled_body, baby_swaddle, Vector3(0.0, 0.88, 0.035))
+	baby_body_node.name = "BabySwaddledBody"
+	baby_body_node.scale = Vector3(1.05, 0.66, 1.24)
+	var baby_head_mesh := SphereMesh.new()
+	baby_head_mesh.radius = 0.145
+	baby_head_mesh.height = 0.29
+	baby_head_mesh.radial_segments = 20
+	baby_head_mesh.rings = 12
+	var baby_head_node := _mesh(baby, baby_head_mesh, baby_skin, Vector3(0.0, 1.065, -0.245))
+	baby_head_node.name = "BabyHead"
+	var bonnet_mesh := SphereMesh.new()
+	bonnet_mesh.radius = 0.16
+	bonnet_mesh.height = 0.18
+	bonnet_mesh.radial_segments = 18
+	bonnet_mesh.rings = 8
+	var bonnet_node := _mesh(baby, bonnet_mesh, baby_bonnet, Vector3(0.0, 1.145, -0.205))
+	bonnet_node.name = "BabyBonnet"
+	bonnet_node.scale = Vector3(1.08, 0.62, 0.82)
+	var bonnet_rim := _box(baby, Vector3(0.22, 0.018, 0.025), Vector3(0.0, 1.075, -0.382), trim)
+	bonnet_rim.name = "BabyBonnetRim"
+	var eye_mesh := SphereMesh.new()
+	eye_mesh.radius = 0.014
+	eye_mesh.height = 0.014
+	eye_mesh.radial_segments = 8
+	eye_mesh.rings = 4
+	for eye_side in [-1.0, 1.0]:
+		var eye := _mesh(baby, eye_mesh, baby_detail, Vector3(eye_side * 0.047, 1.075, -0.376))
+		eye.name = "BabyEye_%s" % str(eye_side)
+	for hand_side in [-1.0, 1.0]:
+		var hand_mesh := SphereMesh.new()
+		hand_mesh.radius = 0.043
+		hand_mesh.height = 0.07
+		hand_mesh.radial_segments = 10
+		hand_mesh.rings = 6
+		var hand := _mesh(baby, hand_mesh, baby_skin, Vector3(hand_side * 0.19, 0.89, -0.08))
+		hand.name = "BabyHand_%s" % str(hand_side)
+	var blanket := _box(carriage, Vector3(0.34, 0.075, 0.20), Vector3(0.0, 0.84, 0.15), cushion)
 	blanket.name = "FoldedBlanket"
 	for fold_index in range(3):
-		_box(carriage, Vector3(0.34, 0.014, 0.018), Vector3(0.0, 0.91, -0.20 + float(fold_index) * 0.065), basket_trim)
-	# Wheel spokes and inset hubs make the four wheels read as real assemblies.
-	for wheel_side in [-1.0, 1.0]:
-		for axle_index in range(2):
-			var axle_z := -0.30 if axle_index == 0 else 0.32
-			for spoke_index in range(6):
-				var spoke_angle := TAU * float(spoke_index) / 6.0
-				var spoke := _box(carriage, Vector3(0.018, 0.105, 0.020),
-					Vector3(wheel_side * 0.405, 0.145 + cos(spoke_angle) * 0.043, axle_z + sin(spoke_angle) * 0.043),
-					metal_frame, Vector3(spoke_angle, 0.0, 0.0))
-				spoke.name = "StrollerSpoke_%s_%s_%s" % [str(wheel_side), str(axle_index), str(spoke_index)]
-			_cylinder(carriage, 0.032, 0.086, Vector3(wheel_side * 0.414, 0.145, axle_z), basket_trim, Vector3(0.0, 0.0, PI * 0.5))
-	# The open fold and padded footrest complete the frame beneath the cot.
+		_box(carriage, Vector3(0.34, 0.012, 0.018), Vector3(0.0, 0.883, 0.08 + float(fold_index) * 0.06), basket_trim)
 	_box(carriage, Vector3(0.44, 0.055, 0.46), Vector3(0.0, 0.37, 0.02), dark_rubber)
 	_box(carriage, Vector3(0.46, 0.045, 0.19), Vector3(0.0, 0.22, -0.43), fabric)
 	_box(carriage, Vector3(0.48, 0.025, 0.04), Vector3(0.0, 0.245, -0.52), metal_frame)
+	parent.set_meta("stroller_wheels", stroller_wheels)
 
 
 func _build_grandma_pedestrian(pivot: Node3D) -> void:

@@ -7,7 +7,7 @@ const LANE_POSITIONS := [-LANE_WIDTH, 0.0, LANE_WIDTH]
 const LANE_SHIFT_DURATION := 0.46
 const OLLIE_PRELOAD_DURATION := 0.12
 const RAMP_APPROACH_DURATION := 0.78
-const GAME_OVER_PRESENT_DELAY := 4.65
+const GAME_OVER_PRESENT_DELAY := 2.0
 const BASE_SPEED := 8.8
 const MAX_SPEED := 13.6
 const JUMP_DURATION := 0.72
@@ -153,7 +153,9 @@ func _build_environment() -> void:
 	environment.ambient_light_energy = 0.88
 	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	environment.tonemap_exposure = 1.05
-	environment.glow_enabled = true
+	# Glow is costly on mobile GPUs; retain it on desktop but use the cleaner
+	# lit/fogged image on Android to keep frame time stable.
+	environment.glow_enabled = not OS.has_feature("mobile")
 	environment.glow_intensity = 0.32
 	environment.glow_strength = 0.55
 	environment.fog_enabled = true
@@ -170,7 +172,7 @@ func _build_environment() -> void:
 	sun.light_color = Color("#ffe0bb")
 	sun.light_energy = 1.15
 	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 54.0
+	sun.directional_shadow_max_distance = 42.0
 	add_child(sun)
 
 func _build_world() -> void:
@@ -721,6 +723,11 @@ func _check_obstacles() -> void:
 		if kind in ["pedestrian", "rolling_stroller"]:
 			if absf(skater.position.x - obstacle.global_position.x) > 0.96:
 				continue
+			if kind == "rolling_stroller" and jump_active and jump_height >= 0.72:
+				obstacle.set_meta("resolved", true)
+				score += 140
+				_set_message("BABY STROLLER CLEARED  +140", 0.9)
+				continue
 			obstacle.set_meta("resolved", true)
 			world.call("animate_pedestrian_fall", obstacle)
 			_hit_obstacle("PEDESTRIAN" if kind == "pedestrian" else "STROLLER")
@@ -919,12 +926,12 @@ func _build_ui() -> void:
 		Callable(self, "_start_run")
 	)
 	game_over_overlay = _build_overlay(
-		"RUN OVER",
+		"SESSION WIPED",
 		"Your score: 0",
-		"RUN AGAIN",
+		"RESTART",
 		Callable(self, "_start_run"),
 		viewport,
-		"BACK TO TITLE",
+		"MAIN MENU",
 		Callable(self, "_show_title")
 	)
 	title_overlay.visible = true
@@ -1203,7 +1210,8 @@ func _begin_game_over_sequence(reason: String) -> void:
 	if is_instance_valid(skater):
 		# Reuse the imported fall clip and the board-ejection wipeout animation.
 		skater.call("_trigger_bail", reason, Vector3(0.0, 1.5, -scroll_speed))
-	_show_wipeout_feedback()
+	# Keep the fall animation unobstructed. The final screen and both actions
+	# appear together after the short crash beat; there is no intermediate UI.
 	await get_tree().create_timer(GAME_OVER_PRESENT_DELAY).timeout
 	if game_over_sequence_active:
 		_game_over()

@@ -62,35 +62,30 @@ func _run_runner_smoke() -> void:
 	instance.add_child(stroller_preview)
 	world.call("_build_rolling_stroller", stroller_preview)
 	var stroller_wheels := stroller_preview.find_children("StrollerWheel*", "MeshInstance3D", true, false)
-	var stroller_spokes := stroller_preview.find_children("StrollerSpoke*", "MeshInstance3D", true, false)
-	var stroller_mesh_count := stroller_preview.find_children("*", "MeshInstance3D", true, false).size()
-	if stroller_wheels.size() != 4 or stroller_spokes.size() < 24 or stroller_mesh_count < 45:
-		push_error("RUNNER_SMOKE_FAILED: stroller is missing detailed textile panels, basket, wheel spokes or four wheels")
+	var stroller_spokes := stroller_preview.find_children("StrollerSpokes", "MultiMeshInstance3D", true, false)
+	var baby_meshes := stroller_preview.find_children("Baby*", "MeshInstance3D", true, false)
+	var cached_stroller_wheels: Array = stroller_preview.get_meta("stroller_wheels", [])
+	if stroller_wheels.size() != 4 or cached_stroller_wheels.size() != 4 or stroller_spokes.size() != 1 or (stroller_spokes[0] as MultiMeshInstance3D).multimesh.instance_count != 24 or baby_meshes.size() < 6:
+		push_error("RUNNER_SMOKE_FAILED: stroller lacks its infant, four wheels, cached animation or batched 24-spoke wheels")
 		quit(1)
 		return
-	if stroller_preview.get_node_or_null("WalkLeftLeg") != null or stroller_preview.get_node_or_null("Mother") != null:
-		push_error("RUNNER_SMOKE_FAILED: stroller still contains an attached mother model")
+	if stroller_preview.get_node_or_null("WalkLeftLeg") != null or stroller_preview.get_node_or_null("Mother") != null or stroller_preview.find_child("Baby", true, false) == null:
+		push_error("RUNNER_SMOKE_FAILED: stroller model has no baby or still contains an attached adult")
 		quit(1)
 		return
 	stroller_preview.queue_free()
-	var crossing_counts := {"pedestrian": 0, "rolling_stroller": 0}
-	for obstacle_record in obstacle_records:
-		var crossing_kind := str(obstacle_record.get("kind", ""))
-		if crossing_counts.has(crossing_kind):
-			crossing_counts[crossing_kind] += 1
-	if crossing_counts["pedestrian"] < 2 or crossing_counts["rolling_stroller"] < 2:
-		push_error("RUNNER_SMOKE_FAILED: generated chunks do not periodically alternate grandma and standalone stroller crossings")
-		quit(1)
-		return
-	var opening_crossing_visible := false
-	for obstacle_record in obstacle_records:
-		var crossing_node := obstacle_record.get("node") as Node3D
-		var crossing_kind := str(obstacle_record.get("kind", ""))
-		if crossing_kind in ["pedestrian", "rolling_stroller"] and is_instance_valid(crossing_node):
-			if crossing_node.global_position.z < -10.0 and crossing_node.global_position.z > -30.0:
-				opening_crossing_visible = true
-	if not opening_crossing_visible:
-		push_error("RUNNER_SMOKE_FAILED: no grandma/stroller crossing is placed in the opening playable camera segment")
+	# Crossing obstacles are random choices, not an alternating counter or a
+	# guaranteed spawn in the opening chunk. Check the seeded selector over many
+	# samples so both kinds remain in its distribution.
+	var world_rng := world.get("rng") as RandomNumberGenerator
+	world_rng.seed = 20261219
+	var random_crossing_counts := {"pedestrian": 0, "rolling_stroller": 0}
+	for sample_index in range(84):
+		var random_kind := str(world.call("_random_obstacle_kind"))
+		if random_crossing_counts.has(random_kind):
+			random_crossing_counts[random_kind] += 1
+	if random_crossing_counts["pedestrian"] < 5 or random_crossing_counts["rolling_stroller"] < 5:
+		push_error("RUNNER_SMOKE_FAILED: grandma/stroller random obstacle choices are missing or too rare")
 		quit(1)
 		return
 
@@ -833,24 +828,35 @@ func _run_runner_smoke() -> void:
 		quit(1)
 		return
 
-	# The last life triggers a brief authored fall and bespoke wipeout overlay,
-	# then transitions to the standard run-over summary.
+	# The final screen must not appear at impact; after two seconds the SESSION
+	# WIPED panel and both actions become visible in the same frame.
 	instance.set("lives", 1)
 	instance.set("invulnerability_timer", 0.0)
 	instance.call("_hit_obstacle", "SMOKE TEST WIPEOUT")
-	if str(instance.get("game_state")) != "CRASH_SEQUENCE" or instance.get("wipeout_layer") == null or not bool(skater.get("bailed_state")):
-		push_error("RUNNER_SMOKE_FAILED: final life did not start the authored fall and wipeout screen")
-		quit(1)
-		return
-	await create_timer(2.90).timeout
-	if str(instance.get("game_state")) != "CRASH_SEQUENCE":
-		push_error("RUNNER_SMOKE_FAILED: game-over summary interrupted the wipeout animation too early")
-		quit(1)
-		return
-	await create_timer(2.00).timeout
 	var game_over_panel := instance.get("game_over_overlay") as Control
-	if str(instance.get("game_state")) != "GAME_OVER" or game_over_panel == null or not game_over_panel.visible:
-		push_error("RUNNER_SMOKE_FAILED: wipeout sequence did not resolve into the game-over summary")
+	if str(instance.get("game_state")) != "CRASH_SEQUENCE" or game_over_panel == null or game_over_panel.visible or instance.get("wipeout_layer") != null or not bool(skater.get("bailed_state")):
+		push_error("RUNNER_SMOKE_FAILED: final life did not start the fall without an early text-only overlay")
+		quit(1)
+		return
+	await create_timer(1.72).timeout
+	if str(instance.get("game_state")) != "CRASH_SEQUENCE" or game_over_panel.visible:
+		push_error("RUNNER_SMOKE_FAILED: SESSION WIPED appeared before the two-second crash beat ended")
+		quit(1)
+		return
+	await create_timer(0.42).timeout
+	if str(instance.get("game_state")) != "GAME_OVER" or not game_over_panel.visible:
+		push_error("RUNNER_SMOKE_FAILED: SESSION WIPED panel did not appear after the crash delay")
+		quit(1)
+		return
+	var game_over_buttons := game_over_panel.find_children("*", "Button", true, false)
+	var restart_button_found := false
+	var menu_button_found := false
+	for button_value in game_over_buttons:
+		var button := button_value as Button
+		restart_button_found = restart_button_found or button.text == "RESTART"
+		menu_button_found = menu_button_found or button.text == "MAIN MENU"
+	if game_over_buttons.size() != 2 or not restart_button_found or not menu_button_found:
+		push_error("RUNNER_SMOKE_FAILED: restart and main-menu buttons did not appear with SESSION WIPED")
 		quit(1)
 		return
 	var skateboard := skater.get("board") as Node3D
@@ -917,6 +923,28 @@ func _run_runner_smoke() -> void:
 		quit(1)
 		return
 	ramp_test_parent.queue_free()
+	instance.call("_start_run")
+
+	# A properly timed Ollie clears the child stroller without losing a life.
+	var jumpable_stroller := Node3D.new()
+	jumpable_stroller.position = Vector3(0.0, 0.0, -0.20)
+	instance.add_child(jumpable_stroller)
+	var active_records: Array = world.call("get_obstacle_records")
+	for old_record in active_records:
+		var old_node := old_record.get("node") as Node3D
+		if is_instance_valid(old_node):
+			old_node.set_meta("resolved", true)
+	active_records.append({"node": jumpable_stroller, "chunk": world, "lane": -1, "kind": "rolling_stroller"})
+	instance.set("jump_active", true)
+	instance.set("jump_height", 0.84)
+	instance.set("invulnerability_timer", 0.0)
+	var lives_before_stroller := int(instance.get("lives"))
+	instance.call("_check_obstacles")
+	if int(instance.get("lives")) != lives_before_stroller or not bool(jumpable_stroller.get_meta("resolved", false)) or int(instance.get("score")) < 140:
+		push_error("RUNNER_SMOKE_FAILED: a high Ollie did not safely clear the baby stroller")
+		quit(1)
+		return
+	jumpable_stroller.queue_free()
 	instance.call("_start_run")
 
 	# The board-local contract is X=flip, Y=shove/yaw. Check the
