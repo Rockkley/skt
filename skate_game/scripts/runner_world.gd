@@ -7,6 +7,7 @@ const LANE_WIDTH := 2.72
 const LANE_X := [-LANE_WIDTH, 0.0, LANE_WIDTH]
 const CROSSING_EDGE_X := 7.45
 const CROSSING_SPEED := 5.0
+const CROSSING_ACTIVATION_Z := -23.0
 const STAIR_STEP_COUNT := 8
 const STAIR_STEP_HEIGHT := 0.22
 const STAIR_STEP_DEPTH := 0.72
@@ -131,6 +132,12 @@ func advance(delta: float, speed: float, difficulty_value: float) -> void:
 		var crossing := record.get("node") as Node3D
 		if not is_instance_valid(crossing) or bool(crossing.get_meta("crossing_finished", false)) or bool(crossing.get_meta("falling", false)):
 			continue
+		# Do not let a crossing finish while it is still far ahead of the camera.
+		# Its timer starts only when the moving section reaches the playable view.
+		if not bool(crossing.get_meta("crossing_started", false)):
+			if crossing.global_position.z < CROSSING_ACTIVATION_Z:
+				continue
+			crossing.set_meta("crossing_started", true)
 		var direction := float(crossing.get_meta("move_direction", 1.0))
 		var crossing_speed := float(crossing.get_meta("crossing_speed", CROSSING_SPEED))
 		crossing.position.x += direction * crossing_speed * delta
@@ -992,7 +999,7 @@ func _build_street_details(parent: Node3D) -> void:
 		street_bench.name = "StreetBench_Left" if side < 0.0 else "StreetBench_Right"
 		street_bench.position = Vector3(side * 7.35, 0.0, -27.0)
 		parent.add_child(street_bench)
-		_build_bench_model(street_bench, 1.48)
+		_build_bench_model(street_bench, 1.48, true)
 		_cylinder(parent, 0.22, 0.54, Vector3(side * 7.8, 0.56, -8.0), teal)
 		_cylinder(parent, 0.18, 0.42, Vector3(side * 7.64, 0.52, -8.15), violet)
 		for litter_index in range(3):
@@ -1049,9 +1056,10 @@ func _build_seated_skater(parent: Node3D, side: float, z: float) -> void:
 			_cylinder(person, 0.052, 0.045, Vector3(side * 0.72 + wheel_x, 0.015, -0.18 + wheel_z), shoes, Vector3(PI * 0.5, 0.0, 0.0))
 
 
-func _build_bench_model(parent: Node3D, width: float) -> void:
+func _build_bench_model(parent: Node3D, width: float, along_street: bool = false) -> void:
 	var model := Node3D.new()
 	model.name = "BenchModel"
+	model.rotation.y = PI * 0.5 if along_street else 0.0
 	parent.add_child(model)
 	var leg_spacing := width * 0.37
 	for slat in range(4):
@@ -1122,20 +1130,28 @@ func _add_obstacle(parent: Node3D, lane: int, z: float, kind: String) -> void:
 				_cylinder(root, 0.055, 0.42, Vector3(0.0, 0.22, support_z), metal)
 				_box(root, Vector3(0.44, 0.08, 0.32), Vector3(0.0, 0.04, support_z), metal)
 		"bin":
-			# Rolled on its side with the opening pointing right. Its lid lies
-			# separately and a randomized spill changes on every generated bin.
+			# The bin is built upright in its own local space, then laid on its side
+			# with its long axis explicitly spanning the road (world X), not travel Z.
+			var fallen_bin := Node3D.new()
+			fallen_bin.name = "FallenBinAcrossRoad"
+			fallen_bin.position = Vector3(-0.04, 0.36, 0.0)
+			fallen_bin.rotation.z = -PI * 0.5
+			root.add_child(fallen_bin)
 			var body := CylinderMesh.new()
 			body.top_radius = 0.35
 			body.bottom_radius = 0.35
 			body.height = 0.98
-			body.radial_segments = 28
-			_mesh(root, body, metal, Vector3(-0.04, 0.36, 0.0), Vector3(0.0, 0.0, -PI * 0.5))
-			_cylinder(root, 0.285, 0.025, Vector3(0.455, 0.36, 0.0), _mat(Color("#171d20"), 0.98), Vector3(0.0, 0.0, -PI * 0.5))
-			_cylinder(root, 0.37, 0.065, Vector3(0.83, 0.038, 0.38), gold)
-			_box(root, Vector3(0.19, 0.045, 0.055), Vector3(0.83, 0.082, 0.38), metal)
-			for rib in range(10):
-				var angle := TAU * float(rib) / 10.0
-				_box(root, Vector3(0.045, 0.045, 0.76), Vector3(-0.04, 0.36 + cos(angle) * 0.33, sin(angle) * 0.33), concrete)
+			body.radial_segments = 32
+			body.rings = 5
+			_mesh(fallen_bin, body, metal)
+			_cylinder(fallen_bin, 0.375, 0.075, Vector3(0.0, 0.48, 0.0), gold)
+			_cylinder(fallen_bin, 0.305, 0.025, Vector3(0.0, 0.525, 0.0), _mat(Color("#171d20"), 0.98))
+			for rib in range(12):
+				var angle := TAU * float(rib) / 12.0
+				_box(fallen_bin, Vector3(0.045, 0.76, 0.045), Vector3(cos(angle) * 0.34, 0.0, sin(angle) * 0.34), concrete)
+			for side in [-1.0, 1.0]:
+				_box(fallen_bin, Vector3(0.12, 0.055, 0.08), Vector3(side * 0.18, -0.48, 0.0), gold)
+			# Loose rubbish spills outward from the exposed end of the bin.
 			for piece_index in range(rng.randi_range(4, 8)):
 				var piece_size := rng.randf_range(0.12, 0.30)
 				var piece_position := Vector3(rng.randf_range(0.40, 1.30), 0.025 + piece_size * 0.10, rng.randf_range(-0.58, 0.58))
@@ -1170,14 +1186,18 @@ func _add_obstacle(parent: Node3D, lane: int, z: float, kind: String) -> void:
 		"bench":
 			_build_bench_model(root, 1.92)
 		"ramp":
+			var approach_yaw := deg_to_rad(rng.randf_range(13.0, 18.0)) * (-1.0 if rng.randf() < 0.5 else 1.0)
+			root.rotation.y = approach_yaw
+			root.set_meta("ramp_approach_yaw", approach_yaw)
+			root.set_meta("approach_trigger_range", 2.35)
 			var variant := rng.randi_range(0, 2)
 			var ramp_color: Material = [teal, coral, violet][variant]
 			match variant:
 				0:
-					_box(root, Vector3(2.45, 0.72, 2.8), Vector3(0.0, 0.34, -0.22), ramp_color, Vector3(0.28, 0.0, 0.0))
-					_box(root, Vector3(2.38, 0.08, 2.55), Vector3(0.0, 0.70, -0.42), gold, Vector3(0.28, 0.0, 0.0))
+					_box(root, Vector3(2.85, 0.72, 2.8), Vector3(0.0, 0.34, -0.22), ramp_color, Vector3(0.28, 0.0, 0.0))
+					_box(root, Vector3(2.78, 0.08, 2.55), Vector3(0.0, 0.70, -0.42), gold, Vector3(0.28, 0.0, 0.0))
 					for side in [-1.0, 1.0]:
-						_box(root, Vector3(0.15, 0.78, 2.65), Vector3(side * 1.20, 0.33, -0.22), metal, Vector3(0.28, 0.0, 0.0))
+						_box(root, Vector3(0.15, 0.78, 2.65), Vector3(side * 1.40, 0.33, -0.22), metal, Vector3(0.28, 0.0, 0.0))
 					_cylinder(root, 0.07, 2.52, Vector3(0.0, 0.79, -1.55), metal, Vector3(PI * 0.5, 0.0, 0.0))
 				1:
 					# DIY plywood plank laid over two fallen waste bins.
@@ -1188,8 +1208,8 @@ func _add_obstacle(parent: Node3D, lane: int, z: float, kind: String) -> void:
 					for stripe in range(6):
 						_box(root, Vector3(2.30, 0.016, 0.035), Vector3(0.0, 0.86, -1.20 + float(stripe) * 0.39), metal)
 				_:
-					_box(root, Vector3(2.45, 0.42, 1.85), Vector3(0.0, 0.20, -0.10), ramp_color, Vector3(0.34, 0.0, 0.0))
-					_box(root, Vector3(2.38, 0.08, 1.56), Vector3(0.0, 0.43, -0.28), gold, Vector3(0.34, 0.0, 0.0))
+					_box(root, Vector3(2.85, 0.42, 1.85), Vector3(0.0, 0.20, -0.10), ramp_color, Vector3(0.34, 0.0, 0.0))
+					_box(root, Vector3(2.78, 0.08, 1.56), Vector3(0.0, 0.43, -0.28), gold, Vector3(0.34, 0.0, 0.0))
 					for rib_index in range(5):
 						_box(root, Vector3(2.10, 0.025, 0.035), Vector3(0.0, 0.49, -0.85 + float(rib_index) * 0.32), metal)
 		"pedestrian", "rolling_stroller":
@@ -1203,6 +1223,7 @@ func _add_obstacle(parent: Node3D, lane: int, z: float, kind: String) -> void:
 			root.set_meta("crossing_end_x", -crossing_side * CROSSING_EDGE_X)
 			root.set_meta("crossing_speed", CROSSING_SPEED + rng.randf_range(-0.25, 0.25))
 			root.set_meta("crossing_finished", false)
+			root.set_meta("crossing_started", false)
 			var pivot := Node3D.new()
 			pivot.name = "FallPivot"
 			pivot.position.y = 1.30 if kind == "pedestrian" else 0.0

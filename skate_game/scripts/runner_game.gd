@@ -6,6 +6,7 @@ const LANE_WIDTH := 2.72
 const LANE_POSITIONS := [-LANE_WIDTH, 0.0, LANE_WIDTH]
 const LANE_SHIFT_DURATION := 0.46
 const OLLIE_PRELOAD_DURATION := 0.12
+const RAMP_APPROACH_DURATION := 0.78
 const GAME_OVER_PRESENT_DELAY := 4.65
 const BASE_SPEED := 8.8
 const MAX_SPEED := 13.6
@@ -41,6 +42,8 @@ var lane_transition_to_x := 0.0
 var lane_transition_clock := LANE_SHIFT_DURATION
 var lane_transition_direction := 0.0
 var lane_transition_initial_bank := 0.0
+var active_ramp_yaw := 0.0
+var ramp_approach_clock := 0.0
 var scroll_speed := BASE_SPEED
 var run_clock := 0.0
 var distance_m := 0.0
@@ -231,6 +234,7 @@ func _process(delta: float) -> void:
 			_set_message("STAIR DROP INCOMING" if feature_kind == "stairs" else "PIT JUMP AHEAD", 1.8)
 	_update_surface_haptics(delta)
 	_update_lane(delta)
+	ramp_approach_clock = maxf(0.0, ramp_approach_clock - delta)
 	_update_jump_and_slide(delta)
 	_update_grind(delta)
 	_update_trick(delta)
@@ -440,7 +444,7 @@ func _update_lane(delta: float) -> void:
 		lane_position = lerpf(lane_transition_from_x, lane_transition_to_x, eased_progress)
 		# Lean into the lane change, peak halfway through, then recover to
 		# a neutral stance exactly as the board reaches the new lane.
-		var target_bank := lane_transition_direction * sin(progress * PI) * 1.18
+		var target_bank := lane_transition_direction * sin(progress * PI) * 1.55
 		lane_bank = lerpf(lane_transition_initial_bank, target_bank, eased_progress)
 		if progress >= 1.0:
 			lane_position = lane_transition_to_x
@@ -636,7 +640,10 @@ func _update_skater_animation(delta: float) -> void:
 	skater.set("runner_grounded", runner_is_grounded)
 	# COM lowers over the planted deck during the anticipation frames.
 	skater.set("runner_crouch", maxf(slide_pose, preload_phase * 0.48))
-	skater.set("steer_amount", lane_bank)
+	var ramp_progress := 1.0 - clampf(ramp_approach_clock / RAMP_APPROACH_DURATION, 0.0, 1.0)
+	var ramp_turn_envelope := sin(ramp_progress * PI) if ramp_approach_clock > 0.0 else 0.0
+	var ramp_turn := active_ramp_yaw * ramp_turn_envelope
+	skater.set("steer_amount", lane_bank + ramp_turn * 1.25)
 	skater.call("_update_pose", delta, runner_is_grounded)
 	if push_pose and push_amount > 0.06 and previous_push_amount <= 0.06:
 		_play_runner_sound("push", 0.24)
@@ -648,7 +655,8 @@ func _update_skater_animation(delta: float) -> void:
 		else:
 			skater_visual.visible = true
 	skater.position.x = lane_position
-	skater.rotation.z = lerpf(skater.rotation.z, -lane_bank * 0.045, 1.0 - exp(-9.0 * delta))
+	skater.rotation.y = lane_bank * 0.16 + ramp_turn
+	skater.rotation.z = lerpf(skater.rotation.z, -lane_bank * 0.19 - ramp_turn * 0.10, 1.0 - exp(-11.0 * delta))
 	skater.call("_update_rolling_audio", delta)
 
 func _check_obstacles() -> void:
@@ -660,7 +668,7 @@ func _check_obstacles() -> void:
 			continue
 		var kind := str(record.get("kind", "wall"))
 		var z := obstacle.global_position.z
-		var trigger_range := float(obstacle.get_meta("grind_trigger_range", GRIND_TRIGGER_RANGE)) if kind == "rail" else 0.82
+		var trigger_range := float(obstacle.get_meta("grind_trigger_range", GRIND_TRIGGER_RANGE)) if kind == "rail" else float(obstacle.get_meta("approach_trigger_range", 0.82))
 
 		if kind == "super_jump":
 			# This trigger is at the stair lip, not above the steps. Start the
@@ -687,6 +695,22 @@ func _check_obstacles() -> void:
 					stair_drop_bonus_pending = true
 					stair_jump_landing_armed = true
 					_set_message("RAMP OLLIE!", 0.8)
+			continue
+
+		if kind == "ramp":
+			if z > trigger_range:
+				obstacle.set_meta("resolved", true)
+				continue
+			if z < -trigger_range or int(record.get("lane", 1)) != lane_index:
+				continue
+			obstacle.set_meta("resolved", true)
+			if not jump_active and grind_timer <= 0.0 and slide_pose < 0.25:
+				active_ramp_yaw = float(obstacle.get_meta("ramp_approach_yaw", 0.24))
+				ramp_approach_clock = RAMP_APPROACH_DURATION
+				_request_jump()
+				if jump_active:
+					score += 80
+					_set_message("ANGLED RAMP OLLIE  +80", 0.9)
 			continue
 
 		if z > trigger_range:
@@ -1050,6 +1074,14 @@ func _start_run() -> void:
 		skater.collision_mask = 0
 		skater.set("runner_mode_active", true)
 		skater.set("runner_grounded", true)
+		skater.set("runner_jump_preload", 0.0)
+		skater.set("runner_jump_pop", 0.0)
+		skater.set("runner_jump_catch", 0.0)
+		skater.set("runner_crouch", 0.0)
+		skater.set("runner_push_amount", 0.0)
+		skater.set("pushing_requested", false)
+		skater.set("anim_clock", 0.0)
+		skater.set("push_cycle", 0.0)
 		skater.set("runner_crouch", 0.0)
 		skater.set("runner_push_amount", 0.0)
 		skater.set("runner_trick_catch_locked", false)
@@ -1071,6 +1103,8 @@ func _start_run() -> void:
 	lane_transition_clock = LANE_SHIFT_DURATION
 	lane_transition_direction = 0.0
 	lane_transition_initial_bank = 0.0
+	active_ramp_yaw = 0.0
+	ramp_approach_clock = 0.0
 	scroll_speed = BASE_SPEED
 	run_clock = 0.0
 	distance_m = 0.0
@@ -1110,7 +1144,7 @@ func _start_run() -> void:
 	combo_points = 0
 	combo_count = 0
 	message_timer = 0.0
-	skater.position = Vector3.ZERO
+	skater.global_position = to_global(Vector3.ZERO)
 	skater.rotation = Vector3.ZERO
 	skater.set("runner_grounded", true)
 	skater.set("grinding", false)

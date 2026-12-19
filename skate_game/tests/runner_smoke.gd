@@ -76,8 +76,8 @@ func _run_runner_smoke() -> void:
 		var crossing_kind := str(obstacle_record.get("kind", ""))
 		if crossing_counts.has(crossing_kind):
 			crossing_counts[crossing_kind] += 1
-	if crossing_counts["pedestrian"] == 0 or crossing_counts["rolling_stroller"] == 0:
-		push_error("RUNNER_SMOKE_FAILED: generated chunks did not alternate grandma and standalone stroller crossings")
+	if crossing_counts["pedestrian"] < 2 or crossing_counts["rolling_stroller"] < 2:
+		push_error("RUNNER_SMOKE_FAILED: generated chunks do not periodically alternate grandma and standalone stroller crossings")
 		quit(1)
 		return
 	var opening_crossing_visible := false
@@ -147,6 +147,31 @@ func _run_runner_smoke() -> void:
 		quit(1)
 		return
 	crossing_test_stroller_root.queue_free()
+	# A far-ahead stroller must remain parked until its chunk approaches the camera.
+	var generated_stroller: Node3D
+	for obstacle_record in obstacle_records:
+		if str(obstacle_record.get("kind", "")) == "rolling_stroller":
+			generated_stroller = obstacle_record.get("node") as Node3D
+			break
+	if generated_stroller == null:
+		push_error("RUNNER_SMOKE_FAILED: generated stroller node is missing")
+		quit(1)
+		return
+	generated_stroller.global_position = Vector3(7.45, 0.0, -45.0)
+	generated_stroller.set_meta("crossing_started", false)
+	var stroller_wait_x := generated_stroller.position.x
+	world.call("advance", 0.50, 0.0, 0.0)
+	if bool(generated_stroller.get_meta("crossing_started")) or absf(generated_stroller.position.x - stroller_wait_x) > 0.001:
+		push_error("RUNNER_SMOKE_FAILED: stroller crossing began too early and vanished before entering view")
+		quit(1)
+		return
+	generated_stroller.global_position.z = -22.0
+	world.call("advance", 0.10, 0.0, 0.0)
+	if not bool(generated_stroller.get_meta("crossing_started")) or absf(generated_stroller.position.x - stroller_wait_x) < 0.10:
+		push_error("RUNNER_SMOKE_FAILED: stroller did not start rolling when its chunk entered the camera area")
+		quit(1)
+		return
+
 	var first_building := (chunks[0] as Node3D).find_child("BuildingFacade_Left", true, false) as MeshInstance3D
 	var first_building_material := first_building.material_override as StandardMaterial3D if first_building != null else null
 	if first_building_material == null or first_building_material.albedo_texture == null or first_building_material.albedo_texture.get_width() < 512:
@@ -167,10 +192,22 @@ func _run_runner_smoke() -> void:
 		return
 	var sidewalk_bench := (chunks[0] as Node3D).find_child("StreetBench_Left", true, false) as Node3D
 	var bench_model := sidewalk_bench.find_child("BenchModel", true, false) as Node3D if sidewalk_bench != null else null
-	if bench_model == null or bench_model.find_children("BenchSeatSlat*", "MeshInstance3D", true, false).size() != 4 or bench_model.find_children("BenchBackSlat*", "MeshInstance3D", true, false).size() != 3:
-		push_error("RUNNER_SMOKE_FAILED: sidewalk bench does not have a single seat and upright backrest")
+	if bench_model == null or bench_model.find_children("BenchSeatSlat*", "MeshInstance3D", true, false).size() != 4 or bench_model.find_children("BenchBackSlat*", "MeshInstance3D", true, false).size() != 3 or absf(absf(bench_model.rotation.y) - PI * 0.5) > 0.02:
+		push_error("RUNNER_SMOKE_FAILED: sidewalk bench is not detailed, single-level and aligned along the street")
 		quit(1)
 		return
+	# The fallen bin's body axis must point across X, not along the road's Z direction.
+	var bin_test_parent := Node3D.new()
+	world.add_child(bin_test_parent)
+	world.call("_add_obstacle", bin_test_parent, 1, -1.0, "bin")
+	var bin_test_root := bin_test_parent.get_child(0) as Node3D
+	var fallen_bin := bin_test_root.get_node_or_null("FallenBinAcrossRoad") as Node3D
+	if fallen_bin == null or absf(absf((fallen_bin.global_transform.basis * Vector3.UP).normalized().dot(Vector3.RIGHT)) - 1.0) > 0.02:
+		push_error("RUNNER_SMOKE_FAILED: fallen waste bin is not lying across the street")
+		quit(1)
+		return
+	bin_test_root.set_meta("resolved", true)
+
 	var road_concrete := world.get("concrete") as StandardMaterial3D
 	var road_sidewalk := world.get("sidewalk") as StandardMaterial3D
 	var road_pavers := world.get("pavers") as StandardMaterial3D
@@ -827,6 +864,17 @@ func _run_runner_smoke() -> void:
 		push_error("RUNNER_SMOKE_FAILED: restarting after game over did not restore the skateboard and rider state")
 		quit(1)
 		return
+	# Repeat start-up several times; a restart must never alternate between
+	# a grounded board and a rider suspended above the street.
+	for restart_iteration in range(4):
+		instance.call("_start_run")
+		await process_frame
+		var restart_board_y := float(skateboard.position.y)
+		var restart_rider_y := float(skater_model.position.y)
+		if absf(float(skater.global_position.y)) > 0.02 or absf(float(instance.get("ground_height_offset"))) > 0.02 or absf(float(world.call("get_super_jump_ground_height"))) > 0.02 or absf(restart_board_y - 0.16) > 0.01 or absf(restart_rider_y - 0.205) > 0.02:
+			push_error("RUNNER_SMOKE_FAILED: repeated restart %d left the skater or board floating" % restart_iteration)
+			quit(1)
+			return
 	var restart_simulator := skater.get("ragdoll_simulator") as PhysicalBoneSimulator3D
 	if restart_simulator != null or bool(skater.get("ragdoll_ready")):
 		push_error("RUNNER_SMOKE_FAILED: game restart left an active ragdoll simulator attached to the skater")
@@ -841,6 +889,27 @@ func _run_runner_smoke() -> void:
 		push_error("RUNNER_SMOKE_FAILED: restart did not restore the board on the ground and the rider's normal stance")
 		quit(1)
 		return
+	# A ramp should be angled, wide enough to ride onto, and trigger the
+	# approach Ollie while the obstacle is still in front of the rider.
+	var ramp_test_parent := Node3D.new()
+	world.add_child(ramp_test_parent)
+	world.call("_add_obstacle", ramp_test_parent, 1, -1.5, "ramp")
+	var ramp_test_node := ramp_test_parent.get_child(0) as Node3D
+	if absf(ramp_test_node.rotation.y) < deg_to_rad(10.0) or float(ramp_test_node.get_meta("approach_trigger_range", 0.0)) < 2.0:
+		push_error("RUNNER_SMOKE_FAILED: ramp lacks a diagonal approach lane or early trigger zone")
+		quit(1)
+		return
+	for obstacle_record in world.call("get_obstacle_records"):
+		var old_obstacle := obstacle_record.get("node") as Node3D
+		if is_instance_valid(old_obstacle):
+			old_obstacle.set_meta("resolved", true)
+	instance.call("_check_obstacles")
+	if not bool(instance.get("jump_active")) or float(instance.get("ramp_approach_clock")) <= 0.0 or absf(float(instance.get("active_ramp_yaw"))) < deg_to_rad(10.0):
+		push_error("RUNNER_SMOKE_FAILED: approaching ramp did not initiate a diagonal Ollie before passing through it")
+		quit(1)
+		return
+	instance.call("_start_run")
+
 	# The board-local contract is X=flip, Y=shove/yaw. Check the
 	# completed rotations independently of the humanoid skeleton retarget.
 	skater.set("steering_yaw", 0.0)
@@ -904,6 +973,24 @@ func _run_runner_smoke() -> void:
 		return
 	skater.set("runner_mode_active", true)
 	skater.set("runner_grounded", true)
+	skater.set("runner_jump_preload", 1.0)
+	skater.set("runner_crouch", 0.48)
+	skater.set("runner_jump_pop", 0.0)
+	skater.set("air_time", 0.0)
+	for preload_sample in range(8):
+		skater.call("_apply_runner_animation_pose", 0.12)
+	var preload_hips_index := int(runner_bones["hips"])
+	var preload_knee_index := int(runner_bones["leftleg"])
+	var ollie_preload_pelvis := runner_skeleton.get_bone_pose_position(preload_hips_index)
+	var ollie_preload_hips_rest_y := runner_skeleton.get_bone_rest(preload_hips_index).origin.y
+	var ollie_preload_knee := runner_skeleton.get_bone_pose_rotation(preload_knee_index)
+	var ollie_preload_knee_rest := runner_skeleton.get_bone_rest(preload_knee_index).basis.get_rotation_quaternion()
+	if ollie_preload_hips_rest_y - ollie_preload_pelvis.y < 0.22 or ollie_preload_knee_rest.angle_to(ollie_preload_knee) < 0.58:
+		push_error("RUNNER_SMOKE_FAILED: Ollie anticipation did not visibly squat the pelvis and bend the knees")
+		quit(1)
+		return
+	skater.set("runner_jump_preload", 0.0)
+	skater.set("runner_crouch", 0.0)
 	skater.set("pushing_requested", true)
 	skater.set("push_side", -1.0)
 	skater.set("push_cycle", 0.32)

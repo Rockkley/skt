@@ -791,10 +791,10 @@ func _apply_runner_animation_pose(delta: float) -> void:
 	var rider_sway := sin(anim_clock * 2.05) * 0.025 if idle_riding else 0.0
 
 	var hips_position := Vector3(0.0, -0.055 * crouch + sin(anim_clock * 2.05) * 0.008 if idle_riding else -0.055 * crouch, 0.0)
-	var hips_rotation := Vector3(0.27 + crouch * 0.20, SKATE_STANCE_YAW * 0.72, -steer_amount * 0.07 + rider_sway)
-	var spine_rotation := Vector3(0.25 + crouch * 0.12, -SKATE_STANCE_YAW * 0.20, steer_amount * 0.055 - rider_sway * 0.55)
-	var spine1_rotation := Vector3(0.085, -0.035, 0.0)
-	var head_rotation := Vector3(-0.025, -steer_amount * 0.05 - rider_sway * 0.18, 0.0)
+	var hips_rotation := Vector3(0.27 + crouch * 0.20, SKATE_STANCE_YAW * 0.72, -steer_amount * 0.15 + rider_sway)
+	var spine_rotation := Vector3(0.25 + crouch * 0.12, -SKATE_STANCE_YAW * 0.20, steer_amount * 0.12 - rider_sway * 0.55)
+	var spine1_rotation := Vector3(0.085, -0.035, steer_amount * 0.035)
+	var head_rotation := Vector3(-0.025, -steer_amount * 0.10 - rider_sway * 0.18, -steer_amount * 0.025)
 	var left_arm := Vector3(-0.07, -0.035, -1.10 + rider_sway)
 	var right_arm := Vector3(-0.07, 0.035, 1.10 - rider_sway)
 	var left_shoulder := Vector3(0.035, -0.02, -0.10 - rider_sway * 0.18)
@@ -880,19 +880,20 @@ func _apply_runner_animation_pose(delta: float) -> void:
 			left_foot_offset.z += shove_side * trick_flight * 0.11
 			right_foot_offset.z -= shove_side * trick_flight * 0.11
 	elif not runner_grounded or preload_phase > 0.01:
-		# Ollie: compress -> rear-foot pop -> front-foot slide -> tuck -> catch.
-		hips_position.y = -0.16 * preload_phase + 0.025 * pop + 0.04 * landing
-		hips_rotation.x = 0.36 + 0.22 * preload_phase + 0.15 * air_arc - 0.12 * pop + 0.10 * landing
-		spine_rotation.x = 0.30 + 0.13 * preload_phase + 0.08 * air_arc
+		# Ollie: visible squat, tail pop, front-foot slide, compact apex, catch and impact absorption.
+		hips_position.y = -0.30 * preload_phase + 0.025 * pop + 0.04 * landing
+		hips_rotation.x = 0.42 + 0.48 * preload_phase + 0.15 * air_arc - 0.12 * pop + 0.10 * landing
+		spine_rotation.x = 0.36 + 0.26 * preload_phase + 0.08 * air_arc
 		spine_rotation.y = -0.10 * steer_amount
-		left_arm = Vector3(-0.10, -0.06, -0.80 - air_arc * 0.12)
-		right_arm = Vector3(-0.08, 0.06, 0.80 + air_arc * 0.12)
+		spine_rotation.x += 0.10 * preload_phase
+		left_arm = Vector3(-0.12 - preload_phase * 0.08, -0.06 - air_arc * 0.08, -0.76 - air_arc * 0.18)
+		right_arm = Vector3(-0.10 - preload_phase * 0.08, 0.06 + air_arc * 0.08, 0.76 + air_arc * 0.18)
 		left_forearm = Vector3(-0.14, 0.0, -0.46)
 		right_forearm = Vector3(-0.14, 0.0, 0.46)
-		left_thigh.x = -0.26 - air_arc * 0.48
-		right_thigh.x = -0.25 - air_arc * 0.44
-		left_knee.x = 0.64 + air_arc * 0.62 + landing * 0.26
-		right_knee.x = 0.62 + air_arc * 0.58 + landing * 0.26
+		left_thigh.x = -0.28 - preload_phase * 0.18 - air_arc * 0.48
+		right_thigh.x = -0.27 - preload_phase * 0.16 - air_arc * 0.44
+		left_knee.x = 0.70 + preload_phase * 0.25 + air_arc * 0.62 + landing * 0.32
+		right_knee.x = 0.68 + preload_phase * 0.23 + air_arc * 0.58 + landing * 0.32
 		left_thigh.x -= pop * 0.55
 		left_knee.x = lerpf(left_knee.x, 0.22, pop)
 		right_foot_offset.z = -0.18 * smoothstep(0.08, 0.48, air_phase) * (1.0 - landing)
@@ -2726,7 +2727,9 @@ func _respawn() -> void:
 		ragdoll_instance.queue_free()
 	ragdoll_instance = null
 	global_position = Vector3(0, 0.0, 7.0)
-	apply_floor_snap()
+	# Runner mode controls Y explicitly; floor snap can inherit an old terrain height.
+	if not runner_mode_active:
+		apply_floor_snap()
 	rotation.y = 0.0
 	heading_yaw = 0.0
 	longitudinal_speed = 0.0
@@ -2767,7 +2770,9 @@ func _complete_lap() -> void:
 	run_number += 1
 	lap_completed.emit(score, run_number)
 	global_position = Vector3(0, 0.0, 7.0)
-	apply_floor_snap()
+	# Runner mode controls Y explicitly; floor snap can inherit an old terrain height.
+	if not runner_mode_active:
+		apply_floor_snap()
 	rotation.y = 0.0
 	heading_yaw = 0.0
 	longitudinal_speed = 0.0
@@ -2817,7 +2822,9 @@ func _reset_run() -> void:
 	anim_clock = 0.0
 	combo_multiplier = 1.0
 	global_position = Vector3(0, 0.0, 7.0)
-	apply_floor_snap()
+	# Runner mode controls Y explicitly; floor snap can inherit an old terrain height.
+	if not runner_mode_active:
+		apply_floor_snap()
 	rotation.y = 0.0
 	heading_yaw = 0.0
 	longitudinal_speed = 0.0
