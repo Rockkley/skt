@@ -123,6 +123,7 @@ func _run_runner_smoke() -> void:
 	crossing_test_stroller_root.add_child(crossing_test_stroller_pivot)
 	world.add_child(crossing_test_stroller_root)
 	world.call("_build_rolling_stroller", crossing_test_stroller_pivot)
+	crossing_test_stroller_root.set_meta("stroller_wheels", crossing_test_stroller_pivot.get_meta("stroller_wheels", []))
 	var moving_stroller_wheels := crossing_test_stroller_pivot.find_children("StrollerWheel*", "MeshInstance3D", true, false)
 	crossing_test_stroller_root.position.x = 7.45
 	crossing_test_stroller_root.set_meta("move_direction", -1.0)
