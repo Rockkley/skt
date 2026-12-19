@@ -540,7 +540,9 @@ func _update_lane(delta: float) -> void:
 		var target_bank := lane_transition_direction * sin(progress * PI) * 1.55
 		lane_bank = lerpf(lane_transition_initial_bank, target_bank, eased_progress)
 		var target_yaw := lane_transition_direction * deg_to_rad(35.0) * sin(progress * PI)
-		lane_turn_yaw = lerpf(lane_transition_initial_yaw, target_yaw, eased_progress)
+		# Keep the full 35-degree peak on a normal transition. If the player
+		# reverses mid-shift, fade the previous yaw back to neutral without a snap.
+		lane_turn_yaw = target_yaw + lane_transition_initial_yaw * (1.0 - eased_progress)
 		if progress >= 1.0:
 			lane_position = lane_transition_to_x
 			lane_bank = 0.0
