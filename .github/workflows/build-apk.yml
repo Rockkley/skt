@@ -178,10 +178,36 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-      - name: Export APK
+      - name: Verify Android Gradle plugin availability
+        shell: bash
         run: |
+          set -euo pipefail
+          MARKER_URL="https://plugins.gradle.org/m2/org/jetbrains/kotlin/android/org.jetbrains.kotlin.android.gradle.plugin/2.1.21/org.jetbrains.kotlin.android.gradle.plugin-2.1.21.pom"
+          PLUGIN_URL="https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-gradle-plugin/2.1.21/kotlin-gradle-plugin-2.1.21.pom"
+          curl -fL --retry 5 --retry-all-errors --retry-delay 4 "$MARKER_URL" -o /tmp/kotlin-android-marker.pom
+          curl -fL --retry 5 --retry-all-errors --retry-delay 4 "$PLUGIN_URL" -o /tmp/kotlin-gradle-plugin.pom
+          test -s /tmp/kotlin-android-marker.pom
+          test -s /tmp/kotlin-gradle-plugin.pom
+
+      - name: Export APK
+        shell: bash
+        run: |
+          set -euo pipefail
           mkdir -p skate_game/build
-          "$GODOT_BIN" --headless --path skate_game --export-debug "Android" build/neon_push.apk
+          for attempt in 1 2 3; do
+            echo "Android export attempt $attempt/3"
+            if "$GODOT_BIN" --headless --path skate_game --export-debug "Android" build/neon_push.apk && test -s skate_game/build/neon_push.apk; then
+              echo "Android export succeeded on attempt $attempt"
+              break
+            fi
+            rm -f skate_game/build/neon_push.apk
+            if [ "$attempt" -eq 3 ]; then
+              echo "Android export failed after three attempts."
+              exit 1
+            fi
+            echo "Gradle dependency resolution failed; retrying after a short delay."
+            sleep 15
+          done
           test -s skate_game/build/neon_push.apk
           ls -lh skate_game/build/neon_push.apk
 
