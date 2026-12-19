@@ -256,8 +256,8 @@ func _run_runner_smoke() -> void:
 		world.get("concrete") as StandardMaterial3D,
 		world.get("brick") as StandardMaterial3D
 	]:
-		if surface_material == null or surface_material.roughness_texture == null or not surface_material.normal_enabled or surface_material.normal_texture == null or not surface_material.heightmap_enabled or surface_material.heightmap_texture == null or surface_material.uv1_triplanar:
-			push_error("RUNNER_SMOKE_FAILED: a street material is missing functional PBR/parallax maps or still uses triplanar projection")
+		if surface_material == null or surface_material.roughness_texture == null or not surface_material.normal_enabled or surface_material.normal_texture == null or surface_material.heightmap_texture == null or surface_material.heightmap_enabled or surface_material.uv1_scale.x <= 0.0 or surface_material.uv1_scale.y <= 0.0 or surface_material.uv1_scale.z <= 0.0:
+			push_error("RUNNER_SMOKE_FAILED: a street material is missing PBR maps, has invalid UV scale, or has parallax enabled on a large surface")
 			quit(1)
 			return
 
