@@ -1158,6 +1158,30 @@ func _run_runner_smoke() -> void:
 	skater.set("grinding", false)
 
 	await create_timer(0.08).timeout
+
+	# Ollie anticipation must be long enough to read as a deliberate squat.
+	# Verify the actual runner state is mapped linearly over 200 ms.
+	instance.set("jump_active", true)
+	instance.set("jump_clock", -0.20)
+	instance.set("active_jump_duration", 0.72)
+	instance.set("grind_timer", 0.0)
+	instance.set("grind_exit_timer", 0.0)
+	instance.set("slide_pose", 0.0)
+	instance.call("_update_skater_animation", 0.016)
+	var ollie_preload_start := float(skater.get("runner_jump_preload"))
+	instance.set("jump_clock", -0.10)
+	instance.call("_update_skater_animation", 0.016)
+	var ollie_preload_midpoint := float(skater.get("runner_jump_preload"))
+	instance.set("jump_clock", 0.0)
+	instance.call("_update_skater_animation", 0.016)
+	var ollie_preload_end := float(skater.get("runner_jump_preload"))
+	if ollie_preload_start < 0.99 or absf(ollie_preload_midpoint - 0.5) > 0.02 or ollie_preload_end > 0.001:
+		push_error("RUNNER_SMOKE_FAILED: Ollie preload did not span the intended 200 ms anticipation window")
+		quit(1)
+		return
+	instance.set("jump_active", false)
+	instance.call("_update_skater_animation", 0.016)
+
 	var runner_skeleton := skater.get("hero_skeleton") as Skeleton3D
 	var runner_bones: Dictionary = skater.get("hero_bones")
 	if runner_skeleton == null or not bool(skater.get("using_imported_hero")) or not runner_bones.has("leftupleg"):
