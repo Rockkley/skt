@@ -18,8 +18,9 @@ func _ready() -> void:
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(center)
 
+	var viewport_size := get_viewport_rect().size
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(620.0, 650.0)
+	panel.custom_minimum_size = Vector2(minf(560.0, viewport_size.x * 0.84), minf(380.0, viewport_size.y * 0.96))
 	var panel_style := StyleBoxFlat.new()
 	panel_style.bg_color = Color(0.065, 0.085, 0.105, 0.98)
 	panel_style.border_color = Color("#8fb3a5")
@@ -33,25 +34,25 @@ func _ready() -> void:
 	center.add_child(panel)
 
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 18)
+	column.add_theme_constant_override("separation", 10)
 	panel.add_child(column)
 
 	var title := Label.new()
 	title.text = "NEON PUSH"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 64)
+	title.add_theme_font_size_override("font_size", clampi(int(viewport_size.y * 0.12), 34, 50))
 	title.add_theme_color_override("font_color", Color("#f5ead8"))
 	column.add_child(title)
 
 	var subtitle := Label.new()
 	subtitle.text = "ISOMETRIC SKATE RUNNER  /  BUENOS AIRES"
 	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	subtitle.add_theme_font_size_override("font_size", 16)
+	subtitle.add_theme_font_size_override("font_size", 13)
 	subtitle.add_theme_color_override("font_color", Color("#9db5ac"))
 	column.add_child(subtitle)
 
 	var spacer := Control.new()
-	spacer.custom_minimum_size = Vector2(0.0, 12.0)
+	spacer.custom_minimum_size = Vector2(0.0, 3.0)
 	column.add_child(spacer)
 
 	_add_menu_button(column, "NEW GAME", Color("#4c9788"), func(): new_game_requested.emit())
@@ -62,7 +63,7 @@ func _ready() -> void:
 	var footer := Label.new()
 	footer.text = "SWIPE TO MOVE  ·  OLLIE  ·  TRICK  ·  GRIND"
 	footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	footer.add_theme_font_size_override("font_size", 13)
+	footer.add_theme_font_size_override("font_size", 11)
 	footer.add_theme_color_override("font_color", Color("#879a95"))
 	column.add_child(footer)
 
@@ -70,9 +71,10 @@ func _ready() -> void:
 func _add_menu_button(parent: VBoxContainer, caption: String, color: Color, callback: Callable) -> void:
 	var button := Button.new()
 	button.text = caption
-	button.custom_minimum_size = Vector2(0.0, 78.0)
+	var viewport_height := get_viewport_rect().size.y
+	button.custom_minimum_size = Vector2(0.0, clampf(viewport_height * 0.135, 42.0, 54.0))
 	button.focus_mode = Control.FOCUS_NONE
-	button.add_theme_font_size_override("font_size", 25)
+	button.add_theme_font_size_override("font_size", 20)
 	button.add_theme_color_override("font_color", Color("#fff7ea"))
 	var normal := StyleBoxFlat.new()
 	normal.bg_color = color
