@@ -69,6 +69,25 @@ func _run_runner_smoke() -> void:
 		quit(1)
 		return
 
+	# Verify that PBR maps are present and that parallax is enabled only where
+	# Godot's UV mode supports it: shallow facade parallax, flat triplanar pavement.
+	var pbr_facade_materials: Array = world.get("facade_materials")
+	if pbr_facade_materials.size() != 4:
+		push_error("RUNNER_SMOKE_FAILED: four district facade PBR materials were not created")
+		quit(1)
+		return
+	for facade_index in range(pbr_facade_materials.size()):
+		var facade_pbr := pbr_facade_materials[facade_index] as StandardMaterial3D
+		if facade_pbr == null or not facade_pbr.normal_enabled or facade_pbr.normal_texture == null or facade_pbr.roughness_texture == null or facade_pbr.heightmap_texture == null or not facade_pbr.heightmap_enabled or facade_pbr.uv1_triplanar or facade_pbr.heightmap_scale <= 0.0 or facade_pbr.heightmap_deep_parallax:
+			push_error("RUNNER_SMOKE_FAILED: facade %d lacks PBR maps or safe shallow UV parallax" % facade_index)
+			quit(1)
+			return
+	var pavement_pbr := world.get("sidewalk") as StandardMaterial3D
+	if pavement_pbr == null or not pavement_pbr.normal_enabled or pavement_pbr.normal_texture == null or pavement_pbr.roughness_texture == null or pavement_pbr.heightmap_enabled or not pavement_pbr.uv1_triplanar:
+		push_error("RUNNER_SMOKE_FAILED: sidewalk PBR maps or triplanar no-parallax mode were changed")
+		quit(1)
+		return
+
 	if int(instance.get("next_super_jump_score")) != 20000:
 		push_error("RUNNER_SMOKE_FAILED: traversal cadence did not reset to 20000 on a new run")
 		quit(1)

@@ -627,9 +627,8 @@ func _build_materials() -> void:
 	brick = _mat(Color("#a86f5a"), 0.94)
 	brick.albedo_texture = _brick_texture()
 	brick.uv1_scale = Vector3(3.0, 1.0, 8.0)
-	# These large surfaces use full PBR maps while keeping their authored
-	# triplanar projection and per-surface UV scale. Height parallax stays off:
-	# it distorts long slabs and makes the texture swim at grazing angles.
+	# Street surfaces keep triplanar PBR without height parallax. The facade
+	# recipe below uses conventional UVs and shallow parallax for visible masonry relief.
 	_apply_pbr_maps(asphalt, asphalt.albedo_texture, 0.91, 2.7, 0.40)
 	_apply_pbr_maps(sidewalk, sidewalk.albedo_texture, 0.94, 2.2, 0.34)
 	_apply_pbr_maps(pavers, pavers.albedo_texture, 0.92, 2.5, 0.38)
@@ -643,7 +642,7 @@ func _build_materials() -> void:
 		var facade_material := _mat(Color.WHITE, 0.94)
 		facade_material.albedo_texture = facade_textures[theme_index]
 		facade_material.uv1_scale = Vector3(0.88, 0.92, 1.12)
-		_apply_pbr_maps(facade_material, facade_textures[theme_index], 0.92, 1.8, 0.48)
+		_apply_pbr_maps(facade_material, facade_textures[theme_index], 0.92, 1.8, 0.48, true)
 		facade_materials.append(facade_material)
 	glass_a = _mat(Color("#35596a"), 0.32, 0.22, Color("#3c91aa"), 0.20)
 	glass_b = _mat(Color("#e3b779"), 0.30, 0.08, Color("#e3b779"), 0.22)
@@ -904,8 +903,9 @@ func _apply_pbr_maps(
 	material: StandardMaterial3D,
 	source_texture: Texture2D,
 	roughness_base: float,
-	_parallax_depth_cm: float,
-	normal_strength: float = 0.68
+	parallax_depth_cm: float,
+	normal_strength: float = 0.68,
+	enable_parallax: bool = false
 ) -> void:
 	if material == null or source_texture == null:
 		return
@@ -935,12 +935,17 @@ func _apply_pbr_maps(
 	material.normal_texture = ImageTexture.create_from_image(normal_image)
 	material.normal_scale = clampf(normal_strength, 0.18, 0.62)
 	material.roughness_texture = ImageTexture.create_from_image(roughness_image)
-	# Keep the generated height map available for future close-up material work,
-	# but do not apply parallax to the large road slabs. A multi-unit height
-	# offset caused the authored albedo to look stretched and swim at grazing angles.
 	material.heightmap_texture = ImageTexture.create_from_image(height_image)
-	material.heightmap_enabled = false
-	material.heightmap_scale = 0.0
+	# StandardMaterial3D ignores height mapping while triplanar UVs are active.
+	# Keep large ground slabs triplanar and flat; enable inexpensive, single-step
+	# parallax only on the vertical facade materials where the masonry relief is visible.
+	if enable_parallax:
+		material.uv1_triplanar = false
+		material.heightmap_enabled = true
+		material.heightmap_scale = clampf(parallax_depth_cm, 0.25, 2.5)
+	else:
+		material.heightmap_enabled = false
+		material.heightmap_scale = 0.0
 	material.heightmap_min_layers = 4 if OS.has_feature("mobile") else 8
 	material.heightmap_max_layers = 8 if OS.has_feature("mobile") else 16
 	material.heightmap_deep_parallax = false
