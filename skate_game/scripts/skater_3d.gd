@@ -581,10 +581,12 @@ func _process(delta: float) -> void:
 		_apply_runner_animation_pose(delta)
 		if trick_active or runner_trick_catch_locked:
 			_apply_air_trick_pose()
+		_apply_goofy_stance_mirror()
 	else:
 		_apply_authored_skate_animation_pose()
 		_apply_runner_skate_overlays()
 		_apply_air_trick_pose()
+		_apply_goofy_stance_mirror()
 
 
 func _add_hero_bone_pose_offset(bone_name: String, euler: Vector3, blend: float) -> void:
