@@ -243,69 +243,67 @@ func _run_runner_smoke() -> void:
 	var right_facade := (chunks[0] as Node3D).find_child("BuildingFacade_Right", true, false) as MeshInstance3D
 	var left_sidewalk := (chunks[0] as Node3D).find_child("Sidewalk_Left", true, false) as MeshInstance3D
 	var right_sidewalk := (chunks[0] as Node3D).find_child("Sidewalk_Right", true, false) as MeshInstance3D
-	if right_bench_model == null or absf(right_bench_model.rotation.y + PI * 0.5) > 0.02:
-		push_error("RUNNER_SMOKE_FAILED: right sidewalk bench backrest is not turned toward its building")
+	if right_facade != null:
+		push_error("RUNNER_SMOKE_FAILED: right-side building facade was not removed")
 		quit(1)
 		return
-	for side_data in [
-		{"facade": left_facade, "sidewalk": left_sidewalk, "bench": sidewalk_bench},
-		{"facade": right_facade, "sidewalk": right_sidewalk, "bench": right_sidewalk_bench}
-	]:
-		var facade_node := side_data["facade"] as MeshInstance3D
-		var sidewalk_node := side_data["sidewalk"] as MeshInstance3D
-		var bench_node := side_data["bench"] as Node3D
-		if facade_node == null or sidewalk_node == null or bench_node == null:
-			push_error("RUNNER_SMOKE_FAILED: building, sidewalk or bench geometry is missing")
-			quit(1)
-			return
-		var facade_box := facade_node.mesh as BoxMesh
-		var sidewalk_box := sidewalk_node.mesh as BoxMesh
-		var sidewalk_outer_edge := absf(sidewalk_node.position.x) + sidewalk_box.size.x * 0.5
-		var facade_inner_edge := absf(facade_node.position.x) - facade_box.size.x * 0.5
-		if facade_inner_edge < sidewalk_outer_edge - 0.04:
-			push_error("RUNNER_SMOKE_FAILED: building wall overlaps the sidewalk surface")
-			quit(1)
-			return
-		if absf((facade_inner_edge - absf(bench_node.position.x)) - 0.33) > 0.06 or absf(bench_node.position.x) + 0.20 > sidewalk_outer_edge:
-			push_error("RUNNER_SMOKE_FAILED: sidewalk bench is not flush to the building and within the pavement")
-			quit(1)
-			return
+	if right_sidewalk == null or right_bench_model == null:
+		push_error("RUNNER_SMOKE_FAILED: open right sidewalk or street furniture is missing")
+		quit(1)
+		return
+	if left_facade == null or left_sidewalk == null or sidewalk_bench == null:
+		push_error("RUNNER_SMOKE_FAILED: left facade, sidewalk or bench geometry is missing")
+		quit(1)
+		return
+	var facade_box := left_facade.mesh as BoxMesh
+	var sidewalk_box := left_sidewalk.mesh as BoxMesh
+	var sidewalk_outer_edge := absf(left_sidewalk.position.x) + sidewalk_box.size.x * 0.5
+	var facade_inner_edge := absf(left_facade.position.x) - facade_box.size.x * 0.5
+	if facade_inner_edge < sidewalk_outer_edge - 0.04:
+		push_error("RUNNER_SMOKE_FAILED: left building wall overlaps the sidewalk surface")
+		quit(1)
+		return
+	if absf((facade_inner_edge - absf(sidewalk_bench.position.x)) - 0.33) > 0.06 or absf(sidewalk_bench.position.x) + 0.20 > sidewalk_outer_edge:
+		push_error("RUNNER_SMOKE_FAILED: left sidewalk bench is not flush to the building and within the pavement")
+		quit(1)
+		return
 
-	for entrance_name in ["ShopEntrance_Left", "ShopEntrance_Right"]:
-		var entrance := (chunks[0] as Node3D).find_child(entrance_name, true, false) as Node3D
-		var shop_label := entrance.find_child("ShopName", true, false) as Label3D if entrance != null else null
-		var shop_door := entrance.find_child("ShopDoorLeaf", true, false) as MeshInstance3D if entrance != null else null
-		if shop_label == null or shop_label.text != "КИСЛОЕ И МЕРЗКОЕ" or shop_door == null:
-			push_error("RUNNER_SMOKE_FAILED: shop entrance or its Cyrillic sign is missing")
-			quit(1)
-			return
-		var entrance_side := -1.0 if entrance_name.ends_with("Left") else 1.0
-		var facade_key := "building_inner_left_x" if entrance_side < 0.0 else "building_inner_right_x"
-		var facade_x := float(entrance.get_parent().get_meta(facade_key))
-		if absf(absf(entrance.rotation.y) - PI * 0.5) > 0.02 or absf(entrance.scale.z - 0.68) > 0.01:
-			push_error("RUNNER_SMOKE_FAILED: shop entrance is not turned 90 degrees and flattened against the side façade")
-			quit(1)
-			return
-		for mesh_instance in entrance.find_children("*", "MeshInstance3D", true, false):
-			var local_bounds: AABB = mesh_instance.get_aabb()
-			var bounds_end := local_bounds.position + local_bounds.size
-			var local_corners := [
-				Vector3(local_bounds.position.x, local_bounds.position.y, local_bounds.position.z),
-				Vector3(bounds_end.x, local_bounds.position.y, local_bounds.position.z),
-				Vector3(local_bounds.position.x, bounds_end.y, local_bounds.position.z),
-				Vector3(bounds_end.x, bounds_end.y, local_bounds.position.z),
-				Vector3(local_bounds.position.x, local_bounds.position.y, bounds_end.z),
-				Vector3(bounds_end.x, local_bounds.position.y, bounds_end.z),
-				Vector3(local_bounds.position.x, bounds_end.y, bounds_end.z),
-				Vector3(bounds_end.x, bounds_end.y, bounds_end.z)
-			]
-			for local_corner in local_corners:
-				var world_x: float = (mesh_instance.global_transform * local_corner).x
-				var intrusion_toward_sidewalk := (world_x - facade_x) * -entrance_side
-				if intrusion_toward_sidewalk > 0.02:
-					push_error("RUNNER_SMOKE_FAILED: shop entrance geometry protrudes into the sidewalk")
-					quit(1)
-					return
+	var left_shop_entrance := (chunks[0] as Node3D).find_child("ShopEntrance_Left", true, false) as Node3D
+	var shop_label := left_shop_entrance.find_child("ShopName", true, false) as Label3D if left_shop_entrance != null else null
+	var shop_door := left_shop_entrance.find_child("ShopDoorLeaf", true, false) as MeshInstance3D if left_shop_entrance != null else null
+	if shop_label == null or shop_label.text != "КИСЛОЕ И МЕРЗКОЕ" or shop_door == null:
+		push_error("RUNNER_SMOKE_FAILED: left shop entrance or its Cyrillic sign is missing")
+		quit(1)
+		return
+	var facade_x := float(left_shop_entrance.get_parent().get_meta("building_inner_left_x"))
+	if absf(absf(left_shop_entrance.rotation.y) - PI * 0.5) > 0.02 or absf(left_shop_entrance.scale.z - 0.68) > 0.01:
+		push_error("RUNNER_SMOKE_FAILED: left shop entrance is not attached to the side façade")
+		quit(1)
+		return
+	for mesh_instance in left_shop_entrance.find_children("*", "MeshInstance3D", true, false):
+		var local_bounds: AABB = mesh_instance.get_aabb()
+		var bounds_end := local_bounds.position + local_bounds.size
+		var local_corners := [
+			Vector3(local_bounds.position.x, local_bounds.position.y, local_bounds.position.z),
+			Vector3(bounds_end.x, local_bounds.position.y, local_bounds.position.z),
+			Vector3(local_bounds.position.x, bounds_end.y, local_bounds.position.z),
+			Vector3(bounds_end.x, bounds_end.y, local_bounds.position.z),
+			Vector3(local_bounds.position.x, local_bounds.position.y, bounds_end.z),
+			Vector3(bounds_end.x, local_bounds.position.y, bounds_end.z),
+			Vector3(local_bounds.position.x, bounds_end.y, bounds_end.z),
+			Vector3(bounds_end.x, bounds_end.y, bounds_end.z)
+		]
+		for local_corner in local_corners:
+			var world_x: float = (mesh_instance.global_transform * local_corner).x
+			var intrusion_toward_sidewalk := (world_x - facade_x) * -1.0
+			if intrusion_toward_sidewalk > 0.02:
+				push_error("RUNNER_SMOKE_FAILED: left shop entrance geometry protrudes into the sidewalk")
+				quit(1)
+				return
+	if (chunks[0] as Node3D).find_child("ShopEntrance_Right", true, false) != null:
+		push_error("RUNNER_SMOKE_FAILED: removed right-hand building still spawns a shop entrance")
+		quit(1)
+		return
 
 	for surface_material in [
 		world.get("asphalt") as StandardMaterial3D,
