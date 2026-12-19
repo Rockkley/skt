@@ -855,49 +855,6 @@ func _apply_runner_animation_pose(delta: float) -> void:
 			hips_rotation.y = SKATE_STANCE_YAW * 0.72
 			left_thigh.y = -0.12
 			right_thigh.y = 0.10
-	elif trick_active:
-		var trick_phase := clampf(trick_clock / maxf(trick_duration, 0.01), 0.0, 1.0)
-		var anticipation := 1.0 - smoothstep(0.0, 0.17, trick_phase)
-		var trick_pop := smoothstep(0.13, 0.25, trick_phase) * (1.0 - smoothstep(0.31, 0.43, trick_phase))
-		var trick_flight := smoothstep(0.25, 0.39, trick_phase) * (1.0 - smoothstep(0.72, 0.86, trick_phase))
-		var trick_catch := smoothstep(0.72, 0.94, trick_phase)
-		var trick_peak := sin(trick_phase * PI)
-		var balance_counter := sin(trick_phase * TAU)
-		var tuck := trick_flight * 0.72
-		var flip_side := signf(trick_flip)
-		var shove_side := signf(trick_shove)
-		var spin_side := signf(trick_spin)
-		hips_position.y = -0.13 * anticipation + 0.035 * trick_pop + 0.035 * trick_catch
-		hips_rotation.x = 0.37 + 0.22 * anticipation + 0.16 * tuck - 0.12 * trick_pop
-		hips_rotation.y = SKATE_STANCE_YAW * 0.72 + sin(trick_phase * TAU) * 0.11 * spin_side
-		hips_rotation.z = -shove_side * trick_flight * 0.13
-		spine_rotation.x = 0.31 + 0.12 * anticipation + 0.09 * tuck
-		spine_rotation.y = -hips_rotation.y * 0.32 - balance_counter * spin_side * 0.07
-		spine_rotation.z = shove_side * trick_flight * 0.11
-		head_rotation = Vector3(-0.03, -balance_counter * spin_side * 0.055, 0.0)
-		left_arm = Vector3(-0.10 - trick_peak * 0.05, -balance_counter * 0.10, -0.82 - trick_flight * 0.14)
-		right_arm = Vector3(-0.08 - trick_peak * 0.05, balance_counter * 0.10, 0.82 + trick_flight * 0.14)
-		left_forearm = Vector3(-0.15, 0.0, -0.48)
-		right_forearm = Vector3(-0.15, 0.0, 0.48)
-		left_thigh.x = -0.28 - tuck * 0.46
-		right_thigh.x = -0.26 - tuck * 0.42
-		left_knee.x = 0.66 + tuck * 0.54 + trick_catch * 0.22
-		right_knee.x = 0.64 + tuck * 0.50 + trick_catch * 0.22
-		left_thigh.y -= shove_side * trick_flight * 0.25
-		right_thigh.y += shove_side * trick_flight * 0.25
-		if flip_side >= 0.0:
-			left_thigh.x -= trick_peak * 0.42
-			left_knee.x += trick_peak * 0.48
-			left_foot_offset.y += trick_peak * 0.14
-			right_thigh.x += trick_peak * 0.12
-		else:
-			right_thigh.x -= trick_peak * 0.42
-			right_knee.x += trick_peak * 0.48
-			right_foot_offset.y += trick_peak * 0.14
-			left_thigh.x += trick_peak * 0.12
-		if absf(shove_side) > 0.0:
-			left_foot_offset.z += shove_side * trick_flight * 0.11
-			right_foot_offset.z -= shove_side * trick_flight * 0.11
 	elif not runner_grounded or preload_phase > 0.01:
 		# Ollie: visible squat, tail pop, front-foot slide, compact apex, catch and impact absorption.
 		hips_position.y = -0.30 * preload_phase + 0.025 * pop + 0.04 * landing
