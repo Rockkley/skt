@@ -948,9 +948,9 @@ func _build_road(parent: Node3D) -> void:
 	# Broad concrete pedestrian plaza replaces the car-lane asphalt road.
 	var main_road := _box(parent, Vector3(12.6, 0.24, CHUNK_LENGTH), Vector3(0.0, -0.14, -CHUNK_LENGTH * 0.5), riding_surface)
 	main_road.name = "MainRoadSurface"
-	var sidewalk_left := _box(parent, Vector3(4.0, 0.22, CHUNK_LENGTH), Vector3(-8.25, -0.15, -CHUNK_LENGTH * 0.5), sidewalk)
+	var sidewalk_left := _box(parent, Vector3(4.2, 0.22, CHUNK_LENGTH), Vector3(-8.35, -0.15, -CHUNK_LENGTH * 0.5), sidewalk)
 	sidewalk_left.name = "Sidewalk_Left"
-	var sidewalk_right := _box(parent, Vector3(4.0, 0.22, CHUNK_LENGTH), Vector3(8.25, -0.15, -CHUNK_LENGTH * 0.5), sidewalk)
+	var sidewalk_right := _box(parent, Vector3(4.2, 0.22, CHUNK_LENGTH), Vector3(8.35, -0.15, -CHUNK_LENGTH * 0.5), sidewalk)
 	sidewalk_right.name = "Sidewalk_Right"
 	_box(parent, Vector3(0.22, 0.30, CHUNK_LENGTH), Vector3(-6.25, -0.08, -CHUNK_LENGTH * 0.5), curb)
 	_box(parent, Vector3(0.22, 0.30, CHUNK_LENGTH), Vector3(6.25, -0.08, -CHUNK_LENGTH * 0.5), curb)
@@ -1002,8 +1002,8 @@ func _build_city_edge(parent: Node3D) -> void:
 	var sign_material: Material = [coral, teal, gold, violet][theme]
 	for side_value in [-1.0, 1.0]:
 		var side: float = float(side_value)
-		var x: float = side * (12.35 + rng.randf_range(0.0, 0.15))
-		var width: float = rng.randf_range(4.0, 4.5)
+		var x: float = side * (12.58 + rng.randf_range(0.0, 0.06))
+		var width: float = rng.randf_range(4.20, 4.24)
 		var height: float = rng.randf_range(5.2, 9.2)
 		var building_material := _mat(Color.WHITE, 0.94)
 		building_material.albedo_texture = facade_textures[theme]
@@ -1117,9 +1117,9 @@ func _build_street_details(parent: Node3D) -> void:
 		street_bench.name = "StreetBench_Left" if side < 0.0 else "StreetBench_Right"
 		var facade_key := "building_inner_left_x" if side < 0.0 else "building_inner_right_x"
 		var inner_face_x := float(parent.get_meta(facade_key, side * 10.0))
-		# Backrest is offset 36 cm toward the facade, so it touches the wall
+		# Backrest is offset 33 cm toward the facade, so it touches the wall
 		# without pushing the seat into the building footprint.
-		street_bench.position = Vector3(inner_face_x - side * 0.36, 0.0, -27.0)
+		street_bench.position = Vector3(inner_face_x - side * 0.33, 0.0, -27.0)
 		parent.add_child(street_bench)
 		_build_bench_model(street_bench, 1.48, true, side)
 		_cylinder(parent, 0.22, 0.54, Vector3(side * 7.8, 0.56, -8.0), teal)

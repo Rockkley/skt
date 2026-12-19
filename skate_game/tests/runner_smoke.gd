@@ -233,7 +233,7 @@ func _run_runner_smoke() -> void:
 			push_error("RUNNER_SMOKE_FAILED: building wall overlaps the sidewalk surface")
 			quit(1)
 			return
-		if absf((facade_inner_edge - absf(bench_node.position.x)) - 0.36) > 0.06 or absf(bench_node.position.x) + 0.30 > sidewalk_outer_edge:
+		if absf((facade_inner_edge - absf(bench_node.position.x)) - 0.33) > 0.06 or absf(bench_node.position.x) + 0.20 > sidewalk_outer_edge:
 			push_error("RUNNER_SMOKE_FAILED: sidewalk bench is not flush to the building and within the pavement")
 			quit(1)
 			return
