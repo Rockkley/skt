@@ -936,6 +936,14 @@ func _run_runner_smoke() -> void:
 		push_error("RUNNER_SMOKE_FAILED: tricks became available before the tail pop / airtime")
 		quit(1)
 		return
+	instance.set("trick_active", false)
+	skater.set("trick_active", false)
+	instance.call("_request_trick", 1)
+	var expected_remaining_trick_time := float(instance.get("active_jump_duration")) - float(instance.get("jump_clock"))
+	if absf(float(instance.get("current_trick_duration")) - expected_remaining_trick_time) > 0.001:
+		push_error("RUNNER_SMOKE_FAILED: mid-air trick duration was not clamped to remaining airtime")
+		quit(1)
+		return
 	var directions := [
 		{"delta": Vector2(-80.0, 0.0), "name": "POP SHOVE-IT"},
 		{"delta": Vector2(80.0, 0.0), "name": "KICKFLIP"},
