@@ -111,6 +111,7 @@ var state_label: Label
 var message_label: Label
 var fps_label: Label
 var leaderboard_overlay: Control
+var leaderboard_list: ItemList
 var customization_overlay: Control
 var hoodie_picker: ColorPickerButton
 var hair_picker: ColorPickerButton
@@ -1099,26 +1100,25 @@ func _build_ui() -> void:
 	hud_root.visible = false
 
 
-func _format_leaderboard_text() -> String:
+func _refresh_leaderboard() -> void:
+	if not is_instance_valid(leaderboard_list):
+		return
+	leaderboard_list.clear()
 	var scores: Array = save_config.get_value("runner", "scores", [])
 	if scores.is_empty():
-		return "NO SCORES YET\n\nFinish a run to set the first record."
-	var rows: Array[String] = []
+		leaderboard_list.add_item("NO SCORES YET")
+		leaderboard_list.add_item("Finish a run to set the first record.")
+		return
 	for index in range(mini(scores.size(), 10)):
-		rows.append("%02d     %06d" % [index + 1, int(scores[index])])
-	return "\n".join(rows)
+		leaderboard_list.add_item("%02d      %06d" % [index + 1, int(scores[index])])
 
 
 func _show_leaderboard() -> void:
 	game_state = "TITLE"
 	if is_instance_valid(title_overlay):
 		title_overlay.visible = false
+	_refresh_leaderboard()
 	if is_instance_valid(leaderboard_overlay):
-		var labels := leaderboard_overlay.find_children("*", "Label", true, false)
-		for label_value in labels:
-			var item := label_value as Label
-			if item.text != "LEADERBOARD":
-				item.text = _format_leaderboard_text()
 		leaderboard_overlay.visible = true
 	if is_instance_valid(customization_overlay):
 		customization_overlay.visible = false
@@ -1275,16 +1275,28 @@ func _build_overlay(title_text: String, subtitle_text: String, primary_text: Str
 	title.add_theme_color_override("font_color", Color("#fff1df"))
 	column.add_child(title)
 
-	var subtitle := Label.new()
-	subtitle.text = subtitle_text
-	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	subtitle.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	subtitle.add_theme_font_size_override("font_size", 16 if is_leaderboard else 22)
-	subtitle.add_theme_color_override("font_color", Color("#c7d7d0"))
-	column.add_child(subtitle)
+	if is_leaderboard:
+		leaderboard_list = ItemList.new()
+		leaderboard_list.name = "LeaderboardList"
+		leaderboard_list.custom_minimum_size = Vector2(0.0, viewport.y * 0.36)
+		leaderboard_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		leaderboard_list.focus_mode = Control.FOCUS_NONE
+		leaderboard_list.add_theme_font_size_override("font_size", 16)
+		leaderboard_list.add_theme_color_override("font_color", Color("#d7e4dc"))
+		leaderboard_list.add_theme_stylebox_override("panel", _panel_style(Color(0.025, 0.045, 0.055, 0.72), 10, 1, Color(0.72, 0.84, 0.76, 0.18)))
+		column.add_child(leaderboard_list)
+	else:
+		var subtitle := Label.new()
+		subtitle.text = subtitle_text
+		subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		subtitle.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		subtitle.add_theme_font_size_override("font_size", 22)
+		subtitle.add_theme_color_override("font_color", Color("#c7d7d0"))
+		column.add_child(subtitle)
 
 	var spacer := Control.new()
+	spacer.custom_minimum_size = Vector2(0.0, 3.0 if is_leaderboard else 8.0)
 	spacer.custom_minimum_size = Vector2(0.0, 3.0 if is_leaderboard else 8.0)
 	column.add_child(spacer)
 
