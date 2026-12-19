@@ -440,7 +440,8 @@ func _run_runner_smoke() -> void:
 		push_error("RUNNER_SMOKE_FAILED: Ollie did not begin with a grounded preload")
 		quit(1)
 		return
-	instance.call("_process", 0.31)
+	# Sample at the actual apex: 200 ms of preload plus 360 ms of flight.
+	instance.call("_process", 0.56)
 	var regular_ollie_peak_sample := float(instance.get("jump_height"))
 	var skater_world_y := skater.global_position.y
 	var visible_rig_world_y := (instance.get("skater_visual") as Node3D).global_position.y
