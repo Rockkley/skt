@@ -48,6 +48,8 @@ var skatepark_surface: StandardMaterial3D
 var tile_joint: StandardMaterial3D
 var micro_grain_texture: Texture2D
 var facade_textures: Array[Texture2D] = []
+var edge_wear_texture: Texture2D
+var static_contact_shadow_material: ShaderMaterial
 var bench_wood: StandardMaterial3D
 var district_sequence: Array[int] = [0, 1, 2, 3]
 var run_seed: int = 0
@@ -577,6 +579,9 @@ func _build_materials() -> void:
 	facade_textures.clear()
 	for theme_index in range(4):
 		facade_textures.append(_build_building_facade_texture(theme_index))
+	edge_wear_texture = _build_edge_wear_texture()
+	static_contact_shadow_material = ShaderMaterial.new()
+	static_contact_shadow_material.shader = load("res://shaders/static_contact_shadow.gdshader") as Shader
 	bench_wood = _mat(Color("#8b6347"), 0.86)
 	asphalt = _mat(Color("#777b7d"), 0.94)
 	asphalt.albedo_texture = _build_asphalt_texture(512)
@@ -608,9 +613,9 @@ func _build_materials() -> void:
 	brick = _mat(Color("#a86f5a"), 0.94)
 	brick.albedo_texture = _brick_texture()
 	brick.uv1_scale = Vector3(3.0, 1.0, 8.0)
-	# These large surfaces use full PBR maps plus a restrained parallax depth.
-	# Triplanar mapping is disabled on these materials because Godot ignores
-	# height mapping while triplanar projection is enabled.
+	# These large surfaces use full PBR maps while keeping their authored
+	# triplanar projection and per-surface UV scale. Height parallax stays off:
+	# it distorts long slabs and makes the texture swim at grazing angles.
 	_apply_pbr_maps(asphalt, asphalt.albedo_texture, 0.91, 2.7, 0.72)
 	_apply_pbr_maps(sidewalk, sidewalk.albedo_texture, 0.94, 2.2, 0.62)
 	_apply_pbr_maps(pavers, pavers.albedo_texture, 0.92, 2.5, 0.68)
@@ -661,6 +666,30 @@ func _build_building_facade_texture(theme: int) -> Texture2D:
 			if seam:
 				pixel = base.darkened(0.34 + absf(n) * 0.12)
 			image.set_pixel(x, y, pixel)
+	return ImageTexture.create_from_image(image)
+
+
+func _build_edge_wear_texture() -> Texture2D:
+	var size := 128
+	var image := Image.create(size, size * 2, false, Image.FORMAT_RGBA8)
+	image.fill(Color(1.0, 1.0, 1.0, 0.0))
+	var noise := FastNoiseLite.new()
+	noise.seed = 20261219
+	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
+	noise.frequency = 0.075
+	noise.fractal_octaves = 3
+	for py in range(size * 2):
+		var v := float(py) / float(size * 2 - 1)
+		var vertical_fade := sin(PI * v)
+		for px in range(size):
+			var u := float(px) / float(size - 1)
+			var edge_distance := absf(u - 0.5)
+			var narrow_edge := 1.0 - smoothstep(0.045, 0.42, edge_distance)
+			var breakup := clampf(0.56 + noise.get_noise_2d(float(px) * 1.7, float(py) * 0.72) * 0.62, 0.0, 1.0)
+			var chips := 1.0 if noise.get_noise_2d(float(px) * 0.36 + 12.0, float(py) * 0.58) > 0.16 else 0.24
+			var alpha := narrow_edge * vertical_fade * breakup * chips * 0.42
+			if alpha > 0.018:
+				image.set_pixel(px, py, Color(0.78, 0.72, 0.63, alpha))
 	return ImageTexture.create_from_image(image)
 
 
@@ -836,7 +865,7 @@ func _apply_pbr_maps(
 	material: StandardMaterial3D,
 	source_texture: Texture2D,
 	roughness_base: float,
-	parallax_depth_cm: float,
+	_parallax_depth_cm: float,
 	normal_strength: float = 0.68
 ) -> void:
 	if material == null or source_texture == null:
@@ -862,15 +891,19 @@ func _apply_pbr_maps(
 	normal_image.bump_map_to_normal_map(normal_strength)
 	material.normal_enabled = true
 	material.normal_texture = ImageTexture.create_from_image(normal_image)
-	material.normal_scale = 0.72
+	material.normal_scale = clampf(normal_strength, 0.35, 1.0)
 	material.roughness_texture = ImageTexture.create_from_image(roughness_image)
-	material.heightmap_enabled = true
+	# Keep the generated height map available for future close-up material work,
+	# but do not apply parallax to the large road slabs. A multi-unit height
+	# offset caused the authored albedo to look stretched and swim at grazing angles.
 	material.heightmap_texture = ImageTexture.create_from_image(height_image)
-	material.heightmap_scale = parallax_depth_cm
+	material.heightmap_enabled = false
+	material.heightmap_scale = 0.0
 	material.heightmap_min_layers = 4 if OS.has_feature("mobile") else 8
 	material.heightmap_max_layers = 8 if OS.has_feature("mobile") else 16
 	material.heightmap_deep_parallax = false
-	material.uv1_triplanar = false
+	# Do not override uv1_triplanar or uv1_scale here. Each material keeps the
+	# projection mode and texel density assigned by its surface recipe above.
 
 
 func _build_chunk(chunk: Node3D, challenge: float) -> void:
@@ -915,14 +948,110 @@ func _remove_chunk_records(chunk: Node3D) -> void:
 			keep_coins.append(record)
 	coin_records = keep_coins
 
+func _disable_branch_shadows(root: Node) -> void:
+	for child in root.get_children():
+		if child is GeometryInstance3D:
+			(child as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_disable_branch_shadows(child)
+
+
+func _add_static_contact_shadow(parent: Node3D, size: Vector2, position_value: Vector3 = Vector3.ZERO, opacity: float = 0.42) -> void:
+	if static_contact_shadow_material == null:
+		return
+	var plane := PlaneMesh.new()
+	plane.size = size
+	var shadow := MeshInstance3D.new()
+	shadow.name = "StaticContactShadow"
+	shadow.mesh = plane
+	var shadow_material := static_contact_shadow_material.duplicate() as ShaderMaterial
+	shadow_material.set_shader_parameter("shadow_opacity", opacity)
+	shadow.material_override = shadow_material
+	shadow.position = position_value + Vector3(-0.12, -0.012, 0.16)
+	shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	shadow.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	parent.add_child(shadow)
+
+
+func _make_static_prop_shadow(parent: Node3D, size: Vector2, opacity: float = 0.42) -> void:
+	# Fixed props use a cheap, stationary ground decal instead of a live shadow caster.
+	_disable_branch_shadows(parent)
+	_add_static_contact_shadow(parent, size, Vector3.ZERO, opacity)
+
+
+func _install_moving_actor_shadow(parent: Node3D, actor_kind: String) -> void:
+	# Crossing actors need real moving silhouettes. One simplified hidden proxy
+	# replaces dozens of tiny shadow casters and keeps mobile shadow cost bounded.
+	# A soft ground contact patch is also attached to the actor so the feet/wheels
+	# never appear to float if the mobile shadow map misses a small moving object.
+	_disable_branch_shadows(parent)
+	var shadow_owner: Node3D = parent.get_parent() as Node3D
+	if shadow_owner == null:
+		shadow_owner = parent
+	var proxy := MeshInstance3D.new()
+	proxy.name = "DynamicShadowProxy_" + actor_kind
+	if actor_kind == "grandma":
+		var grandma_silhouette := CapsuleMesh.new()
+		grandma_silhouette.radius = 0.31
+		grandma_silhouette.height = 2.20
+		grandma_silhouette.radial_segments = 12
+		grandma_silhouette.rings = 6
+		proxy.mesh = grandma_silhouette
+		proxy.position = Vector3(0.0, -0.30, 0.0)
+		_add_static_contact_shadow(shadow_owner, Vector2(1.38, 0.92), Vector3.ZERO, 0.48)
+	else:
+		var stroller_silhouette := BoxMesh.new()
+		stroller_silhouette.size = Vector3(0.92, 1.36, 1.12)
+		proxy.mesh = stroller_silhouette
+		proxy.position = Vector3(0.0, 0.68, 0.0)
+		_add_static_contact_shadow(shadow_owner, Vector2(1.30, 1.02), Vector3.ZERO, 0.50)
+	proxy.material_override = _mat(Color.WHITE, 1.0)
+	proxy.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	parent.add_child(proxy)
+
+
+func _add_facade_edge_decals(parent: Node3D, center_x: float, width: float, height: float) -> void:
+	if edge_wear_texture == null:
+		return
+	# Wrap chipped-concrete detail around both front corners: one projection on
+	# the street-facing facade and one on each short side return.
+	for edge_sign in [-1.0, 1.0]:
+		var front_decal := Decal.new()
+		front_decal.name = "FacadeEdgeWear_Front"
+		front_decal.texture_albedo = edge_wear_texture
+		front_decal.modulate = Color(0.78, 0.73, 0.66, 0.62)
+		front_decal.albedo_mix = 0.26
+		# Decal projects along local -Y. This basis points the projection into
+		# the building (-Z) and keeps the decal's vertical axis aligned with +Y.
+		front_decal.size = Vector3(0.24, 0.14, maxf(2.6, height - 0.28))
+		front_decal.rotation.x = PI * 0.5
+		front_decal.upper_fade = 0.08
+		front_decal.lower_fade = 0.08
+		front_decal.position = Vector3(center_x + edge_sign * (width * 0.5 - 0.045), height * 0.5 - 0.12, -2.94)
+		parent.add_child(front_decal)
+
+		var side_decal := Decal.new()
+		side_decal.name = "FacadeEdgeWear_Side"
+		side_decal.texture_albedo = edge_wear_texture
+		side_decal.modulate = Color(0.74, 0.69, 0.62, 0.54)
+		side_decal.albedo_mix = 0.22
+		side_decal.size = Vector3(0.24, 0.14, maxf(2.6, height - 0.28))
+		# Local -Y projects inward from the outer side face; local Z remains up.
+		side_decal.basis = Basis(Vector3(0.0, 0.0, edge_sign), Vector3(edge_sign, 0.0, 0.0), Vector3(0.0, 1.0, 0.0))
+		side_decal.upper_fade = 0.08
+		side_decal.lower_fade = 0.08
+		side_decal.position = Vector3(center_x + edge_sign * (width * 0.5 + 0.06), height * 0.5 - 0.12, -3.06)
+		parent.add_child(side_decal)
+
+
 func _mesh(parent: Node3D, mesh_value: Mesh, material: Material, position_value: Vector3 = Vector3.ZERO, rotation_value: Vector3 = Vector3.ZERO) -> MeshInstance3D:
 	var instance := MeshInstance3D.new()
 	instance.mesh = mesh_value
 	instance.material_override = material
 	instance.position = position_value
 	instance.rotation = rotation_value
-	# Keep small trim out of the shadow map, but let benches, door frames,
-	# lamps and substantial street furniture cast readable contact shadows.
+	# Substantial static architecture and street furniture retain normal shadows.
+	# Small fixed details receive a stationary contact-shadow decal; moving
+	# pedestrians and strollers use one dedicated shadows-only proxy.
 	var bounds_size := mesh_value.get_aabb().size
 	var largest_axis := maxf(bounds_size.x, maxf(bounds_size.y, bounds_size.z))
 	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if largest_axis >= 1.25 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -1035,6 +1164,7 @@ func _build_city_edge(parent: Node3D) -> void:
 				_box(parent, Vector3(0.035, 0.68, 0.78), Vector3(inner_face_x - side * 0.035, window_y, window_z), window_material)
 				_box(parent, Vector3(0.07, 0.07, 1.02), Vector3(inner_face_x - side * 0.05, window_y - 0.44, window_z), curb)
 		_build_shop_entrance(parent, inner_face_x, side, shop_door_z, theme)
+		_add_facade_edge_decals(parent, x, width, height)
 		# Separate projecting balcony and a signboard for each district.
 		var balcony_z: float = -11.5 if side < 0.0 else -22.5
 		_box(parent, Vector3(width * 0.45, 0.10, 0.72), Vector3(x, 2.50, balcony_z), metal)
@@ -1053,7 +1183,9 @@ func _build_city_edge(parent: Node3D) -> void:
 func _build_shop_entrance(parent: Node3D, facade_x: float, side: float, door_z: float, theme: int) -> void:
 	var entrance := Node3D.new()
 	entrance.name = "ShopEntrance_Left" if side < 0.0 else "ShopEntrance_Right"
-	entrance.position = Vector3(facade_x, 0.0, door_z)
+	# The doorway's local X axis runs along the street after a true 90-degree
+	# turn. Move its back plane onto the facade rather than leaving a freestanding slab.
+	entrance.position = Vector3(facade_x + side * 0.035, 0.0, door_z)
 	entrance.rotation.y = -side * PI * 0.5
 	parent.add_child(entrance)
 
@@ -1065,7 +1197,7 @@ func _build_shop_entrance(parent: Node3D, facade_x: float, side: float, door_z: 
 	# not a flat window pasted onto the wall.
 	var inset := _box(entrance, Vector3(1.48, 2.34, 0.10), Vector3(0.0, 1.17, 0.055), recess)
 	inset.name = "ShopDoorRecess"
-	var threshold := _box(entrance, Vector3(1.58, 0.10, 0.48), Vector3(0.0, 0.05, 0.24), curb)
+	var threshold := _box(entrance, Vector3(1.58, 0.085, 0.30), Vector3(0.0, 0.045, 0.13), curb)
 	threshold.name = "ShopDoorThreshold"
 	var door := _box(entrance, Vector3(0.98, 2.10, 0.055), Vector3(0.0, 1.12, 0.15), door_glass)
 	door.name = "ShopDoorLeaf"
@@ -1085,7 +1217,9 @@ func _build_shop_entrance(parent: Node3D, facade_x: float, side: float, door_z: 
 
 	var fascia := _box(entrance, Vector3(3.55, 0.58, 0.22), Vector3(0.0, 2.78, 0.12), recess)
 	fascia.name = "ShopNameFascia"
-	_box(entrance, Vector3(3.62, 0.12, 0.78), Vector3(0.0, 2.40, 0.42), fascia_material)
+	# A thin, vertical sign fascia replaces the oversized shelf that looked like
+	# a free-standing wall on the sidewalk.
+	_box(entrance, Vector3(3.62, 0.42, 0.14), Vector3(0.0, 2.78, 0.22), fascia_material)
 	var shop_name := Label3D.new()
 	shop_name.name = "ShopName"
 	shop_name.text = "КИСЛОЕ И МЕРЗКОЕ"
@@ -1106,13 +1240,23 @@ func _build_street_details(parent: Node3D) -> void:
 		for lamp_index in range(2):
 			var z := -6.0 - float(lamp_index) * 22.0
 			var x: float = side * 6.8
-			_cylinder(parent, 0.075, 3.8, Vector3(x, 1.82, z), metal)
-			_box(parent, Vector3(0.48, 0.10, 0.18), Vector3(x - side * 0.20, 3.65, z), metal, Vector3(0.0, 0.0, side * 0.16))
-			_box(parent, Vector3(0.34, 0.08, 0.20), Vector3(x - side * 0.36, 3.55, z), lamp_glow)
-			_cylinder(parent, 0.045, 0.24, Vector3(x, 3.45, z), gold)
+			var lamp_post := Node3D.new()
+			lamp_post.name = "StreetLamp_%s_%02d" % [str(side), lamp_index]
+			lamp_post.position = Vector3(x, 0.0, z)
+			parent.add_child(lamp_post)
+			_cylinder(lamp_post, 0.075, 3.8, Vector3(0.0, 1.82, 0.0), metal)
+			_box(lamp_post, Vector3(0.48, 0.10, 0.18), Vector3(-side * 0.20, 3.65, 0.0), metal, Vector3(0.0, 0.0, side * 0.16))
+			_box(lamp_post, Vector3(0.34, 0.08, 0.20), Vector3(-side * 0.36, 3.55, 0.0), lamp_glow)
+			_cylinder(lamp_post, 0.045, 0.24, Vector3(0.0, 3.45, 0.0), gold)
+			_make_static_prop_shadow(lamp_post, Vector2(0.95, 0.82), 0.34)
 		var prop_z := -13.0 - float(side > 0.0) * 10.0
-		_box(parent, Vector3(0.72, 0.74, 0.68), Vector3(side * 7.35, 0.27, prop_z), metal)
-		_box(parent, Vector3(0.76, 0.08, 0.72), Vector3(side * 7.35, 0.68, prop_z), [coral, teal, gold, violet][theme])
+		var street_fixture := Node3D.new()
+		street_fixture.name = "StreetFixture_Left" if side < 0.0 else "StreetFixture_Right"
+		street_fixture.position = Vector3(side * 7.35, 0.0, prop_z)
+		parent.add_child(street_fixture)
+		_box(street_fixture, Vector3(0.72, 0.74, 0.68), Vector3(0.0, 0.27, 0.0), metal)
+		_box(street_fixture, Vector3(0.76, 0.08, 0.72), Vector3(0.0, 0.68, 0.0), [coral, teal, gold, violet][theme])
+		_make_static_prop_shadow(street_fixture, Vector2(1.05, 1.04), 0.44)
 		var street_bench := Node3D.new()
 		street_bench.name = "StreetBench_Left" if side < 0.0 else "StreetBench_Right"
 		var facade_key := "building_inner_left_x" if side < 0.0 else "building_inner_right_x"
@@ -1122,15 +1266,31 @@ func _build_street_details(parent: Node3D) -> void:
 		street_bench.position = Vector3(inner_face_x - side * 0.33, 0.0, -27.0)
 		parent.add_child(street_bench)
 		_build_bench_model(street_bench, 1.48, true, side)
-		_cylinder(parent, 0.22, 0.54, Vector3(side * 7.8, 0.56, -8.0), teal)
-		_cylinder(parent, 0.18, 0.42, Vector3(side * 7.64, 0.52, -8.15), violet)
+		_make_static_prop_shadow(street_bench, Vector2(1.95, 1.05), 0.40)
+		var street_bins := Node3D.new()
+		street_bins.name = "StreetBins_%s" % str(side)
+		street_bins.position = Vector3(side * 7.72, 0.0, -8.08)
+		parent.add_child(street_bins)
+		_cylinder(street_bins, 0.22, 0.54, Vector3(side * 0.08, 0.56, 0.08), teal)
+		_cylinder(street_bins, 0.18, 0.42, Vector3(-side * 0.08, 0.52, -0.07), violet)
+		_make_static_prop_shadow(street_bins, Vector2(0.92, 0.84), 0.42)
 		for litter_index in range(3):
 			var litter_x: float = float(side) * rng.randf_range(6.75, 8.35)
 			var litter_z: float = -5.0 - float(litter_index) * 8.2 - rng.randf_range(0.0, 2.0)
-			_box(parent, Vector3(0.20, 0.018, 0.14), Vector3(litter_x, 0.012, litter_z), curb, Vector3(0.0, rng.randf_range(-PI, PI), rng.randf_range(-0.12, 0.12)))
+			var litter := Node3D.new()
+			litter.name = "StreetLitter_%s_%02d" % [str(side), litter_index]
+			litter.position = Vector3(litter_x, 0.0, litter_z)
+			parent.add_child(litter)
+			_box(litter, Vector3(0.20, 0.018, 0.14), Vector3(0.0, 0.012, 0.0), curb, Vector3(0.0, rng.randf_range(-PI, PI), rng.randf_range(-0.12, 0.12)))
+			_make_static_prop_shadow(litter, Vector2(0.42, 0.34), 0.36)
 		if theme == 1:
 			for crate_index in range(3):
-				_box(parent, Vector3(0.48, 0.42, 0.46), Vector3(side * (6.9 + float(crate_index) * 0.55), 0.22, -19.0 - float(crate_index) * 0.38), brick)
+				var crate := Node3D.new()
+				crate.name = "StreetCrate_%s_%02d" % [str(side), crate_index]
+				crate.position = Vector3(side * (6.9 + float(crate_index) * 0.55), 0.0, -19.0 - float(crate_index) * 0.38)
+				parent.add_child(crate)
+				_box(crate, Vector3(0.48, 0.42, 0.46), Vector3(0.0, 0.22, 0.0), brick)
+				_make_static_prop_shadow(crate, Vector2(0.78, 0.72), 0.40)
 	if rng.randf() < 0.48:
 		_build_seated_skater(parent, -1.0 if rng.randf() < 0.5 else 1.0, -17.0 - rng.randf_range(0.0, 11.0))
 
@@ -1176,6 +1336,7 @@ func _build_seated_skater(parent: Node3D, side: float, z: float) -> void:
 	for wheel_z in [-0.43, 0.43]:
 		for wheel_x in [-0.14, 0.14]:
 			_cylinder(person, 0.052, 0.045, Vector3(side * 0.72 + wheel_x, 0.015, -0.18 + wheel_z), shoes, Vector3(PI * 0.5, 0.0, 0.0))
+	_make_static_prop_shadow(person, Vector2(1.65, 1.28), 0.40)
 
 
 func _build_bench_model(parent: Node3D, width: float, along_street: bool = false, street_side: float = -1.0) -> void:
@@ -1359,6 +1520,17 @@ func _add_obstacle(parent: Node3D, lane: int, z: float, kind: String) -> void:
 				_build_rolling_stroller(pivot)
 				root.set_meta("stroller_wheels", pivot.get_meta("stroller_wheels", []))
 			root.rotation.y = -crossing_direction * PI * 0.5
+	if kind not in ["pedestrian", "rolling_stroller"]:
+		var contact_size := Vector2(2.55, 1.45)
+		match kind:
+			"rail": contact_size = Vector2(4.8, 0.95)
+			"bin": contact_size = Vector2(2.15, 1.85)
+			"bench": contact_size = Vector2(2.35, 1.10)
+			"cone": contact_size = Vector2(0.95, 0.82)
+			"debris": contact_size = Vector2(1.95, 1.55)
+			"ramp": contact_size = Vector2(3.45, 3.15)
+			"wall": contact_size = Vector2(2.65, 1.55)
+		_make_static_prop_shadow(root, contact_size, 0.44)
 	if kind == "rail":
 		root.set_meta("grind_half_length", 2.0)
 		root.set_meta("grind_deck_height", 0.32)
@@ -1510,6 +1682,7 @@ func _build_rolling_stroller(parent: Node3D) -> void:
 	_box(carriage, Vector3(0.46, 0.045, 0.19), Vector3(0.0, 0.22, -0.43), fabric)
 	_box(carriage, Vector3(0.48, 0.025, 0.04), Vector3(0.0, 0.245, -0.52), metal_frame)
 	parent.set_meta("stroller_wheels", stroller_wheels)
+	_install_moving_actor_shadow(parent, "stroller")
 
 
 func _build_grandma_pedestrian(pivot: Node3D) -> void:
@@ -1625,6 +1798,7 @@ func _build_grandma_pedestrian(pivot: Node3D) -> void:
 	_box(pivot, Vector3(0.30, 0.30, 0.18), Vector3(-0.43, -0.31, -0.04), bag)
 	_box(pivot, Vector3(0.32, 0.045, 0.20), Vector3(-0.43, -0.15, -0.04), coat_trim)
 	_box(pivot, Vector3(0.065, 0.08, 0.025), Vector3(-0.43, -0.31, -0.145), metal_trim)
+	_install_moving_actor_shadow(pivot, "grandma")
 
 
 func _add_coin_line(parent: Node3D, lane: int, start_z: float, count: int) -> void:
