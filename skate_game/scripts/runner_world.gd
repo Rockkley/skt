@@ -1588,7 +1588,7 @@ func _add_obstacle(parent: Node3D, lane: int, z: float, kind: String) -> void:
 			root.set_meta("ramp_approach_yaw", approach_yaw)
 			root.set_meta("approach_trigger_range", 2.35)
 			var variant := rng.randi_range(0, 2)
-			var ramp_height := [0.72, 0.84, 0.42][variant]
+			var ramp_height: float = [0.72, 0.84, 0.42][variant]
 			root.set_meta("ramp_height", ramp_height)
 			var ramp_color: Material = [teal, coral, violet][variant]
 			match variant:
