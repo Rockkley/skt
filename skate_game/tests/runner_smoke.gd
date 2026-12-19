@@ -204,6 +204,77 @@ func _run_runner_smoke() -> void:
 		push_error("RUNNER_SMOKE_FAILED: sidewalk bench is not detailed, single-level and aligned along the street")
 		quit(1)
 		return
+	var right_sidewalk_bench := (chunks[0] as Node3D).find_child("StreetBench_Right", true, false) as Node3D
+	var right_bench_model := right_sidewalk_bench.find_child("BenchModel", true, false) as Node3D if right_sidewalk_bench != null else null
+	var left_facade := (chunks[0] as Node3D).find_child("BuildingFacade_Left", true, false) as MeshInstance3D
+	var right_facade := (chunks[0] as Node3D).find_child("BuildingFacade_Right", true, false) as MeshInstance3D
+	var left_sidewalk := (chunks[0] as Node3D).find_child("Sidewalk_Left", true, false) as MeshInstance3D
+	var right_sidewalk := (chunks[0] as Node3D).find_child("Sidewalk_Right", true, false) as MeshInstance3D
+	if right_bench_model == null or absf(right_bench_model.rotation.y + PI * 0.5) > 0.02:
+		push_error("RUNNER_SMOKE_FAILED: right sidewalk bench backrest is not turned toward its building")
+		quit(1)
+		return
+	for side_data in [
+		{"facade": left_facade, "sidewalk": left_sidewalk, "bench": sidewalk_bench},
+		{"facade": right_facade, "sidewalk": right_sidewalk, "bench": right_sidewalk_bench}
+	]:
+		var facade_node := side_data["facade"] as MeshInstance3D
+		var sidewalk_node := side_data["sidewalk"] as MeshInstance3D
+		var bench_node := side_data["bench"] as Node3D
+		if facade_node == null or sidewalk_node == null or bench_node == null:
+			push_error("RUNNER_SMOKE_FAILED: building, sidewalk or bench geometry is missing")
+			quit(1)
+			return
+		var facade_box := facade_node.mesh as BoxMesh
+		var sidewalk_box := sidewalk_node.mesh as BoxMesh
+		var sidewalk_outer_edge := absf(sidewalk_node.position.x) + sidewalk_box.size.x * 0.5
+		var facade_inner_edge := absf(facade_node.position.x) - facade_box.size.x * 0.5
+		if facade_inner_edge < sidewalk_outer_edge - 0.04:
+			push_error("RUNNER_SMOKE_FAILED: building wall overlaps the sidewalk surface")
+			quit(1)
+			return
+		if absf((facade_inner_edge - absf(bench_node.position.x)) - 0.36) > 0.06 or absf(bench_node.position.x) + 0.30 > sidewalk_outer_edge:
+			push_error("RUNNER_SMOKE_FAILED: sidewalk bench is not flush to the building and within the pavement")
+			quit(1)
+			return
+
+	for entrance_name in ["ShopEntrance_Left", "ShopEntrance_Right"]:
+		var entrance := (chunks[0] as Node3D).find_child(entrance_name, true, false) as Node3D
+		var shop_label := entrance.find_child("ShopName", true, false) as Label3D if entrance != null else null
+		var shop_door := entrance.find_child("ShopDoorLeaf", true, false) as MeshInstance3D if entrance != null else null
+		if shop_label == null or shop_label.text != "КИСЛОЕ И МЕРЗКОЕ" or shop_door == null:
+			push_error("RUNNER_SMOKE_FAILED: shop entrance or its Cyrillic sign is missing")
+			quit(1)
+			return
+
+	for surface_material in [
+		world.get("asphalt") as StandardMaterial3D,
+		world.get("sidewalk") as StandardMaterial3D,
+		world.get("pavers") as StandardMaterial3D,
+		world.get("plaza_surface") as StandardMaterial3D,
+		world.get("skatepark_surface") as StandardMaterial3D,
+		world.get("concrete") as StandardMaterial3D,
+		world.get("brick") as StandardMaterial3D
+	]:
+		if surface_material == null or surface_material.roughness_texture == null or not surface_material.normal_enabled or surface_material.normal_texture == null or not surface_material.heightmap_enabled or surface_material.heightmap_texture == null or surface_material.uv1_triplanar:
+			push_error("RUNNER_SMOKE_FAILED: a street material is missing functional PBR/parallax maps or still uses triplanar projection")
+			quit(1)
+			return
+
+	for wall_record in world.call("get_obstacle_records"):
+		if str(wall_record.get("kind", "")) == "wall":
+			var wall_node := wall_record.get("node") as Node3D
+			if is_instance_valid(wall_node) and absf(wall_node.position.x) > 4.0:
+				push_error("RUNNER_SMOKE_FAILED: a wall obstacle was generated on the sidewalk instead of the skating lanes")
+				quit(1)
+				return
+
+	var directional_lights := instance.find_children("*", "DirectionalLight3D", true, false)
+	if directional_lights.is_empty() or not (directional_lights[0] as DirectionalLight3D).shadow_enabled:
+		push_error("RUNNER_SMOKE_FAILED: directional shadows are disabled")
+		quit(1)
+		return
+
 	# The fallen bin's body axis must point across X, not along the road's Z direction.
 	var bin_test_parent := Node3D.new()
 	world.add_child(bin_test_parent)

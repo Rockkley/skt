@@ -608,6 +608,16 @@ func _build_materials() -> void:
 	brick = _mat(Color("#a86f5a"), 0.94)
 	brick.albedo_texture = _brick_texture()
 	brick.uv1_scale = Vector3(3.0, 1.0, 8.0)
+	# These large surfaces use full PBR maps plus a restrained parallax depth.
+	# Triplanar mapping is disabled on these materials because Godot ignores
+	# height mapping while triplanar projection is enabled.
+	_apply_pbr_maps(asphalt, asphalt.albedo_texture, 0.91, 2.7, 0.72)
+	_apply_pbr_maps(sidewalk, sidewalk.albedo_texture, 0.94, 2.2, 0.62)
+	_apply_pbr_maps(pavers, pavers.albedo_texture, 0.92, 2.5, 0.68)
+	_apply_pbr_maps(plaza_surface, plaza_surface.albedo_texture, 0.90, 2.4, 0.66)
+	_apply_pbr_maps(skatepark_surface, skatepark_surface.albedo_texture, 0.88, 2.7, 0.70)
+	_apply_pbr_maps(concrete, concrete.albedo_texture, 0.93, 2.5, 0.66)
+	_apply_pbr_maps(brick, brick.albedo_texture, 0.95, 3.0, 0.78)
 	glass_a = _mat(Color("#35596a"), 0.32, 0.22, Color("#3c91aa"), 0.20)
 	glass_b = _mat(Color("#e3b779"), 0.30, 0.08, Color("#e3b779"), 0.22)
 	metal = _mat(Color("#35414a"), 0.34, 0.78)
@@ -822,6 +832,47 @@ func _mat(color: Color, roughness: float = 0.8, metallic_value: float = 0.0, emi
 		material.emission_energy_multiplier = energy
 	return material
 
+func _apply_pbr_maps(
+	material: StandardMaterial3D,
+	source_texture: Texture2D,
+	roughness_base: float,
+	parallax_depth_cm: float,
+	normal_strength: float = 0.68
+) -> void:
+	if material == null or source_texture == null:
+		return
+	var source_image := source_texture.get_image()
+	if source_image == null:
+		return
+	# Compact 256px auxiliary maps keep Android memory use predictable while
+	# retaining the 512px authored albedo textures.
+	source_image.resize(256, 256, Image.INTERPOLATE_LANCZOS)
+	var height_image := Image.create(256, 256, false, Image.FORMAT_RGBA8)
+	var roughness_image := Image.create(256, 256, false, Image.FORMAT_RGBA8)
+	for py in range(256):
+		for px in range(256):
+			var sample := source_image.get_pixel(px, py)
+			var luminance := sample.r * 0.299 + sample.g * 0.587 + sample.b * 0.114
+			var micro := sin(float(px) * 0.19 + float(py) * 0.11) * 0.025
+			var height_value := clampf(0.5 + (luminance - 0.5) * 1.55 + micro, 0.0, 1.0)
+			var roughness_value := clampf(roughness_base + (1.0 - luminance) * 0.09 + absf(micro), 0.35, 1.0)
+			height_image.set_pixel(px, py, Color(height_value, height_value, height_value, 1.0))
+			roughness_image.set_pixel(px, py, Color(roughness_value, roughness_value, roughness_value, 1.0))
+	var normal_image := height_image.duplicate() as Image
+	normal_image.bump_map_to_normal_map(normal_strength)
+	material.normal_enabled = true
+	material.normal_texture = ImageTexture.create_from_image(normal_image)
+	material.normal_scale = 0.72
+	material.roughness_texture = ImageTexture.create_from_image(roughness_image)
+	material.heightmap_enabled = true
+	material.heightmap_texture = ImageTexture.create_from_image(height_image)
+	material.heightmap_scale = parallax_depth_cm
+	material.heightmap_min_layers = 4 if OS.has_feature("mobile") else 8
+	material.heightmap_max_layers = 8 if OS.has_feature("mobile") else 16
+	material.heightmap_deep_parallax = false
+	material.uv1_triplanar = false
+
+
 func _build_chunk(chunk: Node3D, challenge: float) -> void:
 	_remove_chunk_records(chunk)
 	var old_content := chunk.get_node_or_null("Content")
@@ -870,11 +921,11 @@ func _mesh(parent: Node3D, mesh_value: Mesh, material: Material, position_value:
 	instance.material_override = material
 	instance.position = position_value
 	instance.rotation = rotation_value
-	# Tiny trim, window frames, seams and stroller spokes do not need to enter
-	# the directional shadow map. Keep shadows for large structural geometry.
+	# Keep small trim out of the shadow map, but let benches, door frames,
+	# lamps and substantial street furniture cast readable contact shadows.
 	var bounds_size := mesh_value.get_aabb().size
 	var largest_axis := maxf(bounds_size.x, maxf(bounds_size.y, bounds_size.z))
-	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if largest_axis >= 3.0 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if largest_axis >= 1.25 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(instance)
 	return instance
 
@@ -897,11 +948,13 @@ func _build_road(parent: Node3D) -> void:
 	# Broad concrete pedestrian plaza replaces the car-lane asphalt road.
 	var main_road := _box(parent, Vector3(12.6, 0.24, CHUNK_LENGTH), Vector3(0.0, -0.14, -CHUNK_LENGTH * 0.5), riding_surface)
 	main_road.name = "MainRoadSurface"
-	_box(parent, Vector3(2.6, 0.22, CHUNK_LENGTH), Vector3(-7.55, -0.15, -CHUNK_LENGTH * 0.5), sidewalk)
-	_box(parent, Vector3(2.6, 0.22, CHUNK_LENGTH), Vector3(7.55, -0.15, -CHUNK_LENGTH * 0.5), sidewalk)
+	var sidewalk_left := _box(parent, Vector3(4.0, 0.22, CHUNK_LENGTH), Vector3(-8.25, -0.15, -CHUNK_LENGTH * 0.5), sidewalk)
+	sidewalk_left.name = "Sidewalk_Left"
+	var sidewalk_right := _box(parent, Vector3(4.0, 0.22, CHUNK_LENGTH), Vector3(8.25, -0.15, -CHUNK_LENGTH * 0.5), sidewalk)
+	sidewalk_right.name = "Sidewalk_Right"
 	_box(parent, Vector3(0.22, 0.30, CHUNK_LENGTH), Vector3(-6.25, -0.08, -CHUNK_LENGTH * 0.5), curb)
 	_box(parent, Vector3(0.22, 0.30, CHUNK_LENGTH), Vector3(6.25, -0.08, -CHUNK_LENGTH * 0.5), curb)
-	var ground_underlay := _box(parent, Vector3(28.0, 0.12, CHUNK_LENGTH), Vector3(0.0, -0.31, -CHUNK_LENGTH * 0.5), _mat(Color("#687a73"), 1.0))
+	var ground_underlay := _box(parent, Vector3(32.0, 0.12, CHUNK_LENGTH), Vector3(0.0, -0.31, -CHUNK_LENGTH * 0.5), _mat(Color("#687a73"), 1.0))
 	ground_underlay.name = "GroundUnderlay"
 	var road_details := Node3D.new()
 	road_details.name = "RoadSurfaceDetails"
@@ -949,13 +1002,13 @@ func _build_city_edge(parent: Node3D) -> void:
 	var sign_material: Material = [coral, teal, gold, violet][theme]
 	for side_value in [-1.0, 1.0]:
 		var side: float = float(side_value)
-		var x: float = side * (10.75 + rng.randf_range(0.0, 0.70))
-		var width: float = rng.randf_range(4.0, 5.3)
+		var x: float = side * (12.35 + rng.randf_range(0.0, 0.15))
+		var width: float = rng.randf_range(4.0, 4.5)
 		var height: float = rng.randf_range(5.2, 9.2)
 		var building_material := _mat(Color.WHITE, 0.94)
 		building_material.albedo_texture = facade_textures[theme]
-		building_material.uv1_triplanar = true
 		building_material.uv1_scale = Vector3(0.88, 0.92, 1.12)
+		_apply_pbr_maps(building_material, facade_textures[theme], 0.92, 1.8, 0.48)
 		var building_wall := _box(parent, Vector3(width, height, 30.0), Vector3(x, height * 0.5 - 0.12, -18.0), building_material)
 		building_wall.name = "BuildingFacade_Left" if side < 0.0 else "BuildingFacade_Right"
 		# Street-facing facade: shopfront glazing, window reveals, lintels and sills.
@@ -972,6 +1025,8 @@ func _build_city_edge(parent: Node3D) -> void:
 		# Side elevations have their own window grid, so the block has depth from
 		# the player's oblique approach rather than a single flat painted wall.
 		var inner_face_x: float = x - side * (width * 0.5 + 0.035)
+		parent.set_meta("building_inner_left_x" if side < 0.0 else "building_inner_right_x", inner_face_x)
+		var shop_door_z := -9.0 if side < 0.0 else -29.0
 		for side_window in range(4):
 			var window_z := -5.0 - float(side_window) * 7.0
 			for floor_index in range(2):
@@ -979,6 +1034,7 @@ func _build_city_edge(parent: Node3D) -> void:
 				_box(parent, Vector3(0.055, 0.82, 0.94), Vector3(inner_face_x, window_y, window_z), metal)
 				_box(parent, Vector3(0.035, 0.68, 0.78), Vector3(inner_face_x - side * 0.035, window_y, window_z), window_material)
 				_box(parent, Vector3(0.07, 0.07, 1.02), Vector3(inner_face_x - side * 0.05, window_y - 0.44, window_z), curb)
+		_build_shop_entrance(parent, inner_face_x, side, shop_door_z, theme)
 		# Separate projecting balcony and a signboard for each district.
 		var balcony_z: float = -11.5 if side < 0.0 else -22.5
 		_box(parent, Vector3(width * 0.45, 0.10, 0.72), Vector3(x, 2.50, balcony_z), metal)
@@ -993,6 +1049,56 @@ func _build_city_edge(parent: Node3D) -> void:
 			_box(parent, Vector3(0.54, 0.34, 0.38), Vector3(inner_face_x - side * 0.18, 3.85, ac_z), concrete)
 			_box(parent, Vector3(0.42, 0.22, 0.06), Vector3(inner_face_x - side * 0.39, 3.85, ac_z), metal)
 		_build_graffiti_tag(parent, Vector3(x - side * width * 0.22, 1.08, -2.875))
+
+func _build_shop_entrance(parent: Node3D, facade_x: float, side: float, door_z: float, theme: int) -> void:
+	var entrance := Node3D.new()
+	entrance.name = "ShopEntrance_Left" if side < 0.0 else "ShopEntrance_Right"
+	entrance.position = Vector3(facade_x, 0.0, door_z)
+	entrance.rotation.y = -side * PI * 0.5
+	parent.add_child(entrance)
+
+	var recess := _mat(Color("#182126"), 0.98)
+	var trim := _mat(Color("#d2c5ae"), 0.72)
+	var door_glass := _mat(Color("#24424c"), 0.22, 0.18, Color("#326b78"), 0.13)
+	var fascia_material: Material = [coral, teal, gold, violet][theme]
+	# Dark inset, raised sill and complete frame make this read as a doorway,
+	# not a flat window pasted onto the wall.
+	var inset := _box(entrance, Vector3(1.48, 2.34, 0.10), Vector3(0.0, 1.17, 0.055), recess)
+	inset.name = "ShopDoorRecess"
+	var threshold := _box(entrance, Vector3(1.58, 0.10, 0.48), Vector3(0.0, 0.05, 0.24), curb)
+	threshold.name = "ShopDoorThreshold"
+	var door := _box(entrance, Vector3(0.98, 2.10, 0.055), Vector3(0.0, 1.12, 0.15), door_glass)
+	door.name = "ShopDoorLeaf"
+	for frame_side in [-1.0, 1.0]:
+		_box(entrance, Vector3(0.11, 2.38, 0.22), Vector3(frame_side * 0.67, 1.19, 0.14), trim)
+	_box(entrance, Vector3(1.42, 0.13, 0.22), Vector3(0.0, 2.38, 0.14), trim)
+	_box(entrance, Vector3(0.035, 2.02, 0.035), Vector3(0.0, 1.13, 0.19), metal)
+	var handle := _cylinder(entrance, 0.035, 0.16, Vector3(0.34, 1.04, 0.22), gold, Vector3(PI * 0.5, 0.0, 0.0))
+	handle.name = "ShopDoorHandle"
+
+	# Shop display windows flank the doorway along the sidewalk-facing wall.
+	for display_side in [-1.0, 1.0]:
+		var display_frame := _box(entrance, Vector3(0.94, 1.22, 0.08), Vector3(display_side * 1.42, 1.34, 0.09), metal)
+		display_frame.name = "ShopDisplayFrame"
+		_box(entrance, Vector3(0.80, 1.06, 0.035), Vector3(display_side * 1.42, 1.34, 0.15), glass_b if display_side < 0.0 else glass_a)
+		_box(entrance, Vector3(0.98, 0.07, 0.10), Vector3(display_side * 1.42, 0.70, 0.17), trim)
+
+	var fascia := _box(entrance, Vector3(3.55, 0.58, 0.22), Vector3(0.0, 2.78, 0.12), recess)
+	fascia.name = "ShopNameFascia"
+	_box(entrance, Vector3(3.62, 0.12, 0.78), Vector3(0.0, 2.40, 0.42), fascia_material)
+	var shop_name := Label3D.new()
+	shop_name.name = "ShopName"
+	shop_name.text = "КИСЛОЕ И МЕРЗКОЕ"
+	shop_name.font_size = 32
+	shop_name.pixel_size = 0.008
+	shop_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	shop_name.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	shop_name.modulate = Color("#fff0d8")
+	shop_name.outline_size = 8
+	shop_name.outline_modulate = Color("#15191c")
+	shop_name.position = Vector3(0.0, 2.78, 0.255)
+	entrance.add_child(shop_name)
+
 
 func _build_street_details(parent: Node3D) -> void:
 	var theme := _district_for_generation(generation_index)
@@ -1009,9 +1115,13 @@ func _build_street_details(parent: Node3D) -> void:
 		_box(parent, Vector3(0.76, 0.08, 0.72), Vector3(side * 7.35, 0.68, prop_z), [coral, teal, gold, violet][theme])
 		var street_bench := Node3D.new()
 		street_bench.name = "StreetBench_Left" if side < 0.0 else "StreetBench_Right"
-		street_bench.position = Vector3(side * 7.35, 0.0, -27.0)
+		var facade_key := "building_inner_left_x" if side < 0.0 else "building_inner_right_x"
+		var inner_face_x := float(parent.get_meta(facade_key, side * 10.0))
+		# Backrest is offset 36 cm toward the facade, so it touches the wall
+		# without pushing the seat into the building footprint.
+		street_bench.position = Vector3(inner_face_x - side * 0.36, 0.0, -27.0)
 		parent.add_child(street_bench)
-		_build_bench_model(street_bench, 1.48, true)
+		_build_bench_model(street_bench, 1.48, true, side)
 		_cylinder(parent, 0.22, 0.54, Vector3(side * 7.8, 0.56, -8.0), teal)
 		_cylinder(parent, 0.18, 0.42, Vector3(side * 7.64, 0.52, -8.15), violet)
 		for litter_index in range(3):
@@ -1068,10 +1178,10 @@ func _build_seated_skater(parent: Node3D, side: float, z: float) -> void:
 			_cylinder(person, 0.052, 0.045, Vector3(side * 0.72 + wheel_x, 0.015, -0.18 + wheel_z), shoes, Vector3(PI * 0.5, 0.0, 0.0))
 
 
-func _build_bench_model(parent: Node3D, width: float, along_street: bool = false) -> void:
+func _build_bench_model(parent: Node3D, width: float, along_street: bool = false, street_side: float = -1.0) -> void:
 	var model := Node3D.new()
 	model.name = "BenchModel"
-	model.rotation.y = PI * 0.5 if along_street else 0.0
+	model.rotation.y = -street_side * PI * 0.5 if along_street else 0.0
 	parent.add_child(model)
 	var leg_spacing := width * 0.37
 	for slat in range(4):
