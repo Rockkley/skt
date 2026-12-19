@@ -45,6 +45,21 @@ func _run_runner_smoke() -> void:
 		quit(1)
 		return
 
+	# The opening segment must visibly introduce a walking grandmother; a
+	# randomly selected stroller must not replace this first encounter.
+	var opening_grandma_found := false
+	for opening_record in obstacle_records:
+		if str(opening_record.get("kind", "")) != "pedestrian":
+			continue
+		var opening_pedestrian := opening_record.get("node") as Node3D
+		if is_instance_valid(opening_pedestrian) and opening_pedestrian.global_position.z >= -30.0 and opening_pedestrian.global_position.z <= -13.0:
+			opening_grandma_found = true
+			break
+	if not opening_grandma_found:
+		push_error("RUNNER_SMOKE_FAILED: the opening section does not guarantee a walking grandmother")
+		quit(1)
+		return
+
 	if int(instance.get("next_super_jump_score")) != 20000:
 		push_error("RUNNER_SMOKE_FAILED: traversal cadence did not reset to 20000 on a new run")
 		quit(1)
@@ -1096,9 +1111,13 @@ func _run_runner_smoke() -> void:
 		var old_obstacle := obstacle_record.get("node") as Node3D
 		if is_instance_valid(old_obstacle) and old_obstacle != ramp_test_node:
 			old_obstacle.set_meta("resolved", true)
+	# Approach while crouching: the ramp must cancel the slide and still
+	# launch the Ollie instead of consuming the obstacle and clipping through.
+	instance.set("slide_pose", 0.42)
+	instance.set("slide_held", true)
 	instance.call("_check_obstacles")
-	if not bool(instance.get("jump_active")) or float(instance.get("ramp_approach_clock")) <= 0.0 or absf(float(instance.get("active_ramp_yaw"))) < deg_to_rad(10.0):
-		push_error("RUNNER_SMOKE_FAILED: approaching ramp did not initiate a diagonal Ollie before passing through it")
+	if not bool(instance.get("jump_active")) or float(instance.get("ramp_approach_clock")) <= 0.0 or absf(float(instance.get("active_ramp_yaw"))) < deg_to_rad(10.0) or not bool(ramp_test_node.get_meta("resolved", false)) or float(instance.get("slide_pose")) > 0.01 or bool(instance.get("slide_held")):
+		push_error("RUNNER_SMOKE_FAILED: a crouched approach passed through the ramp instead of transitioning into its Ollie")
 		quit(1)
 		return
 	ramp_test_parent.queue_free()
