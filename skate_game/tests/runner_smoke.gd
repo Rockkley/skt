@@ -159,6 +159,9 @@ func _run_runner_smoke() -> void:
 		return
 	generated_stroller.global_position = Vector3(7.45, 0.0, -45.0)
 	generated_stroller.set_meta("crossing_started", false)
+	generated_stroller.set_meta("crossing_finished", false)
+	generated_stroller.set_meta("falling", false)
+	generated_stroller.visible = true
 	var stroller_wait_x := generated_stroller.position.x
 	world.call("advance", 0.50, 0.0, 0.0)
 	if bool(generated_stroller.get_meta("crossing_started")) or absf(generated_stroller.position.x - stroller_wait_x) > 0.001:
