@@ -450,6 +450,27 @@ func _run_runner_smoke() -> void:
 		quit(1)
 		return
 	instance.call("_start_run")
+	# A trick swipe during the grounded Ollie preload must be accepted.
+	# The visual trick clock then begins at pop, not during the crouch.
+	instance.set("jump_active", true)
+	instance.set("jump_clock", -0.10)
+	instance.call("_request_trick", 1)
+	if not bool(instance.get("trick_active")) or str(instance.get("trick_name")) != "KICKFLIP":
+		push_error("RUNNER_SMOKE_FAILED: kickflip input during Ollie anticipation was rejected")
+		quit(1)
+		return
+	instance.call("_update_trick", 0.05)
+	if absf(float(instance.get("trick_clock"))) > 0.001:
+		push_error("RUNNER_SMOKE_FAILED: trick animation advanced before the Ollie tail pop")
+		quit(1)
+		return
+	instance.set("jump_clock", 0.0)
+	instance.call("_update_trick", 0.05)
+	if float(instance.get("trick_clock")) < 0.049:
+		push_error("RUNNER_SMOKE_FAILED: trick animation did not start at the Ollie tail pop")
+		quit(1)
+		return
+	instance.call("_start_run")
 	var first_run_seed := int(world.get("run_seed"))
 	var nearest_initial_obstacle := -INF
 	for record in world.call("get_obstacle_records"):
@@ -1246,16 +1267,34 @@ func _run_runner_smoke() -> void:
 		quit(1)
 		return
 
-	# Runner mode must route air tricks through the dedicated overlay each frame.
-	# A heelflip reverses which lead leg performs the flick.
+	# The dedicated trick overlay is the sole owner of the trick pose.
+	# A kickflip must visibly load the left lead leg before a heelflip reverses it.
+	skater.set("trick_flip", 1.0)
+	skater.set("trick_shove", 0.0)
+	skater.set("trick_spin", 0.0)
+	skater.call("_process", 0.12)
 	var kickflip_left_leg := runner_skeleton.get_bone_pose_rotation(int(runner_bones["leftupleg"]))
 	var kickflip_right_leg := runner_skeleton.get_bone_pose_rotation(int(runner_bones["rightupleg"]))
+	var left_knee_rest := runner_skeleton.get_bone_rest(int(runner_bones["leftleg"])).basis.get_rotation_quaternion()
+	var right_knee_rest := runner_skeleton.get_bone_rest(int(runner_bones["rightleg"])).basis.get_rotation_quaternion()
+	var kickflip_left_knee_bend := left_knee_rest.angle_to(runner_skeleton.get_bone_pose_rotation(int(runner_bones["leftleg"])))
+	var kickflip_right_knee_bend := right_knee_rest.angle_to(runner_skeleton.get_bone_pose_rotation(int(runner_bones["rightleg"])))
+	if kickflip_left_knee_bend - kickflip_right_knee_bend < 0.20:
+		push_error("RUNNER_SMOKE_FAILED: kickflip lead-leg flick is too small to read")
+		quit(1)
+		return
 	skater.set("trick_flip", -1.0)
 	skater.set("trick_shove", 0.0)
 	skater.set("trick_spin", 0.0)
 	skater.call("_process", 0.12)
 	var heelflip_left_leg := runner_skeleton.get_bone_pose_rotation(int(runner_bones["leftupleg"]))
 	var heelflip_right_leg := runner_skeleton.get_bone_pose_rotation(int(runner_bones["rightupleg"]))
+	var heelflip_left_knee_bend := left_knee_rest.angle_to(runner_skeleton.get_bone_pose_rotation(int(runner_bones["leftleg"])))
+	var heelflip_right_knee_bend := right_knee_rest.angle_to(runner_skeleton.get_bone_pose_rotation(int(runner_bones["rightleg"])))
+	if heelflip_right_knee_bend - heelflip_left_knee_bend < 0.20:
+		push_error("RUNNER_SMOKE_FAILED: heelflip lead-leg flick is too small or on the wrong side")
+		quit(1)
+		return
 	if kickflip_left_leg.angle_to(heelflip_left_leg) < 0.035 or kickflip_right_leg.angle_to(heelflip_right_leg) < 0.035:
 		push_error("RUNNER_SMOKE_FAILED: kickflip and heelflip did not flick opposite lead legs in runner mode")
 		quit(1)
