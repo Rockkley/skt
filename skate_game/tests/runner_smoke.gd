@@ -295,7 +295,7 @@ func _run_runner_smoke() -> void:
 		]
 		for local_corner in local_corners:
 			var world_x: float = (mesh_instance.global_transform * local_corner).x
-			var intrusion_toward_sidewalk := (world_x - facade_x) * -1.0
+			var intrusion_toward_sidewalk := (world_x - facade_x)
 			if intrusion_toward_sidewalk > 0.02:
 				push_error("RUNNER_SMOKE_FAILED: left shop entrance geometry protrudes into the sidewalk")
 				quit(1)
