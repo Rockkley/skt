@@ -842,7 +842,14 @@ func _build_chunk(chunk: Node3D, challenge: float) -> void:
 	_build_city_edge(content)
 	_build_street_details(content)
 	_build_landmark_set(content, generation_index)
-	_build_wave_set(content, challenge, generation_index)
+	if generation_index == 1:
+		# Keep a short, readable opening runway free of fixed lane hazards.
+		# A crossing may still appear here, but its type and distance are random.
+		if rng.randf() < 0.72:
+			var opening_crossing := "pedestrian" if rng.randf() < 0.5 else "rolling_stroller"
+			_add_obstacle(content, 1, -18.0 - rng.randf_range(0.0, 4.0), opening_crossing)
+	else:
+		_build_wave_set(content, challenge, generation_index)
 
 func _remove_chunk_records(chunk: Node3D) -> void:
 	var keep_obstacles: Array[Dictionary] = []
