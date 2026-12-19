@@ -210,6 +210,7 @@ func _run_runner_smoke() -> void:
 		quit(1)
 		return
 	bin_test_root.set_meta("resolved", true)
+	bin_test_parent.queue_free()
 
 	var road_concrete := world.get("concrete") as StandardMaterial3D
 	var road_sidewalk := world.get("sidewalk") as StandardMaterial3D
@@ -904,13 +905,14 @@ func _run_runner_smoke() -> void:
 		return
 	for obstacle_record in world.call("get_obstacle_records"):
 		var old_obstacle := obstacle_record.get("node") as Node3D
-		if is_instance_valid(old_obstacle):
+		if is_instance_valid(old_obstacle) and old_obstacle != ramp_test_node:
 			old_obstacle.set_meta("resolved", true)
 	instance.call("_check_obstacles")
 	if not bool(instance.get("jump_active")) or float(instance.get("ramp_approach_clock")) <= 0.0 or absf(float(instance.get("active_ramp_yaw"))) < deg_to_rad(10.0):
 		push_error("RUNNER_SMOKE_FAILED: approaching ramp did not initiate a diagonal Ollie before passing through it")
 		quit(1)
 		return
+	ramp_test_parent.queue_free()
 	instance.call("_start_run")
 
 	# The board-local contract is X=flip, Y=shove/yaw. Check the
