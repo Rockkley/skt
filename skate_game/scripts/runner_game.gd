@@ -11,6 +11,7 @@ const GAME_OVER_PRESENT_DELAY := 2.0
 const BASE_SPEED := 8.8
 const MAX_SPEED := 13.6
 const JUMP_DURATION := 0.72
+# Complete the board rotation shortly before the runner arc lands, leaving time to catch.
 const JUMP_HEIGHT := 0.94
 const SUPER_JUMP_DURATION := 1.38
 const SUPER_JUMP_HEIGHT := JUMP_HEIGHT
@@ -23,7 +24,7 @@ const GRIND_EXIT_DURATION := 0.22
 const FIRST_SUPER_JUMP_SCORE := 20000
 const SUPER_JUMP_SCORE_INTERVAL := 20000
 const SLIDE_DURATION := 0.78
-const TRICK_DURATION := 0.54
+const TRICK_DURATION := 0.59
 const GRIND_RIDE_HEIGHT := 0.32
 
 var world: Node3D
