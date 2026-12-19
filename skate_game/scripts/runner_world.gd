@@ -1,7 +1,7 @@
 extends Node3D
 
 const CHUNK_LENGTH := 36.0
-const CHUNK_COUNT := 7
+const CHUNK_COUNT := 5
 const RECYCLE_DISTANCE := CHUNK_LENGTH * 2.0
 const LANE_WIDTH := 2.72
 const LANE_X := [-LANE_WIDTH, 0.0, LANE_WIDTH]
@@ -847,7 +847,8 @@ func _build_chunk(chunk: Node3D, challenge: float) -> void:
 		# A crossing may still appear here, but its type and distance are random.
 		if rng.randf() < 0.72:
 			var opening_crossing := "pedestrian" if rng.randf() < 0.5 else "rolling_stroller"
-			_add_obstacle(content, 1, -18.0 - rng.randf_range(0.0, 4.0), opening_crossing)
+			var opening_distance := rng.randf_range(13.0, 27.0)
+			_add_obstacle(content, 1, -opening_distance, opening_crossing)
 	else:
 		_build_wave_set(content, challenge, generation_index)
 
@@ -1107,7 +1108,7 @@ func _build_wave_set(parent: Node3D, challenge: float, seed_index: int) -> void:
 			attempts += 1
 		used_lanes.append(lane)
 		var kind := _random_obstacle_kind()
-		var z := -7.0 - float(wave) * 10.5 + rng.randf_range(-1.1, 1.1)
+		var z := -7.0 - float(wave) * 10.5 + rng.randf_range(-2.8, 2.8)
 		_add_obstacle(parent, lane, z, kind)
 		var coin_lane := (lane + rng.randi_range(1, 2)) % 3
 		_add_coin_line(parent, coin_lane, z - 2.0, rng.randi_range(3, 5))
@@ -1280,8 +1281,10 @@ func _build_rolling_stroller(parent: Node3D) -> void:
 	hood.height = 0.46
 	hood.radial_segments = 20
 	hood.rings = 12
-	var hood_node := _mesh(carriage, hood, canopy_material, Vector3(0.0, 0.91, 0.20))
-	hood_node.scale = Vector3(1.02, 0.76, 1.20)
+	# Lift and pull the canopy back so the infant's face and swaddled body
+	# remain clearly visible from the isometric gameplay camera.
+	var hood_node := _mesh(carriage, hood, canopy_material, Vector3(0.0, 1.13, 0.30))
+	hood_node.scale = Vector3(0.94, 0.58, 0.76)
 	_box(carriage, Vector3(0.50, 0.045, 0.055), Vector3(0.0, 0.80, -0.405), trim)
 	_box(carriage, Vector3(0.055, 0.82, 0.055), Vector3(-0.27, 0.43, 0.29), metal_frame, Vector3(-0.30, 0.0, -0.14))
 	_box(carriage, Vector3(0.055, 0.82, 0.055), Vector3(0.27, 0.43, 0.29), metal_frame, Vector3(-0.30, 0.0, 0.14))
@@ -1361,17 +1364,17 @@ func _build_rolling_stroller(parent: Node3D) -> void:
 	baby_head_mesh.height = 0.29
 	baby_head_mesh.radial_segments = 20
 	baby_head_mesh.rings = 12
-	var baby_head_node := _mesh(baby, baby_head_mesh, baby_skin, Vector3(0.0, 1.065, -0.245))
+	var baby_head_node := _mesh(baby, baby_head_mesh, baby_skin, Vector3(0.0, 1.105, -0.285))
 	baby_head_node.name = "BabyHead"
 	var bonnet_mesh := SphereMesh.new()
 	bonnet_mesh.radius = 0.16
 	bonnet_mesh.height = 0.18
 	bonnet_mesh.radial_segments = 18
 	bonnet_mesh.rings = 8
-	var bonnet_node := _mesh(baby, bonnet_mesh, baby_bonnet, Vector3(0.0, 1.145, -0.205))
+	var bonnet_node := _mesh(baby, bonnet_mesh, baby_bonnet, Vector3(0.0, 1.185, -0.245))
 	bonnet_node.name = "BabyBonnet"
 	bonnet_node.scale = Vector3(1.08, 0.62, 0.82)
-	var bonnet_rim := _box(baby, Vector3(0.22, 0.018, 0.025), Vector3(0.0, 1.075, -0.382), trim)
+	var bonnet_rim := _box(baby, Vector3(0.22, 0.018, 0.025), Vector3(0.0, 1.115, -0.422), trim)
 	bonnet_rim.name = "BabyBonnetRim"
 	var eye_mesh := SphereMesh.new()
 	eye_mesh.radius = 0.014
@@ -1379,7 +1382,7 @@ func _build_rolling_stroller(parent: Node3D) -> void:
 	eye_mesh.radial_segments = 8
 	eye_mesh.rings = 4
 	for eye_side in [-1.0, 1.0]:
-		var eye := _mesh(baby, eye_mesh, baby_detail, Vector3(eye_side * 0.047, 1.075, -0.376))
+		var eye := _mesh(baby, eye_mesh, baby_detail, Vector3(eye_side * 0.047, 1.115, -0.416))
 		eye.name = "BabyEye_%s" % str(eye_side)
 	for hand_side in [-1.0, 1.0]:
 		var hand_mesh := SphereMesh.new()

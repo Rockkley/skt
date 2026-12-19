@@ -171,8 +171,10 @@ func _build_environment() -> void:
 	sun.rotation_degrees = Vector3(-48.0, -34.0, 0.0)
 	sun.light_color = Color("#ffe0bb")
 	sun.light_energy = 1.15
-	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 42.0
+	# Directional shadow maps are a major mobile GPU cost. The street keeps
+	# its material depth cues on Android; desktop retains dynamic shadows.
+	sun.shadow_enabled = not OS.has_feature("mobile")
+	sun.directional_shadow_max_distance = 30.0 if OS.has_feature("mobile") else 42.0
 	add_child(sun)
 
 func _build_world() -> void:

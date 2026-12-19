@@ -40,6 +40,10 @@ func _run_runner_smoke() -> void:
 	var obstacle_records: Array = world.call("get_obstacle_records")
 	var coin_records: Array = world.call("get_coin_records")
 	var chunks: Array = world.get("chunks")
+	if chunks.size() != 5:
+		push_error("RUNNER_SMOKE_FAILED: mobile world chunk budget was not reduced to five active chunks")
+		quit(1)
+		return
 
 	if int(instance.get("next_super_jump_score")) != 20000:
 		push_error("RUNNER_SMOKE_FAILED: traversal cadence did not reset to 20000 on a new run")
@@ -69,7 +73,8 @@ func _run_runner_smoke() -> void:
 		push_error("RUNNER_SMOKE_FAILED: stroller lacks its infant, four wheels, cached animation or batched 24-spoke wheels")
 		quit(1)
 		return
-	if stroller_preview.get_node_or_null("WalkLeftLeg") != null or stroller_preview.get_node_or_null("Mother") != null or stroller_preview.find_child("Baby", true, false) == null:
+	var baby_head := stroller_preview.find_child("BabyHead", true, false) as MeshInstance3D
+	if stroller_preview.get_node_or_null("WalkLeftLeg") != null or stroller_preview.get_node_or_null("Mother") != null or stroller_preview.find_child("Baby", true, false) == null or baby_head == null:
 		push_error("RUNNER_SMOKE_FAILED: stroller model has no baby or still contains an attached adult")
 		quit(1)
 		return
