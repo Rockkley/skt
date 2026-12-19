@@ -841,6 +841,9 @@ func _run_runner_smoke() -> void:
 	second_global.z = -1.0 - second_rail.position.z
 	second_staircase.global_position = second_global
 	instance.set("lane_index", second_assist_lane)
+	var aligned_second_lane_x := float(staircase_world.get("LANE_X")[second_assist_lane])
+	instance.set("lane_position", aligned_second_lane_x)
+	skater.global_position.x = aligned_second_lane_x
 	instance.set("jump_active", false)
 	instance.set("jump_height", 0.0)
 	instance.set("invulnerability_timer", 0.0)
