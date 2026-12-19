@@ -1297,7 +1297,6 @@ func _build_overlay(title_text: String, subtitle_text: String, primary_text: Str
 
 	var spacer := Control.new()
 	spacer.custom_minimum_size = Vector2(0.0, 3.0 if is_leaderboard else 8.0)
-	spacer.custom_minimum_size = Vector2(0.0, 3.0 if is_leaderboard else 8.0)
 	column.add_child(spacer)
 
 	var primary := Button.new()
