@@ -412,9 +412,6 @@ func _request_trick(swipe_direction: int = 0) -> void:
 	if not jump_active and grind_timer <= 0.0:
 		_set_message("POP FIRST — THEN TRICK", 0.75)
 		return
-	if jump_active and jump_clock < 0.045:
-		_set_message("WAIT FOR POP", 0.24)
-		return
 	if trick_active:
 		return
 
@@ -610,7 +607,12 @@ func _mount_grind(rail: Node3D) -> void:
 func _update_trick(delta: float) -> void:
 	if not trick_active:
 		return
-	trick_clock += delta
+	# Accept trick input during Ollie anticipation, but start its animation
+	# clock at tail pop so the trick never spins while the board is still planted.
+	if jump_active and jump_clock < 0.0:
+		trick_clock = 0.0
+	else:
+		trick_clock += delta
 	skater.set("trick_clock", minf(trick_clock, TRICK_DURATION))
 	if trick_clock >= TRICK_DURATION:
 		# Sample the exact end pose before switching the trick off. The old code
