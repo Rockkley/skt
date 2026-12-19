@@ -856,7 +856,7 @@ func _apply_runner_animation_pose(delta: float) -> void:
 			hips_rotation.y = SKATE_STANCE_YAW * 0.72
 			left_thigh.y = -0.12
 			right_thigh.y = 0.10
-	elif not runner_grounded or preload_phase > 0.01:
+	elif (not runner_grounded or preload_phase > 0.01) and not trick_active:
 		# Ollie: visible squat, tail pop, front-foot slide, compact apex, catch and impact absorption.
 		hips_position.y = -0.30 * preload_phase + 0.025 * pop + 0.04 * landing
 		hips_rotation.x = 0.42 + 0.48 * preload_phase + 0.15 * air_arc - 0.12 * pop + 0.10 * landing
