@@ -1051,43 +1051,192 @@ func _build_ui() -> void:
 	distance_label = _label(hud_root, "0 m", Vector2(260.0, 94.0), Vector2(150.0, 42.0), 22, Color("#c9dfd9"), HORIZONTAL_ALIGNMENT_LEFT)
 	best_label = _label(hud_root, "BEST  0", Vector2(435.0, 94.0), Vector2(210.0, 42.0), 20, Color("#c4b4d9"), HORIZONTAL_ALIGNMENT_LEFT)
 	lives_label = _label(hud_root, "♥  ♥  ♥", Vector2(viewport.x - 205.0, 42.0), Vector2(118.0, 44.0), 25, Color("#f17c72"), HORIZONTAL_ALIGNMENT_CENTER)
-	var pause_button := _button(hud_root, "Ⅱ", Rect2(viewport.x - 78.0, 48.0, 58.0, 58.0), Color("#58697a"), 26, Callable(self, "_toggle_pause"))
+	_button(hud_root, "Ⅱ", Rect2(viewport.x - 78.0, 48.0, 58.0, 58.0), Color("#58697a"), 26, Callable(self, "_toggle_pause"))
 	state_label = _label(hud_root, "SPEED 45 KM/H", Vector2(650.0, 94.0), Vector2(maxf(130.0, viewport.x - 820.0), 42.0), 16, Color("#e2c7a7"), HORIZONTAL_ALIGNMENT_LEFT)
-
 	message_label = _label(hud_root, "", Vector2(viewport.x * 0.08, viewport.y * 0.27), Vector2(viewport.x * 0.84, 64.0), 30, Color("#fff1c8"), HORIZONTAL_ALIGNMENT_CENTER)
 	message_label.add_theme_color_override("font_shadow_color", Color(0.1, 0.04, 0.02, 0.8))
 	message_label.add_theme_constant_override("shadow_offset_x", 2)
 	message_label.add_theme_constant_override("shadow_offset_y", 3)
+	fps_label = _label(hud_root, "FPS: 60", Vector2(viewport.x - 150.0, viewport.y - 48.0), Vector2(126.0, 32.0), 16, Color("#c3d6cf"), HORIZONTAL_ALIGNMENT_RIGHT)
 
-	title_overlay = _build_overlay(
-		"NEON PUSH",
-		"ISOMETRIC SKATE RUNNER\n\nSwipe left / right to change one lane\nSwipe up to ollie\nSwipe down and hold to crouch · release to stand\nDiagonal swipe in the air to perform a trick",
-		"START RUN",
-		Callable(self, "_start_run"),
-		viewport
-	)
+	main_menu = MainMenuScene.instantiate() as Control
+	if main_menu == null:
+		push_error("MAIN_MENU_FAILED: res://scenes/main_menu.tscn did not instantiate")
+	else:
+		ui_root.add_child(main_menu)
+		main_menu.connect("new_game_requested", Callable(self, "_start_run"))
+		main_menu.connect("leaderboard_requested", Callable(self, "_show_leaderboard"))
+		main_menu.connect("customization_requested", Callable(self, "_show_customization"))
+		main_menu.connect("exit_requested", Callable(self, "_exit_game"))
+	title_overlay = main_menu
+
 	pause_overlay = _build_overlay(
-		"PAUSED",
-		"Take a breath. Your run is waiting.",
-		"RESUME",
-		Callable(self, "_resume_run"),
-		viewport,
-		"RESTART",
-		Callable(self, "_start_run")
+		"PAUSED", "Take a breath. Your run is waiting.", "RESUME",
+		Callable(self, "_resume_run"), viewport, "RESTART", Callable(self, "_start_run")
 	)
 	game_over_overlay = _build_overlay(
-		"SESSION WIPED",
-		"Your score: 0",
-		"RESTART",
-		Callable(self, "_start_run"),
-		viewport,
-		"MAIN MENU",
-		Callable(self, "_show_title")
+		"SESSION WIPED", "Your score: 0", "RESTART",
+		Callable(self, "_start_run"), viewport, "MAIN MENU", Callable(self, "_show_title")
 	)
-	title_overlay.visible = true
+	leaderboard_overlay = _build_overlay(
+		"LEADERBOARD", _format_leaderboard_text(), "BACK TO MENU",
+		Callable(self, "_show_title"), viewport
+	)
+	customization_overlay = _build_customization_overlay(viewport)
+
+	if is_instance_valid(title_overlay):
+		title_overlay.visible = true
+	pause_overlay.visible = false
+	game_over_overlay.visible = false
+	leaderboard_overlay.visible = false
+	customization_overlay.visible = false
+	hud_root.visible = false
+
+
+func _format_leaderboard_text() -> String:
+	var scores: Array = save_config.get_value("runner", "scores", [])
+	if scores.is_empty():
+		return "NO SCORES YET\n\nFinish a run to set the first record."
+	var rows: Array[String] = []
+	for index in range(mini(scores.size(), 10)):
+		rows.append("%02d     %06d" % [index + 1, int(scores[index])])
+	return "\n".join(rows)
+
+
+func _show_leaderboard() -> void:
+	game_state = "TITLE"
+	if is_instance_valid(title_overlay):
+		title_overlay.visible = false
+	if is_instance_valid(leaderboard_overlay):
+		var labels := leaderboard_overlay.find_children("*", "Label", true, false)
+		for label_value in labels:
+			var item := label_value as Label
+			if item.text != "LEADERBOARD":
+				item.text = _format_leaderboard_text()
+		leaderboard_overlay.visible = true
+	if is_instance_valid(customization_overlay):
+		customization_overlay.visible = false
 	pause_overlay.visible = false
 	game_over_overlay.visible = false
 	hud_root.visible = false
+
+
+func _show_customization() -> void:
+	game_state = "TITLE"
+	if is_instance_valid(title_overlay):
+		title_overlay.visible = false
+	if is_instance_valid(leaderboard_overlay):
+		leaderboard_overlay.visible = false
+	if is_instance_valid(customization_overlay):
+		customization_overlay.visible = true
+	pause_overlay.visible = false
+	game_over_overlay.visible = false
+	hud_root.visible = false
+	_apply_customization()
+
+
+func _build_customization_overlay(viewport: Vector2) -> Control:
+	var overlay := ColorRect.new()
+	overlay.name = "CustomizationOverlay"
+	overlay.color = Color(0.02, 0.03, 0.045, 0.88)
+	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	ui_root.add_child(overlay)
+
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	overlay.add_child(center)
+
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(viewport.x * 0.88, viewport.y * 0.82)
+	panel.add_theme_stylebox_override("panel", _panel_style(Color(0.07, 0.09, 0.12, 0.98), 24, 2, Color("#8aa99f")))
+	center.add_child(panel)
+
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 10)
+	panel.add_child(column)
+
+	var heading := Label.new()
+	heading.text = "SKATER CUSTOMIZATION"
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	heading.add_theme_font_size_override("font_size", 30)
+	heading.add_theme_color_override("font_color", Color("#f5ead8"))
+	column.add_child(heading)
+
+	hoodie_picker = _add_color_picker_row(column, "HOODIE / TOP", hoodie_tint)
+	hair_picker = _add_color_picker_row(column, "HAIR", hair_tint)
+	pants_picker = _add_color_picker_row(column, "PANTS", pants_tint)
+
+	var stance_row := HBoxContainer.new()
+	stance_row.add_theme_constant_override("separation", 12)
+	column.add_child(stance_row)
+	var stance_label := Label.new()
+	stance_label.text = "STANCE"
+	stance_label.custom_minimum_size = Vector2(150.0, 44.0)
+	stance_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	stance_label.add_theme_color_override("font_color", Color("#d8e2db"))
+	stance_row.add_child(stance_label)
+	stance_option = OptionButton.new()
+	stance_option.custom_minimum_size = Vector2(180.0, 44.0)
+	stance_option.add_item("REGULAR", 0)
+	stance_option.add_item("GOOFY", 1)
+	stance_option.select(1 if goofy_stance else 0)
+	stance_option.item_selected.connect(_on_stance_changed)
+	stance_row.add_child(stance_option)
+
+	var back := _button(column, "SAVE  /  BACK", Rect2(Vector2.ZERO, Vector2(0.0, 54.0)), Color("#4c9788"), 21, Callable(self, "_show_title"))
+	back.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return overlay
+
+
+func _add_color_picker_row(parent: VBoxContainer, caption: String, initial_color: Color) -> ColorPickerButton:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	parent.add_child(row)
+	var text_label := Label.new()
+	text_label.text = caption
+	text_label.custom_minimum_size = Vector2(150.0, 44.0)
+	text_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	text_label.add_theme_color_override("font_color", Color("#d8e2db"))
+	row.add_child(text_label)
+	var picker := ColorPickerButton.new()
+	picker.color = initial_color
+	picker.custom_minimum_size = Vector2(180.0, 44.0)
+	picker.color_changed.connect(_on_customization_changed)
+	row.add_child(picker)
+	return picker
+
+
+func _on_customization_changed(_color: Color) -> void:
+	_apply_customization()
+
+
+func _on_stance_changed(index: int) -> void:
+	goofy_stance = index == 1
+	_apply_customization()
+
+
+func _apply_customization() -> void:
+	if is_instance_valid(hoodie_picker):
+		hoodie_tint = hoodie_picker.color
+	if is_instance_valid(hair_picker):
+		hair_tint = hair_picker.color
+	if is_instance_valid(pants_picker):
+		pants_tint = pants_picker.color
+	if is_instance_valid(stance_option):
+		goofy_stance = stance_option.selected == 1
+	save_config.set_value("customization", "hoodie", hoodie_tint)
+	save_config.set_value("customization", "hair", hair_tint)
+	save_config.set_value("customization", "pants", pants_tint)
+	save_config.set_value("customization", "goofy", goofy_stance)
+	save_config.save("user://neon_push_runner.cfg")
+	if is_instance_valid(skater):
+		skater.call("apply_runner_customization", hoodie_tint, hair_tint, pants_tint, goofy_stance)
+
+
+func _exit_game() -> void:
+	get_tree().quit()
+
 
 func _build_overlay(title_text: String, subtitle_text: String, primary_text: String, primary_action: Callable, viewport: Vector2, secondary_text: String = "", secondary_action: Callable = Callable()) -> Control:
 	var overlay := ColorRect.new()
