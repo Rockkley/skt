@@ -1139,8 +1139,9 @@ func _run_runner_smoke() -> void:
 	instance.call("_check_obstacles")
 	var tested_ramp_height := float(ramp_test_node.get_meta("ramp_height", 0.0))
 	var expected_ramp_apex := 0.94 + tested_ramp_height
-	var expected_ramp_speed := sqrt(2.0 * float(instance.get("RUNNER_GRAVITY")) * expected_ramp_apex)
-	var expected_ramp_duration := 2.0 * expected_ramp_speed / float(instance.get("RUNNER_GRAVITY"))
+	var expected_runner_gravity := (8.0 * 0.94) / (0.72 * 0.72)
+	var expected_ramp_speed := sqrt(2.0 * expected_runner_gravity * expected_ramp_apex)
+	var expected_ramp_duration := 2.0 * expected_ramp_speed / expected_runner_gravity
 	if not bool(instance.get("jump_active")) or not bool(instance.get("jump_ballistic")) or absf(float(instance.get("active_jump_duration")) - expected_ramp_duration) > 0.001 or absf(float(instance.get("active_jump_height")) - expected_ramp_apex) > 0.001 or tested_ramp_height <= 0.0 or float(instance.get("ramp_approach_clock")) <= 0.0 or absf(float(instance.get("active_ramp_yaw"))) < deg_to_rad(10.0) or float(instance.get("slide_pose")) > 0.01 or bool(instance.get("slide_held")):
 		push_error("RUNNER_SMOKE_FAILED: approaching ramp did not initiate a diagonal Ollie before passing through it")
 		quit(1)
