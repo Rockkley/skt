@@ -208,7 +208,9 @@ func _build_skater() -> void:
 	# authored skate clips onto the visible production skeleton. Only the
 	# free-skate physics controller is disabled in runner mode.
 	skater.set_process(true)
-	skater.collision_layer = 0
+	# Area3D sensors on moving obstacles detect this body. The runner still
+	# owns movement; mask 0 prevents physics from fighting the lane controller.
+	skater.collision_layer = 2
 	skater.collision_mask = 0
 	skater.position = Vector3.ZERO
 	skater_visual = skater.get("skater_visual") as Node3D
@@ -232,6 +234,8 @@ func _build_camera() -> void:
 	camera.current = true
 
 func _process(delta: float) -> void:
+	if is_instance_valid(skater) and skater.global_position.y < -5.0:
+		_recover_runner_skater_from_void()
 	if game_state != "RUNNING":
 		return
 
@@ -261,6 +265,37 @@ func _process(delta: float) -> void:
 	_check_coins()
 	_update_camera(delta)
 	_update_hud()
+
+func _recover_runner_skater_from_void() -> void:
+	if not is_instance_valid(skater) or skater.global_position.y >= -5.0:
+		return
+	# Reuse the ragdoll-aware reset path, which stops PhysicalBoneSimulator3D.
+	skater.call("_respawn")
+	skater.set_physics_process(false)
+	skater.collision_layer = 2
+	skater.collision_mask = 0
+	skater.set("runner_mode_active", true)
+	skater.global_position = to_global(runner_checkpoint_position)
+	skater.velocity = Vector3.ZERO
+	skater.set("trick_active", false)
+	skater.set("runner_trick_catch_locked", false)
+	skater.set("grinding", false)
+	jump_active = false
+	jump_clock = 0.0
+	jump_height = 0.0
+	jump_ballistic = false
+	jump_velocity_y = 0.0
+	trick_active = false
+	trick_clock = 0.0
+	current_trick_duration = TRICK_DURATION
+	grind_timer = 0.0
+	grind_exit_timer = 0.0
+	if game_state == "RUNNING":
+		invulnerability_timer = maxf(invulnerability_timer, 1.5)
+		_set_message("BACK ON THE STREET", 1.0)
+	else:
+		_game_over()
+
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventKey:
@@ -1119,7 +1154,7 @@ func _start_run() -> void:
 	if is_instance_valid(skater):
 		skater.call("_reset_run")
 		skater.set_physics_process(false)
-		skater.collision_layer = 0
+		skater.collision_layer = 2
 		skater.collision_mask = 0
 		skater.set("runner_mode_active", true)
 		skater.set("runner_grounded", true)
@@ -1144,6 +1179,10 @@ func _start_run() -> void:
 	tile_haptic_clock = 0.0
 	active_jump_duration = JUMP_DURATION
 	active_jump_height = JUMP_HEIGHT
+	jump_ballistic = false
+	jump_velocity_y = 0.0
+	current_trick_duration = TRICK_DURATION
+	runner_checkpoint_position = Vector3.ZERO
 	lane_index = 1
 	lane_position = 0.0
 	lane_bank = 0.0
@@ -1152,6 +1191,7 @@ func _start_run() -> void:
 	lane_transition_clock = LANE_SHIFT_DURATION
 	lane_transition_direction = 0.0
 	lane_transition_initial_bank = 0.0
+	lane_turn_yaw = 0.0
 	active_ramp_yaw = 0.0
 	ramp_approach_clock = 0.0
 	scroll_speed = BASE_SPEED
@@ -1165,6 +1205,8 @@ func _start_run() -> void:
 	jump_active = false
 	jump_clock = 0.0
 	jump_height = 0.0
+	jump_ballistic = false
+	jump_velocity_y = 0.0
 	ground_height_offset = 0.0
 	skater.set("runner_jump_preload", 0.0)
 	skater.set("runner_jump_pop", 0.0)
@@ -1189,6 +1231,7 @@ func _start_run() -> void:
 	touch_slide_active = false
 	trick_active = false
 	trick_clock = 0.0
+	current_trick_duration = TRICK_DURATION
 	trick_points = 0
 	combo_points = 0
 	combo_count = 0
