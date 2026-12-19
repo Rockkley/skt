@@ -246,6 +246,7 @@ func _build_skater() -> void:
 	skater.set("pushing_requested", false)
 	skater.set("air_duration_estimate", JUMP_DURATION)
 	skater.call("apply_runner_customization", hoodie_tint, hair_tint, pants_tint, goofy_stance)
+	skater.call("apply_runner_customization", hoodie_tint, hair_tint, pants_tint, goofy_stance)
 
 func _build_camera() -> void:
 	camera = Camera3D.new()
@@ -1501,6 +1502,8 @@ func _start_run() -> void:
 	game_over_overlay.visible = false
 	leaderboard_overlay.visible = false
 	customization_overlay.visible = false
+	leaderboard_overlay.visible = false
+	customization_overlay.visible = false
 	game_over_sequence_active = false
 	if is_instance_valid(wipeout_layer):
 		wipeout_layer.queue_free()
@@ -1607,7 +1610,7 @@ func _show_wipeout_feedback() -> void:
 
 	var stamp := Label.new()
 	stamp.text = "NEON PUSH  /  INCIDENT REPORT"
-	stamp.position = Vector2(24.0, viewport.y * 0.90)
+	stamp.position = Vector2(24.0, viewport.y * 0.94)
 	stamp.size = Vector2(viewport.x - 48.0, 28.0)
 	stamp.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	stamp.add_theme_font_size_override("font_size", 13)
@@ -1617,7 +1620,7 @@ func _show_wipeout_feedback() -> void:
 
 	var stats := Label.new()
 	stats.text = "SCORE  %06d     DISTANCE  %d m     COINS  %d" % [score, int(distance_m), coins]
-	stats.position = Vector2(viewport.x * 0.06, viewport.y * 0.70)
+	stats.position = Vector2(viewport.x * 0.06, viewport.y * 0.69)
 	stats.size = Vector2(viewport.x * 0.88, 34.0)
 	stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	stats.add_theme_font_size_override("font_size", 17)
@@ -1625,7 +1628,7 @@ func _show_wipeout_feedback() -> void:
 	root.add_child(stats)
 
 	var action_row := HBoxContainer.new()
-	action_row.position = Vector2(viewport.x * 0.12, viewport.y * 0.78)
+	action_row.position = Vector2(viewport.x * 0.12, viewport.y * 0.79)
 	action_row.size = Vector2(viewport.x * 0.76, 56.0)
 	action_row.add_theme_constant_override("separation", 18)
 	root.add_child(action_row)
