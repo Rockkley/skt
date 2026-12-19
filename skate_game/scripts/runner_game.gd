@@ -95,6 +95,7 @@ var message_timer := 0.0
 
 var ui_root: Control
 var hud_root: Control
+var main_menu: Control
 var title_overlay: Control
 var pause_overlay: Control
 var game_over_overlay: Control
@@ -1185,8 +1186,14 @@ func _build_customization_overlay(viewport: Vector2) -> Control:
 	stance_option.item_selected.connect(_on_stance_changed)
 	stance_row.add_child(stance_option)
 
-	var back := _button(column, "SAVE  /  BACK", Rect2(Vector2.ZERO, Vector2(0.0, 54.0)), Color("#4c9788"), 21, Callable(self, "_show_title"))
+	var back := Button.new()
+	back.text = "SAVE  /  BACK"
+	back.custom_minimum_size = Vector2(0.0, 48.0)
 	back.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	back.add_theme_font_size_override("font_size", 20)
+	_style_button(back, Color("#4c9788"))
+	back.pressed.connect(Callable(self, "_show_title"))
+	column.add_child(back)
 	return overlay
 
 
