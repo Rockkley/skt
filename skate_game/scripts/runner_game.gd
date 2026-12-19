@@ -458,11 +458,12 @@ func _request_jump(force_stairs: bool = false, ramp_height: float = 0.0) -> void
 	elif ramp_height > 0.0:
 		# Preserve the standard Ollie as the base jump, then add the vertical
 		# velocity needed to climb the ramp's measured rise.
-		var base_vertical_speed := sqrt(2.0 * RUNNER_GRAVITY * JUMP_HEIGHT)
-		var ramp_vertical_speed := sqrt(2.0 * RUNNER_GRAVITY * ramp_height)
-		jump_velocity_y = base_vertical_speed + ramp_vertical_speed
+		var total_jump_height := JUMP_HEIGHT + ramp_height
+		# Energy is additive in height: v²/(2g) = base Ollie rise + ramp rise.
+		# This avoids incorrectly summing two velocities and over-launching the rider.
+		jump_velocity_y = sqrt(2.0 * RUNNER_GRAVITY * total_jump_height)
 		active_jump_duration = 2.0 * jump_velocity_y / RUNNER_GRAVITY
-		active_jump_height = jump_velocity_y * jump_velocity_y / (2.0 * RUNNER_GRAVITY)
+		active_jump_height = total_jump_height
 		jump_ballistic = true
 	else:
 		active_jump_duration = JUMP_DURATION
