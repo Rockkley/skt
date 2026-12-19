@@ -3,6 +3,16 @@ extends SceneTree
 func _initialize() -> void:
 	call_deferred("_run_runner_smoke")
 
+func _attach_test_rail_visual(rail_root: Node3D) -> void:
+	var rail_mesh := BoxMesh.new()
+	rail_mesh.size = Vector3(0.12, 0.12, 4.0)
+	var rail_visual := MeshInstance3D.new()
+	rail_visual.name = "TestRailVisual"
+	rail_visual.mesh = rail_mesh
+	rail_visual.position = Vector3(0.0, 0.48, -0.10)
+	rail_root.add_child(rail_visual)
+
+
 func _run_runner_smoke() -> void:
 	var packed := load("res://scenes/main.tscn") as PackedScene
 	if packed == null:
@@ -976,6 +986,7 @@ func _run_runner_smoke() -> void:
 	var fake_rail := Node3D.new()
 	fake_rail.position = Vector3(0.0, 0.0, 0.0)
 	instance.add_child(fake_rail)
+	_attach_test_rail_visual(fake_rail)
 	var mutable_obstacles: Array = world.call("get_obstacle_records")
 	mutable_obstacles.append({"node": fake_rail, "chunk": world, "lane": 1, "kind": "rail"})
 	instance.call("_check_obstacles")
@@ -1008,6 +1019,7 @@ func _run_runner_smoke() -> void:
 	var high_rail := Node3D.new()
 	high_rail.position = Vector3(0.0, 0.0, 0.0)
 	instance.add_child(high_rail)
+	_attach_test_rail_visual(high_rail)
 	mutable_obstacles.append({"node": high_rail, "chunk": world, "lane": 1, "kind": "rail"})
 	instance.set("jump_active", true)
 	instance.set("jump_height", 1.60)
@@ -1021,6 +1033,7 @@ func _run_runner_smoke() -> void:
 	var low_rail := Node3D.new()
 	low_rail.position = Vector3(0.0, 0.0, 0.0)
 	instance.add_child(low_rail)
+	_attach_test_rail_visual(low_rail)
 	mutable_obstacles.append({"node": low_rail, "chunk": world, "lane": 1, "kind": "rail"})
 	instance.set("jump_active", true)
 	instance.set("jump_height", 0.05)
