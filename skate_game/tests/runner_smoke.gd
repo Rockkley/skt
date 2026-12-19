@@ -299,6 +299,22 @@ func _run_runner_smoke() -> void:
 		push_error("RUNNER_SMOKE_FAILED: directional shadows are disabled")
 		quit(1)
 		return
+	var runner_sun := directional_lights[0] as DirectionalLight3D
+	if runner_sun.directional_shadow_mode != DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS or not runner_sun.directional_shadow_blend_splits or runner_sun.directional_shadow_pancake_size > 10.0 or runner_sun.shadow_normal_bias > 1.2:
+		push_error("RUNNER_SMOKE_FAILED: directional shadows still use the single-map setup or unstable bias settings")
+		quit(1)
+		return
+
+	# The district panel must run along the side façade and stay out of the
+	# sidewalk's walking width, rather than spanning it crosswise.
+	var first_chunk_for_landmark := chunks[0] as Node3D
+	var facade_landmark := first_chunk_for_landmark.find_child("Landmark_LeftFacade", true, false) as Node3D
+	var landmark_panel := facade_landmark.find_child("LandmarkWallPanel", true, false) as MeshInstance3D if facade_landmark != null else null
+	var landmark_box := landmark_panel.mesh as BoxMesh if landmark_panel != null else null
+	if facade_landmark == null or landmark_box == null or absf(facade_landmark.rotation.y + PI * 0.5) > 0.02 or landmark_box.size.z > 0.35 or landmark_box.size.x < 3.5:
+		push_error("RUNNER_SMOKE_FAILED: district landmark wall still blocks the left sidewalk instead of following the side façade")
+		quit(1)
+		return
 
 	# Verify small fixed props and moving pedestrians/strollers use real
 	# shadow-casting meshes rather than transparent ground patches.
@@ -356,6 +372,10 @@ func _run_runner_smoke() -> void:
 	for surface_material in visible_surface_materials:
 		if surface_material == null or surface_material.albedo_texture == null or surface_material.albedo_texture.get_width() < 384:
 			push_error("RUNNER_SMOKE_FAILED: a live road/sidewalk surface is missing its high-resolution texture")
+			quit(1)
+			return
+		if surface_material.texture_filter != BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC or not surface_material.albedo_texture.get_image().has_mipmaps():
+			push_error("RUNNER_SMOKE_FAILED: road/sidewalk texture is missing mipmapped anisotropic filtering")
 			quit(1)
 			return
 	var concrete_image := road_concrete.albedo_texture.get_image()

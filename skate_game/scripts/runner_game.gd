@@ -171,13 +171,17 @@ func _build_environment() -> void:
 	sun.rotation_degrees = Vector3(-48.0, -34.0, 0.0)
 	sun.light_color = Color("#ffe0bb")
 	sun.light_energy = 1.15
-	# Restore dynamic shadows on Android with one orthogonal shadow map.
-	# It is cheaper than split shadow cascades and keeps the useful near-street
-	# contact shadows inside a deliberately limited distance.
+	# Two shadow cascades keep near-ground shadows stable on mobile instead
+	# of stretching one orthogonal map over the complete visible street.
 	sun.shadow_enabled = true
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if OS.has_feature("mobile") else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	sun.directional_shadow_max_distance = 34.0 if OS.has_feature("mobile") else 42.0
-	sun.directional_shadow_fade_start = 0.88
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_max_distance = 30.0 if OS.has_feature("mobile") else 42.0
+	sun.directional_shadow_split_1 = 0.28
+	sun.directional_shadow_blend_splits = true
+	sun.directional_shadow_pancake_size = 8.0
+	sun.directional_shadow_fade_start = 0.92
+	sun.shadow_bias = 0.08
+	sun.shadow_normal_bias = 1.0
 	add_child(sun)
 
 func _build_world() -> void:

@@ -613,13 +613,13 @@ func _build_materials() -> void:
 	# These large surfaces use full PBR maps while keeping their authored
 	# triplanar projection and per-surface UV scale. Height parallax stays off:
 	# it distorts long slabs and makes the texture swim at grazing angles.
-	_apply_pbr_maps(asphalt, asphalt.albedo_texture, 0.91, 2.7, 0.72)
-	_apply_pbr_maps(sidewalk, sidewalk.albedo_texture, 0.94, 2.2, 0.62)
-	_apply_pbr_maps(pavers, pavers.albedo_texture, 0.92, 2.5, 0.68)
-	_apply_pbr_maps(plaza_surface, plaza_surface.albedo_texture, 0.90, 2.4, 0.66)
-	_apply_pbr_maps(skatepark_surface, skatepark_surface.albedo_texture, 0.88, 2.7, 0.70)
-	_apply_pbr_maps(concrete, concrete.albedo_texture, 0.93, 2.5, 0.66)
-	_apply_pbr_maps(brick, brick.albedo_texture, 0.95, 3.0, 0.78)
+	_apply_pbr_maps(asphalt, asphalt.albedo_texture, 0.91, 2.7, 0.40)
+	_apply_pbr_maps(sidewalk, sidewalk.albedo_texture, 0.94, 2.2, 0.34)
+	_apply_pbr_maps(pavers, pavers.albedo_texture, 0.92, 2.5, 0.38)
+	_apply_pbr_maps(plaza_surface, plaza_surface.albedo_texture, 0.90, 2.4, 0.34)
+	_apply_pbr_maps(skatepark_surface, skatepark_surface.albedo_texture, 0.88, 2.7, 0.40)
+	_apply_pbr_maps(concrete, concrete.albedo_texture, 0.93, 2.5, 0.34)
+	_apply_pbr_maps(brick, brick.albedo_texture, 0.95, 3.0, 0.48)
 	glass_a = _mat(Color("#35596a"), 0.32, 0.22, Color("#3c91aa"), 0.20)
 	glass_b = _mat(Color("#e3b779"), 0.30, 0.08, Color("#e3b779"), 0.22)
 	metal = _mat(Color("#35414a"), 0.34, 0.78)
@@ -663,6 +663,7 @@ func _build_building_facade_texture(theme: int) -> Texture2D:
 			if seam:
 				pixel = base.darkened(0.34 + absf(n) * 0.12)
 			image.set_pixel(x, y, pixel)
+	image.generate_mipmaps()
 	return ImageTexture.create_from_image(image)
 
 
@@ -703,6 +704,7 @@ func _noise_texture(seed_value: int, low_color: Color, high_color: Color, size: 
 			var value := clampf(0.5 + noise.get_noise_2d(float(x), float(y)) * 0.36, 0.0, 1.0)
 			var grain := sin(float(x) * 2.31 + float(y) * 5.17) * 0.025
 			image.set_pixel(x, y, low_color.lerp(high_color, clampf(value + grain, 0.0, 1.0)))
+	image.generate_mipmaps()
 	return ImageTexture.create_from_image(image)
 
 func _build_asphalt_texture(size: int = 384) -> Texture2D:
@@ -736,6 +738,7 @@ func _build_asphalt_texture(size: int = 384) -> Texture2D:
 			elif stones > 0.66:
 				color = color.lightened(0.18)
 			image.set_pixel(x, y, color)
+	image.generate_mipmaps()
 	return ImageTexture.create_from_image(image)
 
 
@@ -773,6 +776,7 @@ func _build_worn_concrete_texture(size: int, seed_value: int, tile_pattern: bool
 			elif grain > 0.58:
 				color = color.lightened(0.10)
 			image.set_pixel(x, y, color)
+	image.generate_mipmaps()
 	return ImageTexture.create_from_image(image)
 
 
@@ -792,40 +796,53 @@ func _brick_texture() -> Texture2D:
 			else:
 				var variation := clampf(0.5 + noise.get_noise_2d(float(x), float(y)) * 0.24, 0.0, 1.0)
 				image.set_pixel(x, y, Color("#754b40").lerp(Color("#c08068"), variation))
+	image.generate_mipmaps()
 	return ImageTexture.create_from_image(image)
 
 func _build_landmark_set(parent: Node3D, block_id: int) -> void:
 	var district := _district_for_generation(block_id)
 	var accent: Material = [coral, teal, violet, gold][district]
+	var facade_x := float(parent.get_meta("building_inner_left_x", -10.5))
+	var landmark := Node3D.new()
+	landmark.name = "Landmark_LeftFacade"
+	# Attach the panel to the left side elevation. Its long X dimension becomes
+	# street-aligned Z after rotation, so it no longer spans the sidewalk.
+	landmark.position = Vector3(facade_x + 0.09, 0.0, -18.0)
+	landmark.rotation.y = -PI * 0.5
+	parent.add_child(landmark)
+
 	match district:
 		0:
-			var frontage_x := -7.1
-			_box(parent, Vector3(3.8, 3.6, 0.30), Vector3(frontage_x, 1.72, -18.0), brick)
-			_box(parent, Vector3(3.2, 1.35, 0.08), Vector3(frontage_x, 1.35, -17.78), glass_a)
-			_box(parent, Vector3(4.1, 0.18, 0.98), Vector3(frontage_x, 2.62, -17.30), accent)
+			var brick_panel := _box(landmark, Vector3(3.8, 3.6, 0.18), Vector3.ZERO, brick)
+			brick_panel.name = "LandmarkWallPanel"
+			_box(landmark, Vector3(3.2, 1.35, 0.045), Vector3(0.0, 1.35, -0.11), glass_a)
+			_box(landmark, Vector3(4.1, 0.18, 0.34), Vector3(0.0, 2.62, -0.22), accent)
 			for stripe in range(8):
-				var stripe_x := frontage_x - 1.65 + float(stripe) * 0.47
-				_box(parent, Vector3(0.20, 0.18, 1.0), Vector3(stripe_x, 2.63, -17.28), coral if stripe % 2 == 0 else gold)
-			_box(parent, Vector3(3.4, 0.12, 0.12), Vector3(frontage_x, 2.03, -17.72), metal)
+				var stripe_x := -1.65 + float(stripe) * 0.47
+				_box(landmark, Vector3(0.20, 0.18, 0.32), Vector3(stripe_x, 2.63, -0.22), coral if stripe % 2 == 0 else gold)
+			_box(landmark, Vector3(3.4, 0.12, 0.08), Vector3(0.0, 2.03, -0.14), metal)
 			for level in range(2):
 				for balcony_post in [-0.72, 0.0, 0.72]:
-					_box(parent, Vector3(0.05, 0.55, 0.05), Vector3(frontage_x + balcony_post, 3.25 + float(level) * 0.55, -17.42), metal)
+					_box(landmark, Vector3(0.05, 0.55, 0.05), Vector3(balcony_post, 3.25 + float(level) * 0.55, -0.13), metal)
 		1:
-			var market_x := -7.0
-			_box(parent, Vector3(3.8, 3.5, 0.28), Vector3(market_x, 1.68, -18.0), brick)
-			_box(parent, Vector3(3.5, 1.1, 0.08), Vector3(market_x, 1.4, -17.80), glass_b)
-			_box(parent, Vector3(4.2, 0.16, 0.96), Vector3(market_x, 2.48, -17.32), gold)
+			var market_panel := _box(landmark, Vector3(3.8, 3.5, 0.18), Vector3.ZERO, brick)
+			market_panel.name = "LandmarkWallPanel"
+			_box(landmark, Vector3(3.5, 1.1, 0.045), Vector3(0.0, 1.4, -0.11), glass_b)
+			_box(landmark, Vector3(4.2, 0.16, 0.30), Vector3(0.0, 2.48, -0.19), gold)
 			for stripe in range(7):
-				_box(parent, Vector3(0.32, 0.13, 0.98), Vector3(market_x - 1.55 + float(stripe) * 0.52, 2.50, -17.26), coral if stripe % 2 == 0 else teal)
+				_box(landmark, Vector3(0.32, 0.13, 0.28), Vector3(-1.55 + float(stripe) * 0.52, 2.50, -0.19), coral if stripe % 2 == 0 else teal)
 			for crate_index in range(4):
-				var crate_x := -8.3 + float(crate_index % 2) * 0.58
-				var crate_z := -12.2 - float(crate_index / 2) * 0.58
-				_box(parent, Vector3(0.52, 0.48, 0.5), Vector3(crate_x, 0.24, crate_z), brick if crate_index % 2 == 0 else gold)
+				var crate_x := -1.15 + float(crate_index % 2) * 0.58
+				var crate_z := -0.32 - float(crate_index / 2) * 0.58
+				_box(landmark, Vector3(0.52, 0.48, 0.40), Vector3(crate_x, 0.24, crate_z), brick if crate_index % 2 == 0 else gold)
 		2:
-			var plaza_x := -7.0
-			_box(parent, Vector3(3.8, 3.8, 0.3), Vector3(plaza_x, 1.82, -18.0), concrete)
-			for trim in range(4):
-				_box(parent, Vector3(3.9, 0.09, 0.12), Vector3(plaza_x, 0.75 + float(trim) * 0.78, -17.78), curb)
+			var plaza_panel := _box(landmark, Vector3(3.8, 3.8, 0.18), Vector3.ZERO, concrete)
+			plaza_panel.name = "LandmarkWallPanel"
+			for trim_index in range(4):
+				_box(landmark, Vector3(3.9, 0.09, 0.045), Vector3(0.0, 0.75 + float(trim_index) * 0.78, -0.12), curb)
+			# Keep the fountain/sculpture in the open central-right plaza area.
+			_cylinder(parent, 0.78, 0.42, Vector3(5.9, 0.20, -25.0), metal)
+			_cylinder(parent, 0.62, 0.18, Vector3(5.9, 0.48, -25.0), glass_a)
 			_cylinder(parent, 0.14, 2.7, Vector3(6.8, 1.28, -17.0), brick)
 			var canopy := SphereMesh.new()
 			canopy.radius = 0.82
@@ -833,12 +850,11 @@ func _build_landmark_set(parent: Node3D, block_id: int) -> void:
 			canopy.radial_segments = 12
 			canopy.rings = 7
 			_mesh(parent, canopy, teal, Vector3(6.8, 3.0, -17.0))
-			_cylinder(parent, 0.78, 0.42, Vector3(5.9, 0.20, -25.0), metal)
-			_cylinder(parent, 0.62, 0.18, Vector3(5.9, 0.48, -25.0), glass_a)
 		_:
-			_box(parent, Vector3(4.1, 2.2, 0.30), Vector3(-7.0, 1.05, -18.0), skatepark_surface)
+			var skatepark_panel := _box(landmark, Vector3(4.1, 2.2, 0.18), Vector3.ZERO, skatepark_surface)
+			skatepark_panel.name = "LandmarkWallPanel"
 			for line in range(7):
-				_box(parent, Vector3(3.8, 0.035, 0.05), Vector3(-7.0, 0.35 + float(line) * 0.28, -17.78), metal)
+				_box(landmark, Vector3(3.8, 0.035, 0.035), Vector3(0.0, 0.35 + float(line) * 0.28, -0.12), metal)
 			for rail_x in [5.8, 6.8, 7.8]:
 				_cylinder(parent, 0.055, 2.7, Vector3(rail_x, 1.25, -18.0), metal)
 			_box(parent, Vector3(2.2, 0.12, 0.26), Vector3(6.8, 2.55, -18.0), coral)
@@ -848,6 +864,7 @@ func _mat(color: Color, roughness: float = 0.8, metallic_value: float = 0.0, emi
 	material.albedo_color = color
 	material.roughness = roughness
 	material.metallic = metallic_value
+	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	if micro_grain_texture != null:
 		material.albedo_texture = micro_grain_texture
 		material.uv1_triplanar = true
@@ -879,16 +896,19 @@ func _apply_pbr_maps(
 		for px in range(256):
 			var sample := source_image.get_pixel(px, py)
 			var luminance := sample.r * 0.299 + sample.g * 0.587 + sample.b * 0.114
-			var micro := sin(float(px) * 0.19 + float(py) * 0.11) * 0.025
-			var height_value := clampf(0.5 + (luminance - 0.5) * 1.55 + micro, 0.0, 1.0)
+			var micro := sin(float(px) * 0.19 + float(py) * 0.11) * 0.008
+			var height_value := clampf(0.5 + (luminance - 0.5) * 1.15 + micro, 0.0, 1.0)
 			var roughness_value := clampf(roughness_base + (1.0 - luminance) * 0.09 + absf(micro), 0.35, 1.0)
 			height_image.set_pixel(px, py, Color(height_value, height_value, height_value, 1.0))
 			roughness_image.set_pixel(px, py, Color(roughness_value, roughness_value, roughness_value, 1.0))
 	var normal_image := height_image.duplicate() as Image
 	normal_image.bump_map_to_normal_map(normal_strength)
+	normal_image.generate_mipmaps(true)
+	height_image.generate_mipmaps()
+	roughness_image.generate_mipmaps()
 	material.normal_enabled = true
 	material.normal_texture = ImageTexture.create_from_image(normal_image)
-	material.normal_scale = clampf(normal_strength, 0.35, 1.0)
+	material.normal_scale = clampf(normal_strength, 0.18, 0.62)
 	material.roughness_texture = ImageTexture.create_from_image(roughness_image)
 	# Keep the generated height map available for future close-up material work,
 	# but do not apply parallax to the large road slabs. A multi-unit height
