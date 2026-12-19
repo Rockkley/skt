@@ -248,7 +248,7 @@ func _run_runner_smoke() -> void:
 			return
 		var entrance_side := -1.0 if entrance_name.ends_with("Left") else 1.0
 		var facade_key := "building_inner_left_x" if entrance_side < 0.0 else "building_inner_right_x"
-		var facade_x := float((chunks[0] as Node3D).get_meta(facade_key))
+		var facade_x := float(entrance.get_parent().get_meta(facade_key))
 		if absf(absf(entrance.rotation.y) - PI * 0.5) > 0.02 or absf(entrance.scale.z - 0.68) > 0.01:
 			push_error("RUNNER_SMOKE_FAILED: shop entrance is not turned 90 degrees and flattened against the side façade")
 			quit(1)
@@ -331,6 +331,7 @@ func _run_runner_smoke() -> void:
 				push_error("RUNNER_SMOKE_FAILED: batched prop mesh lost real shadow casting: " + probe_kind)
 				quit(1)
 				return
+	world.call("_remove_chunk_records", shadow_probe_parent)
 	shadow_probe_parent.queue_free()
 
 	# The fallen bin's body axis must point across X, not along the road's Z direction.
