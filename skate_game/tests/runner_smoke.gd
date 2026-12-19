@@ -1258,6 +1258,30 @@ func _run_runner_smoke() -> void:
 		push_error("RUNNER_SMOKE_FAILED: grounded rider pose stayed static instead of subtly swaying")
 		quit(1)
 		return
+	# Force a recycle and verify the segment stays hidden until staged preparation completes.
+	var recycle_probe := chunks[0] as Node3D
+	var generation_before_recycle := int(world.get("generation_index"))
+	recycle_probe.position.z = 73.0
+	world.call("advance", 0.0, 0.0, 0.0)
+	if recycle_probe.visible:
+		push_error("RUNNER_SMOKE_FAILED: recycled chunk was not hidden during staged generation")
+		quit(1)
+		return
+	var stream_frames := 0
+	while not recycle_probe.visible and stream_frames < 90:
+		await process_frame
+		stream_frames += 1
+	if not recycle_probe.visible or int(world.get("generation_index")) != generation_before_recycle + 1:
+		push_error("RUNNER_SMOKE_FAILED: incremental chunk build did not complete")
+		quit(1)
+		return
+	var recycled_content := recycle_probe.get_node_or_null("Content") as Node3D
+	if recycled_content == null or recycled_content.get_node_or_null("MainRoadSurface") == null or recycled_content.get_node_or_null("RoadSurfaceDetails") == null or recycled_content.find_child("BuildingFacade_Left", true, false) == null:
+		push_error("RUNNER_SMOKE_FAILED: chunk was revealed before all geometry stages completed")
+		quit(1)
+		return
+	print("RUNNER_STREAMING_OK: prepared chunk in %d frames with cached facade PBR resources" % stream_frames)
+
 	print("RUNNER_SMOKE_OK: smooth lane transitions, grounded riding sway, compact downward arms, board restoration after wipeout, stair traversal, Ollie, boardslide and wipeout sequence")
 	quit(0)
 
