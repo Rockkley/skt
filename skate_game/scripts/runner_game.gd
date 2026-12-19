@@ -780,25 +780,42 @@ func _check_obstacles() -> void:
 			if z > trigger_range:
 				obstacle.set_meta("resolved", true)
 				continue
-			if z < -trigger_range or int(record.get("lane", 1)) != lane_index:
+			if z < -trigger_range:
+				obstacle.set_meta("resolved", true)
 				continue
-			obstacle.set_meta("resolved", true)
-			if not jump_active and grind_timer <= 0.0 and slide_pose < 0.25:
+			if int(record.get("lane", 1)) != lane_index:
+				continue
+			# If already airborne, the active Ollie owns this approach. Otherwise
+			# release a held slide and let the ramp trigger its own take-off.
+			if jump_active or grind_timer > 0.0:
+				if jump_active and jump_height > 0.34:
+					obstacle.set_meta("resolved", true)
+				continue
+			slide_held = false
+			slide_timer = 0.0
+			slide_pose = 0.0
+			if grind_exit_timer <= 0.0:
 				active_ramp_yaw = float(obstacle.get_meta("ramp_approach_yaw", 0.24))
 				ramp_approach_clock = RAMP_APPROACH_DURATION
-				_request_jump()
-				if jump_active:
-					score += 80
-					_set_message("ANGLED RAMP OLLIE  +80", 0.9)
+				_request_jump(false, float(obstacle.get_meta("ramp_height", 0.42)))
+			if jump_active:
+				obstacle.set_meta("resolved", true)
+				score += 80
+				_set_message("ANGLED RAMP OLLIE  +80", 0.9)
 			continue
 
-		if z > trigger_range:
-			obstacle.set_meta("resolved", true)
-			continue
-		if z < -trigger_range:
-			continue
 		if kind in ["pedestrian", "rolling_stroller"]:
-			if absf(skater.position.x - obstacle.global_position.x) > 0.96:
+			if z > trigger_range:
+				obstacle.set_meta("resolved", true)
+				continue
+			if z < -trigger_range:
+				continue
+			var contact_detected := false
+			if kind == "rolling_stroller":
+				contact_detected = bool(obstacle.get_meta("player_contact", false))
+			else:
+				contact_detected = _obstacle_visually_contacts_skater(obstacle)
+			if not contact_detected:
 				continue
 			if kind == "rolling_stroller" and jump_active and jump_height >= 0.72:
 				obstacle.set_meta("resolved", true)
@@ -809,7 +826,15 @@ func _check_obstacles() -> void:
 			world.call("animate_pedestrian_fall", obstacle)
 			_hit_obstacle("PEDESTRIAN" if kind == "pedestrian" else "STROLLER")
 			continue
+
+		if z > trigger_range:
+			obstacle.set_meta("resolved", true)
+			continue
+		if z < -trigger_range:
+			continue
 		if int(record.get("lane", 1)) != lane_index:
+			continue
+		if not _obstacle_visually_contacts_skater(obstacle):
 			continue
 
 		if kind == "rail":
@@ -856,6 +881,30 @@ func _check_obstacles() -> void:
 					score += 80
 					_set_message("RAMP BOOST  +80", 0.8)
 	_check_stair_landing()
+
+
+func _obstacle_visually_contacts_skater(obstacle: Node3D) -> bool:
+	if not is_instance_valid(obstacle) or not is_instance_valid(skater):
+		return false
+	var obstacle_bounds := AABB()
+	var has_bounds := false
+	for visual_value in obstacle.find_children("*", "VisualInstance3D", true, false):
+		var visual := visual_value as VisualInstance3D
+		if not is_instance_valid(visual):
+			continue
+		var bounds := visual.global_transform * visual.get_aabb()
+		if bounds.size.length() <= 0.0001:
+			continue
+		obstacle_bounds = obstacle_bounds.merge(bounds) if has_bounds else bounds
+		has_bounds = true
+	if not has_bounds:
+		return false
+	# Bounds describe the visible skater capsule, not an inflated lane trigger.
+	var player_bounds := AABB(
+		skater.global_position + Vector3(-0.28, 0.0, -0.44),
+		Vector3(0.56, 1.80, 0.88)
+	)
+	return obstacle_bounds.intersects(player_bounds)
 
 
 func _check_coins() -> void:
