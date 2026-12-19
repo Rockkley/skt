@@ -26,15 +26,15 @@ func _ready() -> void:
 	panel_style.border_color = Color("#8fb3a5")
 	panel_style.set_border_width_all(2)
 	panel_style.set_corner_radius_all(26)
-	panel_style.content_margin_left = 44.0
-	panel_style.content_margin_right = 44.0
-	panel_style.content_margin_top = 38.0
-	panel_style.content_margin_bottom = 38.0
+	panel_style.content_margin_left = 30.0
+	panel_style.content_margin_right = 30.0
+	panel_style.content_margin_top = 14.0
+	panel_style.content_margin_bottom = 14.0
 	panel.add_theme_stylebox_override("panel", panel_style)
 	center.add_child(panel)
 
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 10)
+	column.add_theme_constant_override("separation", 8)
 	panel.add_child(column)
 
 	var title := Label.new()
@@ -72,7 +72,7 @@ func _add_menu_button(parent: VBoxContainer, caption: String, color: Color, call
 	var button := Button.new()
 	button.text = caption
 	var viewport_height := get_viewport_rect().size.y
-	button.custom_minimum_size = Vector2(0.0, clampf(viewport_height * 0.135, 42.0, 54.0))
+	button.custom_minimum_size = Vector2(0.0, clampf(viewport_height * 0.115, 40.0, 48.0))
 	button.focus_mode = Control.FOCUS_NONE
 	button.add_theme_font_size_override("font_size", 20)
 	button.add_theme_color_override("font_color", Color("#fff7ea"))
