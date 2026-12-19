@@ -346,6 +346,7 @@ func _add_stair_alternative(root: Node3D, marker: Node3D, carrier: Node3D, lane_
 		_box(ramp, Vector3(2.22, 0.055, 0.10), Vector3(0.0, 0.17, -0.78), ramp_edge, Vector3(0.22, 0.0, 0.0))
 		for stripe in range(4):
 			_box(ramp, Vector3(2.00, 0.018, 0.035), Vector3(0.0, 0.19, -0.54 + float(stripe) * 0.34), metal)
+		_add_static_obstacle_collision(ramp)
 		ramp.set_meta("resolved", false)
 		ramp.set_meta("lane", lane_index)
 		obstacle_records.append({"node": ramp, "chunk": carrier, "lane": lane_index, "kind": "stair_ramp"})
@@ -369,6 +370,7 @@ func _add_stair_alternative(root: Node3D, marker: Node3D, carrier: Node3D, lane_
 		# Tall steel stanchions hold the handrail roughly 0.9 m above each tread.
 		_box(grind_rail, Vector3(0.14, 1.30, 0.14), Vector3(0.0, rail_offset_y - 0.65, support_z), metal)
 		_box(grind_rail, Vector3(0.42, 0.07, 0.34), Vector3(0.0, rail_offset_y - 1.27, support_z), metal)
+	_add_static_obstacle_collision(grind_rail)
 	obstacle_records.append({"node": grind_rail, "chunk": carrier, "lane": lane_index, "kind": "rail"})
 
 func _cut_road_for_stair_drop(content: Node3D, root_local_z: float) -> void:
