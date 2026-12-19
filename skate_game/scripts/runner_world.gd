@@ -8,6 +8,9 @@ const LANE_X := [-LANE_WIDTH, 0.0, LANE_WIDTH]
 const CROSSING_EDGE_X := 7.45
 const CROSSING_SPEED := 5.0
 const CROSSING_ACTIVATION_Z := -23.0
+const SOCIAL_OBSTACLE_MIN_INTERVAL := 48.0
+const MAX_ACTIVE_SOCIAL_OBSTACLES := 1
+const SOCIAL_OBSTACLE_CHANCE := 0.18
 const STAIR_STEP_COUNT := 8
 const STAIR_STEP_HEIGHT := 0.22
 const STAIR_STEP_DEPTH := 0.72
@@ -30,6 +33,8 @@ var pending_chunk_builds: Array[Dictionary] = []
 var chunk_build_worker_active := false
 var chunk_build_revision := 0
 var difficulty := 0.0
+var distance_travelled := 0.0
+var last_social_spawn_distance := -SOCIAL_OBSTACLE_MIN_INTERVAL
 
 var asphalt: StandardMaterial3D
 var sidewalk: StandardMaterial3D
@@ -95,6 +100,8 @@ func reset_world() -> void:
 	district_sequence.shuffle()
 	generation_index = 0
 	difficulty = 0.0
+	distance_travelled = 0.0
+	last_social_spawn_distance = -SOCIAL_OBSTACLE_MIN_INTERVAL
 	super_jump_pending = false
 	super_jump_cleared = false
 	next_traversal_kind = "stairs"
@@ -117,6 +124,7 @@ func reset_world() -> void:
 
 func advance(delta: float, speed: float, difficulty_value: float) -> void:
 	difficulty = difficulty_value
+	distance_travelled += speed * delta
 	for chunk in chunks:
 		chunk.position.z += speed * delta
 		if chunk.position.z > RECYCLE_DISTANCE:
@@ -1034,9 +1042,9 @@ func _build_chunk_incremental(chunk: Node3D, challenge: float, revision: int) ->
 	if revision != chunk_build_revision:
 		return
 	if build_index == 1:
-		if rng.randf() < 0.72:
+		if _can_spawn_social_obstacle() and rng.randf() < 0.34:
 			var opening_crossing := "pedestrian" if rng.randf() < 0.5 else "rolling_stroller"
-			var opening_distance := rng.randf_range(13.0, 27.0)
+			var opening_distance := rng.randf_range(16.0, 25.0)
 			_add_obstacle(content, 1, -opening_distance, opening_crossing)
 	else:
 		var used_lanes: Array[int] = []
@@ -1071,9 +1079,9 @@ func _build_chunk(chunk: Node3D, challenge: float) -> void:
 	if generation_index == 1:
 		# Keep a short, readable opening runway free of fixed lane hazards.
 		# A crossing may still appear here, but its type and distance are random.
-		if rng.randf() < 0.72:
+		if _can_spawn_social_obstacle() and rng.randf() < 0.34:
 			var opening_crossing := "pedestrian" if rng.randf() < 0.5 else "rolling_stroller"
-			var opening_distance := rng.randf_range(13.0, 27.0)
+			var opening_distance := rng.randf_range(16.0, 25.0)
 			_add_obstacle(content, 1, -opening_distance, opening_crossing)
 	else:
 		_build_wave_set(content, challenge, generation_index)
@@ -1220,6 +1228,9 @@ func _build_city_edge(parent: Node3D) -> void:
 	_build_city_edge_side(parent, 1.0)
 
 func _build_city_edge_side(parent: Node3D, side: float) -> void:
+	# Keep the right-hand streetscape open; the left facade remains the skyline.
+	if side > 0.0:
+		return
 	var theme := _district_for_generation(generation_index)
 	var wall_colors := [Color("#9a765e"), Color("#7c7775"), Color("#a6a08d"), Color("#6d797d")]
 	var window_material: Material = [glass_b, glass_a, teal, violet][theme]
@@ -1448,13 +1459,23 @@ func _build_bench_model(parent: Node3D, width: float, along_street: bool = false
 	_box(model, Vector3(width * 0.82, 0.055, 0.055), Vector3(0.0, 0.63, -0.29), metal)
 
 
+func _can_spawn_social_obstacle() -> bool:
+	if distance_travelled - last_social_spawn_distance < SOCIAL_OBSTACLE_MIN_INTERVAL:
+		return false
+	var active_social := 0
+	for record in obstacle_records:
+		var kind := str(record.get("kind", ""))
+		var node := record.get("node") as Node3D
+		if kind in ["pedestrian", "rolling_stroller"] and is_instance_valid(node) and not bool(node.get_meta("resolved", false)):
+			active_social += 1
+	return active_social < MAX_ACTIVE_SOCIAL_OBSTACLES
+
 func _random_obstacle_kind() -> String:
-	# Crossings compete for the same random spawn slots as every other hazard.
-	# Duplicate entries give them a useful frequency without a forced schedule.
-	var kinds: Array[String] = [
-		"jump", "slide", "rail", "ramp", "bin", "bench", "barrier", "cone", "debris",
-		"pedestrian", "rolling_stroller", "pedestrian", "rolling_stroller"
-	]
+	# Social encounters are deliberately infrequent and limited to one active
+	# crossing. Both the grandmother and the baby stroller share this pool.
+	if _can_spawn_social_obstacle() and rng.randf() < SOCIAL_OBSTACLE_CHANCE:
+		return "pedestrian" if rng.randf() < 0.5 else "rolling_stroller"
+	var kinds: Array[String] = ["jump", "slide", "rail", "ramp", "bin", "bench", "barrier", "cone", "debris"]
 	return kinds[rng.randi_range(0, kinds.size() - 1)]
 
 func _build_wave_set(parent: Node3D, challenge: float, seed_index: int) -> void:
@@ -1567,6 +1588,8 @@ func _add_obstacle(parent: Node3D, lane: int, z: float, kind: String) -> void:
 			root.set_meta("ramp_approach_yaw", approach_yaw)
 			root.set_meta("approach_trigger_range", 2.35)
 			var variant := rng.randi_range(0, 2)
+			var ramp_height := [0.72, 0.84, 0.42][variant]
+			root.set_meta("ramp_height", ramp_height)
 			var ramp_color: Material = [teal, coral, violet][variant]
 			match variant:
 				0:
@@ -1610,6 +1633,20 @@ func _add_obstacle(parent: Node3D, lane: int, z: float, kind: String) -> void:
 			else:
 				_build_rolling_stroller(pivot)
 				root.set_meta("stroller_wheels", pivot.get_meta("stroller_wheels", []))
+				root.set_meta("player_contact", false)
+				var contact_area := Area3D.new()
+				contact_area.name = "StrollerContactArea"
+				contact_area.collision_layer = 0
+				contact_area.collision_mask = 2
+				contact_area.monitoring = true
+				var contact_shape := CollisionShape3D.new()
+				var stroller_shape := BoxShape3D.new()
+				stroller_shape.size = Vector3(0.92, 0.88, 1.14)
+				contact_shape.shape = stroller_shape
+				contact_shape.position = Vector3(0.0, 0.55, 0.0)
+				contact_area.add_child(contact_shape)
+				pivot.add_child(contact_area)
+				contact_area.body_entered.connect(_on_stroller_body_entered.bind(root))
 			root.rotation.y = -crossing_direction * PI * 0.5
 	if kind not in ["pedestrian", "rolling_stroller"]:
 		var contact_size := Vector2(2.55, 1.45)
@@ -1627,8 +1664,44 @@ func _add_obstacle(parent: Node3D, lane: int, z: float, kind: String) -> void:
 	root.set_meta("lane", record_lane)
 	root.set_meta("kind", kind)
 	root.set_meta("resolved", false)
+	if kind in ["pedestrian", "rolling_stroller"]:
+		last_social_spawn_distance = distance_travelled
+	else:
+		_add_static_obstacle_collision(root)
 	obstacle_records.append({"node": root, "chunk": parent.get_parent(), "lane": record_lane, "kind": kind})
 
+
+func _on_stroller_body_entered(body: Node3D, stroller: Node3D) -> void:
+	if not is_instance_valid(body) or not is_instance_valid(stroller) or body.name != "RunnerSkater":
+		return
+	stroller.set_meta("player_contact", true)
+
+func _add_static_obstacle_collision(root: Node3D) -> void:
+	var combined_bounds := AABB()
+	var has_bounds := false
+	var root_inverse := root.global_transform.affine_inverse()
+	for visual_value in root.find_children("*", "VisualInstance3D", true, false):
+		var visual := visual_value as VisualInstance3D
+		if not is_instance_valid(visual):
+			continue
+		var visual_bounds := (root_inverse * visual.global_transform) * visual.get_aabb()
+		if visual_bounds.size.length() <= 0.0001:
+			continue
+		combined_bounds = combined_bounds.merge(visual_bounds) if has_bounds else visual_bounds
+		has_bounds = true
+	if not has_bounds:
+		return
+	var static_body := StaticBody3D.new()
+	static_body.name = "VisualBoundsCollision"
+	static_body.collision_layer = 1
+	static_body.collision_mask = 0
+	root.add_child(static_body)
+	var collision := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = combined_bounds.size
+	collision.shape = shape
+	collision.position = combined_bounds.position + combined_bounds.size * 0.5
+	static_body.add_child(collision)
 
 func _build_rolling_stroller(parent: Node3D) -> void:
 	var fabric := _mat(Color("#657f83"), 0.92)
