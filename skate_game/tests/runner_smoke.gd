@@ -246,6 +246,33 @@ func _run_runner_smoke() -> void:
 			push_error("RUNNER_SMOKE_FAILED: shop entrance or its Cyrillic sign is missing")
 			quit(1)
 			return
+		var entrance_side := -1.0 if entrance_name.ends_with("Left") else 1.0
+		var facade_key := "building_inner_left_x" if entrance_side < 0.0 else "building_inner_right_x"
+		var facade_x := float((chunks[0] as Node3D).get_meta(facade_key))
+		if absf(absf(entrance.rotation.y) - PI * 0.5) > 0.02 or absf(entrance.scale.z - 0.68) > 0.01:
+			push_error("RUNNER_SMOKE_FAILED: shop entrance is not turned 90 degrees and flattened against the side façade")
+			quit(1)
+			return
+		for mesh_instance in entrance.find_children("*", "MeshInstance3D", true, false):
+			var local_bounds: AABB = mesh_instance.get_aabb()
+			var bounds_end := local_bounds.position + local_bounds.size
+			var local_corners := [
+				Vector3(local_bounds.position.x, local_bounds.position.y, local_bounds.position.z),
+				Vector3(bounds_end.x, local_bounds.position.y, local_bounds.position.z),
+				Vector3(local_bounds.position.x, bounds_end.y, local_bounds.position.z),
+				Vector3(bounds_end.x, bounds_end.y, local_bounds.position.z),
+				Vector3(local_bounds.position.x, local_bounds.position.y, bounds_end.z),
+				Vector3(bounds_end.x, local_bounds.position.y, bounds_end.z),
+				Vector3(local_bounds.position.x, bounds_end.y, bounds_end.z),
+				Vector3(bounds_end.x, bounds_end.y, bounds_end.z)
+			]
+			for local_corner in local_corners:
+				var world_x: float = (mesh_instance.global_transform * local_corner).x
+				var intrusion_toward_sidewalk := (world_x - facade_x) * -entrance_side
+				if intrusion_toward_sidewalk > 0.02:
+					push_error("RUNNER_SMOKE_FAILED: shop entrance geometry protrudes into the sidewalk")
+					quit(1)
+					return
 
 	for surface_material in [
 		world.get("asphalt") as StandardMaterial3D,
@@ -263,17 +290,48 @@ func _run_runner_smoke() -> void:
 
 	for wall_record in world.call("get_obstacle_records"):
 		if str(wall_record.get("kind", "")) == "wall":
-			var wall_node := wall_record.get("node") as Node3D
-			if is_instance_valid(wall_node) and absf(wall_node.position.x) > 4.0:
-				push_error("RUNNER_SMOKE_FAILED: a wall obstacle was generated on the sidewalk instead of the skating lanes")
-				quit(1)
-				return
+			push_error("RUNNER_SMOKE_FAILED: a freestanding wall hazard is still being generated on the pedestrian pavement")
+			quit(1)
+			return
 
 	var directional_lights := instance.find_children("*", "DirectionalLight3D", true, false)
 	if directional_lights.is_empty() or not (directional_lights[0] as DirectionalLight3D).shadow_enabled:
 		push_error("RUNNER_SMOKE_FAILED: directional shadows are disabled")
 		quit(1)
 		return
+
+	# Verify small fixed props and moving pedestrians/strollers use real
+	# shadow-casting meshes rather than transparent ground patches.
+	var first_chunk := chunks[0] as Node3D
+	for static_name in ["StreetBench_Left", "StreetBins_-1.0", "StreetLitter_-1.0_00", "StreetLamp_-1.0_00"]:
+		var static_prop := first_chunk.find_child(static_name, true, false)
+		if static_prop == null:
+			push_error("RUNNER_SMOKE_FAILED: expected sidewalk prop is missing: " + static_name)
+			quit(1)
+			return
+		for prop_mesh in static_prop.find_children("*", "MeshInstance3D", true, false):
+			if (prop_mesh as MeshInstance3D).cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+				push_error("RUNNER_SMOKE_FAILED: a static prop mesh does not cast a real shadow: " + static_name)
+				quit(1)
+				return
+
+	var shadow_probe_parent := Node3D.new()
+	world.add_child(shadow_probe_parent)
+	for probe_kind in ["bin", "cone", "debris", "bench", "rail", "ramp", "barrier", "pedestrian", "rolling_stroller"]:
+		var probe_holder := Node3D.new()
+		shadow_probe_parent.add_child(probe_holder)
+		world.call("_add_obstacle", probe_holder, 1, -2.0, probe_kind)
+		for probe_mesh in probe_holder.find_children("*", "MeshInstance3D", true, false):
+			if (probe_mesh as MeshInstance3D).cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+				push_error("RUNNER_SMOKE_FAILED: obstacle mesh lost real shadow casting: " + probe_kind)
+				quit(1)
+				return
+		for probe_batch in probe_holder.find_children("*", "MultiMeshInstance3D", true, false):
+			if (probe_batch as MultiMeshInstance3D).cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+				push_error("RUNNER_SMOKE_FAILED: batched prop mesh lost real shadow casting: " + probe_kind)
+				quit(1)
+				return
+	shadow_probe_parent.queue_free()
 
 	# The fallen bin's body axis must point across X, not along the road's Z direction.
 	var bin_test_parent := Node3D.new()
