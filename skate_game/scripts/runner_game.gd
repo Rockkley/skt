@@ -2,6 +2,7 @@ extends Node3D
 
 const RunnerWorldScript = preload("res://scripts/runner_world.gd")
 const SkaterScript = preload("res://scripts/skater_3d.gd")
+const MainMenuScene = preload("res://scenes/main_menu.tscn")
 const LANE_WIDTH := 2.72
 const LANE_POSITIONS := [-LANE_WIDTH, 0.0, LANE_WIDTH]
 const LANE_SHIFT_DURATION := 0.27
@@ -106,6 +107,17 @@ var lives_label: Label
 var best_label: Label
 var state_label: Label
 var message_label: Label
+var fps_label: Label
+var leaderboard_overlay: Control
+var customization_overlay: Control
+var hoodie_picker: ColorPickerButton
+var hair_picker: ColorPickerButton
+var pants_picker: ColorPickerButton
+var stance_option: OptionButton
+var hoodie_tint := Color("#bd704d")
+var hair_tint := Color("#373b43")
+var pants_tint := Color("#263440")
+var goofy_stance := false
 var swipe_origin := Vector2.ZERO
 var touch_active := false
 var mouse_active := false
@@ -136,12 +148,24 @@ func _ready() -> void:
 func _load_save() -> void:
 	save_config.load("user://neon_push_runner.cfg")
 	best_score = int(save_config.get_value("runner", "best_score", 0))
+	hoodie_tint = save_config.get_value("customization", "hoodie", hoodie_tint)
+	hair_tint = save_config.get_value("customization", "hair", hair_tint)
+	pants_tint = save_config.get_value("customization", "pants", pants_tint)
+	goofy_stance = bool(save_config.get_value("customization", "goofy", false))
 
 func _save_best() -> void:
+	var scores: Array = save_config.get_value("runner", "scores", [])
+	if score > 0:
+		scores.append(score)
+		scores.sort()
+		scores.reverse()
+		while scores.size() > 10:
+			scores.pop_back()
+		save_config.set_value("runner", "scores", scores)
 	if score > best_score:
 		best_score = score
 		save_config.set_value("runner", "best_score", best_score)
-		save_config.save("user://neon_push_runner.cfg")
+	save_config.save("user://neon_push_runner.cfg")
 
 func _build_environment() -> void:
 	var sky_material := ProceduralSkyMaterial.new()
