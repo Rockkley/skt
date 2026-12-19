@@ -883,7 +883,8 @@ func _run_runner_smoke() -> void:
 	instance.call("_update_lane", 0.14)
 	var first_lane_midpoint := float(instance.get("lane_position"))
 	var first_lane_lean := float(instance.get("lane_bank"))
-	if first_lane_midpoint >= 0.0 or first_lane_midpoint <= -2.71 or first_lane_lean >= -0.20:
+	var first_lane_yaw := float(instance.get("lane_turn_yaw"))
+	if first_lane_midpoint >= 0.0 or first_lane_midpoint <= -2.71 or first_lane_lean >= -0.20 or absf(first_lane_yaw) < deg_to_rad(30.0) or absf(first_lane_yaw) > deg_to_rad(36.0):
 		push_error("RUNNER_SMOKE_FAILED: lane change did not interpolate smoothly with a leftward counter-lean")
 		quit(1)
 		return
@@ -892,8 +893,8 @@ func _run_runner_smoke() -> void:
 		push_error("RUNNER_SMOKE_FAILED: one gesture should move exactly one lane")
 		quit(1)
 		return
-	if absf(float(instance.get("lane_position")) - first_lane_midpoint) > 0.001:
-		push_error("RUNNER_SMOKE_FAILED: reversing a lane change snapped the skater to a new position")
+	if absf(float(instance.get("lane_position")) - first_lane_midpoint) > 0.001 or absf(float(instance.get("lane_turn_yaw")) - first_lane_yaw) > 0.001:
+		push_error("RUNNER_SMOKE_FAILED: reversing a lane change snapped the skater position or yaw")
 		quit(1)
 		return
 	instance.call("_update_lane", 0.24)
@@ -914,6 +915,20 @@ func _run_runner_smoke() -> void:
 	instance.call("_request_jump")
 	if not bool(instance.get("jump_active")):
 		push_error("RUNNER_SMOKE_FAILED: ollie input failed")
+		quit(1)
+		return
+	if float(instance.get("jump_clock")) >= 0.0:
+		push_error("RUNNER_SMOKE_FAILED: Ollie did not enter grounded preload")
+		quit(1)
+		return
+	instance.call("_request_trick", 1)
+	if not bool(instance.get("trick_active")) or absf(float(instance.get("trick_clock"))) > 0.001 or absf(float(instance.get("current_trick_duration")) - 0.72) > 0.001:
+		push_error("RUNNER_SMOKE_FAILED: early trick input was lost during Ollie preload")
+		quit(1)
+		return
+	instance.call("_update_trick", 0.04)
+	if absf(float(instance.get("trick_clock"))) > 0.001:
+		push_error("RUNNER_SMOKE_FAILED: board rotation started before the tail pop")
 		quit(1)
 		return
 	instance.call("_process", 0.20)
