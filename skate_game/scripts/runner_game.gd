@@ -1086,7 +1086,7 @@ func _build_ui() -> void:
 		Callable(self, "_start_run"), viewport, "MAIN MENU", Callable(self, "_show_title")
 	)
 	leaderboard_overlay = _build_overlay(
-		"LEADERBOARD", _format_leaderboard_text(), "BACK TO MENU",
+		"LEADERBOARD", "", "BACK TO MENU",
 		Callable(self, "_show_title"), viewport
 	)
 	customization_overlay = _build_customization_overlay(viewport)
