@@ -513,7 +513,7 @@ func _request_trick(swipe_direction: int = 0) -> void:
 
 	trick_name = str(trick["name"])
 	trick_points = int(trick["points"])
-	current_trick_duration = maxf(active_jump_duration, 0.01) if jump_active else TRICK_DURATION
+	current_trick_duration = maxf(active_jump_duration - maxf(jump_clock, 0.0), 0.01) if jump_active else TRICK_DURATION
 	trick_clock = 0.0
 	trick_active = true
 	skater.set("trick_active", true)
