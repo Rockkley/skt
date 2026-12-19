@@ -978,92 +978,141 @@ func _apply_air_trick_pose() -> void:
 	if (not trick_active and not runner_trick_catch_locked) or not using_imported_hero or not is_instance_valid(hero_skeleton):
 		return
 
-	# Six linked body phases. The trick clock is owned by the game/physics loop.
+	# Phase timing is normalized by the actual jump airtime supplied by the runner.
 	var phase := 1.0 if runner_trick_catch_locked and not trick_active else clampf(trick_clock / maxf(trick_duration, 0.01), 0.0, 1.0)
-	var preload_phase := 1.0 - smoothstep(0.0, 0.20, phase)
-	var pop := smoothstep(0.12, 0.22, phase) * (1.0 - smoothstep(0.29, 0.39, phase))
-	var flick_scoop := smoothstep(0.23, 0.31, phase) * (1.0 - smoothstep(0.43, 0.55, phase))
-	var flight := smoothstep(0.32, 0.46, phase) * (1.0 - smoothstep(0.70, 0.82, phase))
-	var catch := smoothstep(0.70, 0.88, phase)
-	var landing := smoothstep(0.88, 1.0, phase)
+	var preload := 1.0 - smoothstep(0.0, 0.25, phase)
+	var pop := smoothstep(0.04, 0.14, phase) * (1.0 - smoothstep(0.22, 0.30, phase))
+	var flick_scoop := smoothstep(0.25, 0.31, phase) * (1.0 - smoothstep(0.41, 0.48, phase))
+	var air := smoothstep(0.44, 0.50, phase) * (1.0 - smoothstep(0.72, 0.78, phase))
+	var catch := smoothstep(0.74, 0.86, phase)
+	var landing := smoothstep(0.90, 1.0, phase)
 
-	var flip_side := signf(trick_flip)
-	var shove_side := signf(trick_shove)
-	var spin_side := signf(trick_spin)
-	var flick := flick_scoop * absf(flip_side)
-	var scoop := flick_scoop * absf(shove_side)
-	var tuck := flight * 0.40
+	var flip_direction := signf(trick_flip)
+	var shove_direction := signf(trick_shove)
+	var spin_direction := signf(trick_spin)
+	var flick := flick_scoop * absf(trick_flip)
+	var scoop := flick_scoop * absf(trick_shove)
 	var counter := sin(phase * TAU)
-	var arm_counter := counter * 0.22 * flight
+	var arm_counter := counter * 0.24 * air
+	var tuck := air
 
-	# Pelvis compresses before pop, rises through flick/scoop and absorbs catch.
+	# Preload lowers the COM; pop extends the tail leg before the flick/scoop.
 	_set_hero_bone_position_offset("hips", Vector3(
-		-shove_side * (flight * 0.018 + scoop * 0.012),
-		-0.075 * preload_phase + 0.035 * pop + 0.022 * landing,
-		shove_side * flight * 0.018
-	), 0.86)
+		-shove_direction * (air * 0.02 + scoop * 0.015),
+		-0.075 * preload + 0.035 * pop + 0.025 * landing,
+		shove_direction * air * 0.02
+	), 0.88)
 	_set_hero_bone_pose("hips", Vector3(
-		0.18 + preload_phase * 0.10 - pop * 0.08 + tuck * 0.30 + catch * 0.06 + landing * 0.07,
-		SKATE_STANCE_YAW * 0.56 + arm_counter * spin_side * 0.40 + shove_side * scoop * 0.09,
-		-shove_side * (flight * 0.055 + scoop * 0.035)
-	), 0.86)
+		deg_to_rad(16.0) + preload * deg_to_rad(4.0) + air * deg_to_rad(14.0) + catch * deg_to_rad(4.0) + landing * deg_to_rad(3.0) - pop * deg_to_rad(6.0),
+		SKATE_STANCE_YAW * 0.60 + arm_counter * spin_direction * 0.42 + shove_direction * scoop * 0.10,
+		-shove_direction * (air * 0.08 + scoop * 0.045)
+	), 0.88)
 	_set_hero_bone_pose("spine", Vector3(
-		0.22 + preload_phase * 0.06 + tuck * 0.18 - catch * 0.035,
-		-SKATE_STANCE_YAW * 0.20 - arm_counter * spin_side * 0.48 - shove_side * scoop * 0.055,
-		shove_side * flight * 0.065
-	), 0.82)
-	_set_hero_bone_pose("spine1", Vector3(0.09 + tuck * 0.12, -arm_counter * spin_side * 0.28, 0.0), 0.76)
-	_set_hero_bone_pose("head", Vector3(-0.045, -arm_counter * spin_side * 0.70, -shove_side * flight * 0.045), 0.82)
+		deg_to_rad(15.0) + preload * deg_to_rad(2.0) + tuck * deg_to_rad(8.0) - catch * deg_to_rad(2.0),
+		-SKATE_STANCE_YAW * 0.22 - arm_counter * spin_direction * 0.48 - shove_direction * scoop * 0.06,
+		shove_direction * air * 0.075
+	), 0.84)
+	_set_hero_bone_pose("spine1", Vector3(deg_to_rad(5.0) + tuck * 0.10, -arm_counter * spin_direction * 0.30, 0.0), 0.78)
+	_set_hero_bone_pose("head", Vector3(-0.04, -arm_counter * spin_direction * 0.78, -shove_direction * air * 0.055), 0.84)
 
-	# Arms counterbalance deck rotation; elbows stay bent and compact.
-	_set_hero_bone_pose("leftarm", Vector3(-0.10 - flick_scoop * 0.06, arm_counter, -0.32 - flight * 0.13 - preload_phase * 0.04), 0.82)
-	_set_hero_bone_pose("rightarm", Vector3(-0.08 - flick_scoop * 0.06, -arm_counter, 0.32 + flight * 0.13 + preload_phase * 0.04), 0.82)
-	_set_hero_bone_pose("leftforearm", Vector3(-0.12 - flight * 0.12, 0.0, -0.20 - flight * 0.05), 0.78)
-	_set_hero_bone_pose("rightforearm", Vector3(-0.12 - flight * 0.12, 0.0, 0.20 + flight * 0.05), 0.78)
+	# Compact but separated arms counterbalance the board. Elbows remain flexed.
+	_set_hero_bone_pose("leftarm", Vector3(-0.10 - flick_scoop * 0.05, arm_counter, -0.30 - air * deg_to_rad(20.0) - preload * 0.06), 0.84)
+	_set_hero_bone_pose("rightarm", Vector3(-0.08 - flick_scoop * 0.05, -arm_counter, 0.30 + air * deg_to_rad(20.0) + preload * 0.06), 0.84)
+	_set_hero_bone_pose("leftforearm", Vector3(-0.12 - air * 0.12, 0.0, -0.26 - air * 0.08), 0.80)
+	_set_hero_bone_pose("rightforearm", Vector3(-0.12 - air * 0.12, 0.0, 0.26 + air * 0.08), 0.80)
 
-	# Tail foot extends during pop. Flip direction selects which lead foot flicks;
-	# shove-only tricks scoop without accidentally playing a kickflip.
-	var left_thigh := -0.25 - tuck + preload_phase * 0.06 - pop * 0.12
-	var right_thigh := -0.23 - tuck * 0.90 - preload_phase * 0.05 - pop * 0.06
-	var left_thigh_y := -0.20 - shove_side * (flight * 0.20 + scoop * 0.18)
-	var right_thigh_y := 0.16 + shove_side * (flight * 0.20 + scoop * 0.18)
+	# The rear foot extends at pop. Kickflip/heelflip choose opposite flick legs;
+	# shove-only tricks use a scoop rotation without accidentally flipping.
+	var left_thigh := -0.24 - preload * 0.12 - pop * 0.20 - tuck * deg_to_rad(45.0) + landing * 0.10
+	var right_thigh := -0.22 - preload * 0.10 - tuck * deg_to_rad(45.0) + landing * 0.10
+	var left_thigh_y := -0.20 - shove_direction * (air * 0.18 + scoop * 0.18)
+	var right_thigh_y := 0.16 + shove_direction * (air * 0.18 + scoop * 0.18)
 	var left_foot_y := 0.16
 	var right_foot_y := -0.12
-	var left_foot_x := -0.15 - flight * 0.08 + pop * 0.08
-	var right_foot_x := -0.14 - flight * 0.08
-	var left_knee := 0.44 + tuck * 0.44 + catch * 0.18 + landing * 0.10
-	var right_knee := 0.42 + tuck * 0.40 + catch * 0.18 + landing * 0.10
+	var left_foot_pitch := -0.14 - air * 0.10 + landing * 0.10
+	var right_foot_pitch := -0.14 - air * 0.10 + landing * 0.10
+	var left_knee := 0.34 + tuck * deg_to_rad(70.0) + catch * 0.18 + landing * 0.10
+	var right_knee := 0.34 + tuck * deg_to_rad(70.0) + catch * 0.18 + landing * 0.10
 
-	if flip_side > 0.0:
-		left_thigh -= flick * 0.40
-		left_knee += flick * 0.54
-		left_thigh_y -= flick * 0.16
-		left_foot_y += flick * 0.26
-		right_thigh += flick * 0.12
-		right_knee += flick * 0.22
-	elif flip_side < 0.0:
-		right_thigh -= flick * 0.40
-		right_knee += flick * 0.54
-		right_thigh_y += flick * 0.16
-		right_foot_y -= flick * 0.26
-		left_thigh += flick * 0.12
-		left_knee += flick * 0.22
+	if flip_direction > 0.0:
+		left_thigh -= flick * 0.36
+		left_knee += flick * 0.42
+		left_foot_pitch += flick * 0.28
+		left_foot_y += flick * 0.20
+		right_thigh += flick * 0.10
+	elif flip_direction < 0.0:
+		right_thigh -= flick * 0.36
+		right_knee += flick * 0.42
+		right_foot_pitch += flick * 0.28
+		right_foot_y -= flick * 0.20
+		left_thigh += flick * 0.10
 
-	if absf(shove_side) > 0.01:
-		left_thigh_y -= shove_side * scoop * 0.10
-		right_thigh_y += shove_side * scoop * 0.10
-		left_foot_y += shove_side * (flight * 0.07 + scoop * 0.10)
-		right_foot_y -= shove_side * (flight * 0.07 + scoop * 0.10)
-		left_foot_x -= scoop * 0.035
-		right_foot_x -= scoop * 0.035
+	# Flick is a 25-degree foot inversion/eversion; scoop is a 20-degree
+	# upper-leg yaw. Values are radians because Quaternion.from_euler expects radians.
+	var flick_yaw := deg_to_rad(25.0) * trick_flip * flick
+	var scoop_yaw := deg_to_rad(20.0) * trick_shove * scoop
+	left_thigh_y -= shove_direction * scoop * 0.10
+	right_thigh_y += shove_direction * scoop * 0.10
+	left_foot_y += shove_direction * (air * 0.06 + scoop * 0.08)
+	right_foot_y -= shove_direction * (air * 0.06 + scoop * 0.08)
 
-	_set_hero_bone_pose("leftupleg", Vector3(left_thigh, left_thigh_y, -0.02 - flight * 0.04), 0.84)
-	_set_hero_bone_pose("rightupleg", Vector3(right_thigh, right_thigh_y, 0.02 + flight * 0.04), 0.84)
-	_set_hero_bone_pose("leftleg", Vector3(left_knee, 0.0, 0.0), 0.84)
-	_set_hero_bone_pose("rightleg", Vector3(right_knee, 0.0, 0.0), 0.84)
-	_set_hero_bone_pose("leftfoot", Vector3(left_foot_x, left_foot_y, 0.0), 0.82)
-	_set_hero_bone_pose("rightfoot", Vector3(right_foot_x, right_foot_y, 0.0), 0.82)
+	_set_hero_bone_pose("leftupleg", Vector3(left_thigh, left_thigh_y, -0.025 - air * 0.035), 0.86)
+	_set_hero_bone_pose("rightupleg", Vector3(right_thigh, right_thigh_y + scoop_yaw, 0.025 + air * 0.035), 0.86)
+	_set_hero_bone_pose("leftleg", Vector3(left_knee, 0.0, 0.0), 0.86)
+	_set_hero_bone_pose("rightleg", Vector3(right_knee, 0.0, 0.0), 0.86)
+	_set_hero_bone_pose("leftfoot", Vector3(left_foot_pitch, left_foot_y + flick_yaw, 0.0), 0.84)
+	_set_hero_bone_pose("rightfoot", Vector3(right_foot_pitch, right_foot_y - flick_yaw, 0.0), 0.84)
 
+
+func apply_runner_customization(hoodie_color: Color, hair_color: Color, pants_color: Color, goofy: bool) -> void:
+	stance_goofy = goofy
+	if not is_instance_valid(skater_visual):
+		return
+	for mesh_value in skater_visual.find_children("*", "MeshInstance3D", true, false):
+		var mesh_instance := mesh_value as MeshInstance3D
+		if mesh_instance.mesh == null:
+			continue
+		for surface_index in range(mesh_instance.mesh.get_surface_count()):
+			var source_material := mesh_instance.get_active_material(surface_index) as StandardMaterial3D
+			if source_material == null:
+				continue
+			var hint := (mesh_instance.name + " " + source_material.resource_name).to_lower()
+			var tint := Color.TRANSPARENT
+			if "hair" in hint:
+				tint = hair_color
+			elif "pant" in hint or "trouser" in hint or "jean" in hint:
+				tint = pants_color
+			elif "hood" in hint or "shirt" in hint or "jacket" in hint or "torso" in hint or "top" in hint:
+				tint = hoodie_color
+			if tint.a > 0.0:
+				# A deep duplicate preserves albedo/normal/roughness/metallic maps.
+				var customized := source_material.duplicate(true) as StandardMaterial3D
+				customized.albedo_color = tint
+				customized.resource_name = source_material.resource_name + "_PlayerTint"
+				mesh_instance.set_surface_override_material(surface_index, customized)
+
+
+func _apply_goofy_stance_mirror() -> void:
+	if not stance_goofy or not is_instance_valid(hero_skeleton):
+		return
+	for pair in [
+		["leftupleg", "rightupleg"], ["leftleg", "rightleg"], ["leftfoot", "rightfoot"],
+		["leftarm", "rightarm"], ["leftforearm", "rightforearm"], ["leftshoulder", "rightshoulder"]
+	]:
+		var left_name := str(pair[0])
+		var right_name := str(pair[1])
+		if not hero_bones.has(left_name) or not hero_bones.has(right_name):
+			continue
+		var left_index := int(hero_bones[left_name])
+		var right_index := int(hero_bones[right_name])
+		var left_rotation := hero_skeleton.get_bone_pose_rotation(left_index)
+		var right_rotation := hero_skeleton.get_bone_pose_rotation(right_index)
+		var left_position := hero_skeleton.get_bone_pose_position(left_index)
+		var right_position := hero_skeleton.get_bone_pose_position(right_index)
+		hero_skeleton.set_bone_pose_rotation(left_index, right_rotation)
+		hero_skeleton.set_bone_pose_rotation(right_index, left_rotation)
+		hero_skeleton.set_bone_pose_position(left_index, right_position)
+		hero_skeleton.set_bone_pose_position(right_index, left_position)
 func _get_visual_bounds(root_node: Node3D) -> AABB:
 	var combined := AABB()
 	var has_bounds := false
