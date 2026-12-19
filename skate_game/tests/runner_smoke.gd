@@ -870,7 +870,7 @@ func _run_runner_smoke() -> void:
 		instance.call("_start_run")
 		await process_frame
 		var restart_board_y := float(skateboard.position.y)
-		var restart_rider_y := float(skater_model.position.y)
+		var restart_rider_y := float((skater.get("skater_visual") as Node3D).position.y)
 		if absf(float(skater.global_position.y)) > 0.02 or absf(float(instance.get("ground_height_offset"))) > 0.02 or absf(float(world.call("get_super_jump_ground_height"))) > 0.02 or absf(restart_board_y - 0.16) > 0.01 or absf(restart_rider_y - 0.205) > 0.02:
 			push_error("RUNNER_SMOKE_FAILED: repeated restart %d left the skater or board floating" % restart_iteration)
 			quit(1)
