@@ -44,6 +44,7 @@ var lane_transition_to_x := 0.0
 var lane_transition_clock := LANE_SHIFT_DURATION
 var lane_transition_direction := 0.0
 var lane_transition_initial_bank := 0.0
+var lane_transition_initial_yaw := 0.0
 var lane_turn_yaw := 0.0
 var active_ramp_yaw := 0.0
 var ramp_approach_clock := 0.0
@@ -431,7 +432,7 @@ func _move_lane(direction: int) -> void:
 		lane_transition_direction = signf(lane_transition_to_x - lane_transition_from_x)
 		lane_transition_initial_bank = lane_bank
 		lane_transition_clock = 0.0
-		lane_turn_yaw = 0.0
+		lane_transition_initial_yaw = lane_turn_yaw
 		_set_message("NICE LINE", 0.35)
 
 func _request_jump(force_stairs: bool = false, ramp_height: float = 0.0) -> void:
@@ -536,7 +537,8 @@ func _update_lane(delta: float) -> void:
 		# a neutral stance exactly as the board reaches the new lane.
 		var target_bank := lane_transition_direction * sin(progress * PI) * 1.55
 		lane_bank = lerpf(lane_transition_initial_bank, target_bank, eased_progress)
-		lane_turn_yaw = lane_transition_direction * deg_to_rad(35.0) * sin(progress * PI)
+		var target_yaw := lane_transition_direction * deg_to_rad(35.0) * sin(progress * PI)
+		lane_turn_yaw = lerpf(lane_transition_initial_yaw, target_yaw, eased_progress)
 		if progress >= 1.0:
 			lane_position = lane_transition_to_x
 			lane_bank = 0.0
@@ -1431,6 +1433,7 @@ func _start_run() -> void:
 	lane_transition_clock = LANE_SHIFT_DURATION
 	lane_transition_direction = 0.0
 	lane_transition_initial_bank = 0.0
+	lane_transition_initial_yaw = 0.0
 	lane_turn_yaw = 0.0
 	active_ramp_yaw = 0.0
 	ramp_approach_clock = 0.0
