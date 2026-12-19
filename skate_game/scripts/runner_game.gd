@@ -1150,18 +1150,18 @@ func _build_customization_overlay(viewport: Vector2) -> Control:
 	overlay.add_child(center)
 
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(viewport.x * 0.88, viewport.y * 0.82)
+	panel.custom_minimum_size = Vector2(viewport.x * 0.88, viewport.y * 0.94)
 	panel.add_theme_stylebox_override("panel", _panel_style(Color(0.07, 0.09, 0.12, 0.98), 24, 2, Color("#8aa99f")))
 	center.add_child(panel)
 
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 10)
+	column.add_theme_constant_override("separation", 6)
 	panel.add_child(column)
 
 	var heading := Label.new()
 	heading.text = "SKATER CUSTOMIZATION"
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	heading.add_theme_font_size_override("font_size", 30)
+	heading.add_theme_font_size_override("font_size", 24)
 	heading.add_theme_color_override("font_color", Color("#f5ead8"))
 	column.add_child(heading)
 
@@ -1174,12 +1174,12 @@ func _build_customization_overlay(viewport: Vector2) -> Control:
 	column.add_child(stance_row)
 	var stance_label := Label.new()
 	stance_label.text = "STANCE"
-	stance_label.custom_minimum_size = Vector2(150.0, 44.0)
+	stance_label.custom_minimum_size = Vector2(150.0, 36.0)
 	stance_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	stance_label.add_theme_color_override("font_color", Color("#d8e2db"))
 	stance_row.add_child(stance_label)
 	stance_option = OptionButton.new()
-	stance_option.custom_minimum_size = Vector2(180.0, 44.0)
+	stance_option.custom_minimum_size = Vector2(180.0, 36.0)
 	stance_option.add_item("REGULAR", 0)
 	stance_option.add_item("GOOFY", 1)
 	stance_option.select(1 if goofy_stance else 0)
@@ -1188,7 +1188,7 @@ func _build_customization_overlay(viewport: Vector2) -> Control:
 
 	var back := Button.new()
 	back.text = "SAVE  /  BACK"
-	back.custom_minimum_size = Vector2(0.0, 48.0)
+	back.custom_minimum_size = Vector2(0.0, 42.0)
 	back.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	back.add_theme_font_size_override("font_size", 20)
 	_style_button(back, Color("#4c9788"))
@@ -1203,13 +1203,13 @@ func _add_color_picker_row(parent: VBoxContainer, caption: String, initial_color
 	parent.add_child(row)
 	var text_label := Label.new()
 	text_label.text = caption
-	text_label.custom_minimum_size = Vector2(150.0, 44.0)
+	text_label.custom_minimum_size = Vector2(150.0, 36.0)
 	text_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	text_label.add_theme_color_override("font_color", Color("#d8e2db"))
 	row.add_child(text_label)
 	var picker := ColorPickerButton.new()
 	picker.color = initial_color
-	picker.custom_minimum_size = Vector2(180.0, 44.0)
+	picker.custom_minimum_size = Vector2(180.0, 36.0)
 	picker.color_changed.connect(_on_customization_changed)
 	row.add_child(picker)
 	return picker
@@ -1254,19 +1254,20 @@ func _build_overlay(title_text: String, subtitle_text: String, primary_text: Str
 	ui_root.add_child(overlay)
 
 	var panel := PanelContainer.new()
-	panel.position = Vector2(viewport.x * 0.075, viewport.y * 0.29)
-	panel.size = Vector2(viewport.x * 0.85, viewport.y * 0.42)
+	var is_leaderboard := title_text == "LEADERBOARD"
+	panel.position = Vector2(viewport.x * 0.075, viewport.y * (0.08 if is_leaderboard else 0.29))
+	panel.size = Vector2(viewport.x * 0.85, viewport.y * (0.84 if is_leaderboard else 0.42))
 	panel.add_theme_stylebox_override("panel", _panel_style(Color(0.075, 0.10, 0.13, 0.96), 30, 2, Color(0.79, 0.78, 0.66, 0.38)))
 	overlay.add_child(panel)
 
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 18)
+	column.add_theme_constant_override("separation", 10 if is_leaderboard else 18)
 	panel.add_child(column)
 
 	var title := Label.new()
 	title.text = title_text
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 58 if title_text == "NEON PUSH" else 48)
+	title.add_theme_font_size_override("font_size", 38 if is_leaderboard else (58 if title_text == "NEON PUSH" else 48))
 	title.add_theme_color_override("font_color", Color("#fff1df"))
 	column.add_child(title)
 
@@ -1275,18 +1276,18 @@ func _build_overlay(title_text: String, subtitle_text: String, primary_text: Str
 	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	subtitle.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	subtitle.add_theme_font_size_override("font_size", 22)
+	subtitle.add_theme_font_size_override("font_size", 16 if is_leaderboard else 22)
 	subtitle.add_theme_color_override("font_color", Color("#c7d7d0"))
 	column.add_child(subtitle)
 
 	var spacer := Control.new()
-	spacer.custom_minimum_size = Vector2(0.0, 8.0)
+	spacer.custom_minimum_size = Vector2(0.0, 3.0 if is_leaderboard else 8.0)
 	column.add_child(spacer)
 
 	var primary := Button.new()
 	primary.text = primary_text
-	primary.custom_minimum_size = Vector2(0.0, 88.0)
-	primary.add_theme_font_size_override("font_size", 28)
+	primary.custom_minimum_size = Vector2(0.0, 60.0 if is_leaderboard else 88.0)
+	primary.add_theme_font_size_override("font_size", 21 if is_leaderboard else 28)
 	_style_button(primary, Color("#4f9c8f"))
 	primary.pressed.connect(primary_action)
 	column.add_child(primary)
