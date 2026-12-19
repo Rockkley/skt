@@ -11,15 +11,26 @@ const SCRIPTS := [
 	"res://scripts/audio_manager.gd",
 	"res://scripts/trail_3d.gd",
 	"res://scripts/runner_world.gd",
-	"res://scripts/runner_game.gd"
+	"res://scripts/runner_game.gd",
+	"res://scripts/main_menu.gd"
 ]
 
 func _initialize() -> void:
 	for path in SCRIPTS:
 		var resource := load(path)
 		if resource == null:
-			push_error("SCRIPT_PARSE_SMOKE_FAILED: " + path)
+			push_error("SCRIPT_PARSE_SMOKE_FAILED: failed to load " + path)
 			quit(1)
 			return
-	print("SCRIPT_PARSE_SMOKE_OK: all gameplay systems loaded")
+		if not resource is GDScript:
+			push_error("SCRIPT_PARSE_SMOKE_FAILED: expected GDScript resource at " + path)
+			quit(1)
+			return
+		var script := resource as GDScript
+		var reload_error := script.reload()
+		if reload_error != OK:
+			push_error("SCRIPT_PARSE_SMOKE_FAILED: GDScript.reload() returned %d for %s" % [reload_error, path])
+			quit(1)
+			return
+	print("SCRIPT_PARSE_SMOKE_OK: all gameplay scripts parsed and reloaded")
 	quit(0)
