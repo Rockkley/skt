@@ -944,7 +944,7 @@ func _apply_air_trick_pose() -> void:
 	var pop := smoothstep(0.04, 0.14, phase) * (1.0 - smoothstep(0.22, 0.30, phase))
 	var flick_scoop := smoothstep(0.25, 0.31, phase) * (1.0 - smoothstep(0.41, 0.48, phase))
 	var air := smoothstep(0.44, 0.50, phase) * (1.0 - smoothstep(0.72, 0.78, phase))
-	var catch := smoothstep(0.74, 0.86, phase)
+	var catch_phase := smoothstep(0.74, 0.86, phase)
 	var landing := smoothstep(0.90, 1.0, phase)
 
 	var flip_direction := signf(trick_flip)
@@ -963,12 +963,12 @@ func _apply_air_trick_pose() -> void:
 		shove_direction * air * 0.02
 	), 0.88)
 	_set_hero_bone_pose("hips", Vector3(
-		deg_to_rad(16.0) + preload * deg_to_rad(4.0) + air * deg_to_rad(14.0) + catch * deg_to_rad(4.0) + landing * deg_to_rad(3.0) - pop * deg_to_rad(6.0),
+		deg_to_rad(16.0) + preload * deg_to_rad(4.0) + air * deg_to_rad(14.0) + catch_phase * deg_to_rad(4.0) + landing * deg_to_rad(3.0) - pop * deg_to_rad(6.0),
 		SKATE_STANCE_YAW * 0.60 + arm_counter * spin_direction * 0.42 + shove_direction * scoop * 0.10,
 		-shove_direction * (air * 0.08 + scoop * 0.045)
 	), 0.88)
 	_set_hero_bone_pose("spine", Vector3(
-		deg_to_rad(15.0) + preload * deg_to_rad(2.0) + tuck * deg_to_rad(8.0) - catch * deg_to_rad(2.0),
+		deg_to_rad(15.0) + preload * deg_to_rad(2.0) + tuck * deg_to_rad(8.0) - catch_phase * deg_to_rad(2.0),
 		-SKATE_STANCE_YAW * 0.22 - arm_counter * spin_direction * 0.48 - shove_direction * scoop * 0.06,
 		shove_direction * air * 0.075
 	), 0.84)
@@ -991,8 +991,8 @@ func _apply_air_trick_pose() -> void:
 	var right_foot_y := -0.12
 	var left_foot_pitch := -0.14 - air * 0.10 + landing * 0.10
 	var right_foot_pitch := -0.14 - air * 0.10 + landing * 0.10
-	var left_knee := 0.34 + tuck * deg_to_rad(70.0) + catch * 0.18 + landing * 0.10
-	var right_knee := 0.34 + tuck * deg_to_rad(70.0) + catch * 0.18 + landing * 0.10
+	var left_knee := 0.34 + tuck * deg_to_rad(70.0) + catch_phase * 0.18 + landing * 0.10
+	var right_knee := 0.34 + tuck * deg_to_rad(70.0) + catch_phase * 0.18 + landing * 0.10
 
 	if flip_direction > 0.0:
 		left_thigh -= flick * 0.36
