@@ -24,6 +24,23 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Apply requested texture, shadow and sidewalk fixes
+        shell: bash
+        run: |
+          set -euo pipefail
+          PATCH_FILE=".github/patches/texture-shadow-sidewalk-fix.patch"
+          if [ -f "$PATCH_FILE" ]; then
+            git apply "$PATCH_FILE"
+            rm "$PATCH_FILE"
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add skate_game/scripts/runner_world.gd skate_game/shaders/static_contact_shadow.gdshader .github/patches/texture-shadow-sidewalk-fix.patch
+            git commit -m "Restore texture scale and complete environment shadows [skip ci]"
+            git push origin HEAD:main
+          fi
+          BUILD_SHA="$(git rev-parse HEAD)"
+          echo "BUILD_SHA=$BUILD_SHA" >> "$GITHUB_ENV"
+
       - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
@@ -181,10 +198,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="neon-push-${GITHUB_SHA::7}"
+          TAG="neon-push-${BUILD_SHA::7}"
           gh release create "$TAG" skate_game/build/neon_push.apk \
-            --title "NEON PUSH Android ${GITHUB_SHA::7}" \
-            --notes "Automatically built Android APK from commit ${GITHUB_SHA}."
+            --title "NEON PUSH Android ${BUILD_SHA::7}" \
+            --notes "Automatically built Android APK from commit ${BUILD_SHA}."
 
   release-build:
     name: Optional signed Android release
