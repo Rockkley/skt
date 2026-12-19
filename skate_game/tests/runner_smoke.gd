@@ -1233,7 +1233,7 @@ func _run_runner_smoke() -> void:
 	skater.set("trick_active", true)
 	skater.set("runner_trick_catch_locked", false)
 	skater.set("trick_clock", 0.205)
-	skater.set("trick_duration", 0.54)
+	skater.set("trick_duration", 0.59)
 	skater.set("trick_flip", 1.0)
 	skater.set("trick_shove", 1.0)
 	skater.set("trick_spin", 1.0)
