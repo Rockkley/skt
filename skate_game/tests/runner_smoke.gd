@@ -148,32 +148,34 @@ func _run_runner_smoke() -> void:
 		return
 	crossing_test_stroller_root.queue_free()
 	# A far-ahead stroller must remain parked until its chunk approaches the camera.
-	var generated_stroller: Node3D
-	for obstacle_record in obstacle_records:
-		if str(obstacle_record.get("kind", "")) == "rolling_stroller":
-			generated_stroller = obstacle_record.get("node") as Node3D
-			break
-	if generated_stroller == null:
-		push_error("RUNNER_SMOKE_FAILED: generated stroller node is missing")
-		quit(1)
-		return
-	generated_stroller.global_position = Vector3(7.45, 0.0, -45.0)
-	generated_stroller.set_meta("crossing_started", false)
-	generated_stroller.set_meta("crossing_finished", false)
-	generated_stroller.set_meta("falling", false)
-	generated_stroller.visible = true
-	var stroller_wait_x := generated_stroller.position.x
+	# Use a fresh root outside the recycled chunks so the earlier walking animation
+	# checks cannot have changed its crossing lifecycle.
+	var delayed_stroller_root := Node3D.new()
+	var delayed_stroller_pivot := Node3D.new()
+	delayed_stroller_pivot.name = "FallPivot"
+	delayed_stroller_root.add_child(delayed_stroller_pivot)
+	world.add_child(delayed_stroller_root)
+	world.call("_build_rolling_stroller", delayed_stroller_pivot)
+	delayed_stroller_root.position = Vector3(7.45, 0.0, -45.0)
+	delayed_stroller_root.set_meta("move_direction", -1.0)
+	delayed_stroller_root.set_meta("crossing_end_x", -7.45)
+	delayed_stroller_root.set_meta("crossing_speed", 5.0)
+	delayed_stroller_root.set_meta("crossing_started", false)
+	delayed_stroller_root.set_meta("crossing_finished", false)
+	world.call("get_obstacle_records").append({"node": delayed_stroller_root, "chunk": world, "lane": -1, "kind": "rolling_stroller"})
+	var stroller_wait_x := delayed_stroller_root.position.x
 	world.call("advance", 0.50, 0.0, 0.0)
-	if bool(generated_stroller.get_meta("crossing_started")) or absf(generated_stroller.position.x - stroller_wait_x) > 0.001:
+	if bool(delayed_stroller_root.get_meta("crossing_started")) or absf(delayed_stroller_root.position.x - stroller_wait_x) > 0.001:
 		push_error("RUNNER_SMOKE_FAILED: stroller crossing began too early and vanished before entering view")
 		quit(1)
 		return
-	generated_stroller.global_position.z = -22.0
+	delayed_stroller_root.position.z = -22.0
 	world.call("advance", 0.10, 0.0, 0.0)
-	if not bool(generated_stroller.get_meta("crossing_started")) or absf(generated_stroller.position.x - stroller_wait_x) < 0.10:
+	if not bool(delayed_stroller_root.get_meta("crossing_started")) or absf(delayed_stroller_root.position.x - stroller_wait_x) < 0.10:
 		push_error("RUNNER_SMOKE_FAILED: stroller did not start rolling when its chunk entered the camera area")
 		quit(1)
 		return
+	delayed_stroller_root.queue_free()
 
 	var first_building := (chunks[0] as Node3D).find_child("BuildingFacade_Left", true, false) as MeshInstance3D
 	var first_building_material := first_building.material_override as StandardMaterial3D if first_building != null else null
