@@ -27,10 +27,9 @@ func _initialize() -> void:
 			quit(1)
 			return
 		var script := resource as GDScript
-		var reload_error := script.reload()
-		if reload_error != OK:
-			push_error("SCRIPT_PARSE_SMOKE_FAILED: GDScript.reload() returned %d for %s" % [reload_error, path])
+		if not script.can_instantiate():
+			push_error("SCRIPT_PARSE_SMOKE_FAILED: GDScript could not instantiate after parsing: " + path)
 			quit(1)
 			return
-	print("SCRIPT_PARSE_SMOKE_OK: all gameplay scripts parsed and reloaded")
+	print("SCRIPT_PARSE_SMOKE_OK: all gameplay scripts parsed and are instantiable")
 	quit(0)
