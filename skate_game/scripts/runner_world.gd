@@ -1680,16 +1680,20 @@ func _add_static_obstacle_collision(root: Node3D) -> void:
 	var combined_bounds := AABB()
 	var has_bounds := false
 	var root_inverse := root.global_transform.affine_inverse()
-	for visual_value in root.find_children("*", "VisualInstance3D", true, false):
-		var visual := visual_value as VisualInstance3D
-		if not is_instance_valid(visual):
+	# All generated obstacle solids are MeshInstance3D primitives. Query this
+	# concrete type instead of the abstract VisualInstance3D base so the fitted
+	# collision is built for every visible primitive in Godot's class filter.
+	for mesh_value in root.find_children("*", "MeshInstance3D", true, false):
+		var mesh_instance := mesh_value as MeshInstance3D
+		if not is_instance_valid(mesh_instance) or mesh_instance.mesh == null:
 			continue
-		var visual_bounds := (root_inverse * visual.global_transform) * visual.get_aabb()
+		var visual_bounds := (root_inverse * mesh_instance.global_transform) * mesh_instance.get_aabb()
 		if visual_bounds.size.length() <= 0.0001:
 			continue
 		combined_bounds = combined_bounds.merge(visual_bounds) if has_bounds else visual_bounds
 		has_bounds = true
 	if not has_bounds:
+		push_warning("OBSTACLE_COLLISION: no MeshInstance3D bounds found for " + root.name)
 		return
 	var static_body := StaticBody3D.new()
 	static_body.name = "VisualBoundsCollision"
@@ -1697,6 +1701,7 @@ func _add_static_obstacle_collision(root: Node3D) -> void:
 	static_body.collision_mask = 0
 	root.add_child(static_body)
 	var collision := CollisionShape3D.new()
+	collision.name = "CollisionShape3D"
 	var shape := BoxShape3D.new()
 	shape.size = combined_bounds.size
 	collision.shape = shape
