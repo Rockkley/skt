@@ -211,7 +211,7 @@ func _build_camera() -> void:
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	camera.size = 18.0
 	camera.near = 0.1
-	camera.far = 260.0
+	camera.far = 150.0 if OS.has_feature("mobile") else 260.0
 	add_child(camera)
 	camera.global_position = Vector3(6.9, 11.6, 12.8)
 	camera.look_at(Vector3(-0.65, 1.0, -5.8), Vector3.UP)

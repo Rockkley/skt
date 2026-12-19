@@ -1,7 +1,7 @@
 extends Node3D
 
 const CHUNK_LENGTH := 36.0
-const CHUNK_COUNT := 5
+const CHUNK_COUNT := 7
 const RECYCLE_DISTANCE := CHUNK_LENGTH * 2.0
 const LANE_WIDTH := 2.72
 const LANE_X := [-LANE_WIDTH, 0.0, LANE_WIDTH]

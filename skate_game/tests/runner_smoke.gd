@@ -40,8 +40,8 @@ func _run_runner_smoke() -> void:
 	var obstacle_records: Array = world.call("get_obstacle_records")
 	var coin_records: Array = world.call("get_coin_records")
 	var chunks: Array = world.get("chunks")
-	if chunks.size() != 5:
-		push_error("RUNNER_SMOKE_FAILED: mobile world chunk budget was not reduced to five active chunks")
+	if chunks.size() != 7:
+		push_error("RUNNER_SMOKE_FAILED: mobile world recycling buffer must retain seven chunks")
 		quit(1)
 		return
 
