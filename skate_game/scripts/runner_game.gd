@@ -1369,6 +1369,9 @@ func _add_bottom_button(parent: Control, text_value: String, position_value: Vec
 
 func _show_title() -> void:
 	game_state = "TITLE"
+	var ui_canvas := ui_root.get_parent() as CanvasLayer
+	if is_instance_valid(ui_canvas):
+		ui_canvas.layer = 20
 	if is_instance_valid(wipeout_layer):
 		wipeout_layer.queue_free()
 		wipeout_layer = null
@@ -1415,6 +1418,9 @@ func _start_run() -> void:
 		if is_instance_valid(skater_visual):
 			skater_visual.visible = true
 	game_state = "RUNNING"
+	var ui_canvas := ui_root.get_parent() as CanvasLayer
+	if is_instance_valid(ui_canvas):
+		ui_canvas.layer = 20
 	world.call("reset_world")
 	next_super_jump_score = FIRST_SUPER_JUMP_SCORE
 	super_jump_active = false
@@ -1623,32 +1629,12 @@ func _show_wipeout_feedback() -> void:
 
 	var stats := Label.new()
 	stats.text = "SCORE  %06d     DISTANCE  %d m     COINS  %d" % [score, int(distance_m), coins]
-	stats.position = Vector2(viewport.x * 0.06, viewport.y * 0.69)
+	stats.position = Vector2(viewport.x * 0.06, viewport.y * 0.73)
 	stats.size = Vector2(viewport.x * 0.88, 34.0)
 	stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	stats.add_theme_font_size_override("font_size", 17)
 	stats.add_theme_color_override("font_color", Color("#f3d5ac"))
 	root.add_child(stats)
-
-	var action_row := HBoxContainer.new()
-	action_row.position = Vector2(viewport.x * 0.12, viewport.y * 0.79)
-	action_row.size = Vector2(viewport.x * 0.76, 56.0)
-	action_row.add_theme_constant_override("separation", 18)
-	root.add_child(action_row)
-	var restart_button := Button.new()
-	restart_button.text = "RESTART"
-	restart_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	restart_button.custom_minimum_size = Vector2(0.0, 54.0)
-	_style_button(restart_button, Color("#4f9c8f"))
-	restart_button.pressed.connect(Callable(self, "_start_run"))
-	action_row.add_child(restart_button)
-	var menu_button := Button.new()
-	menu_button.text = "MAIN MENU"
-	menu_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	menu_button.custom_minimum_size = Vector2(0.0, 54.0)
-	_style_button(menu_button, Color("#59697a"))
-	menu_button.pressed.connect(Callable(self, "_show_title"))
-	action_row.add_child(menu_button)
 
 	var tween := create_tween()
 	tween.set_parallel(true)
@@ -1671,9 +1657,17 @@ func _game_over() -> void:
 	hud_root.visible = false
 	title_overlay.visible = false
 	pause_overlay.visible = false
-	game_over_overlay.visible = false
+	game_over_overlay.visible = true
 	leaderboard_overlay.visible = false
 	customization_overlay.visible = false
+	var ui_canvas := ui_root.get_parent() as CanvasLayer
+	if is_instance_valid(ui_canvas):
+		ui_canvas.layer = 50
+	var labels := game_over_overlay.find_children("*", "Label", true, false)
+	for item in labels:
+		var label := item as Label
+		if label.text.begins_with("Your score:"):
+			label.text = "Your score: %d\\nDistance: %d m · Coins: %d" % [score, int(distance_m), coins]
 	_show_wipeout_feedback()
 
 
