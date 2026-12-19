@@ -77,6 +77,8 @@ var camera_target: Node3D
 var player_collision: CollisionShape3D
 var longitudinal_speed := 0.0
 var heading_yaw := 0.0
+var last_safe_checkpoint := Vector3(0.0, 0.0, 7.0)
+var stance_goofy := false
 var skater_visual_home_transform := Transform3D.IDENTITY
 var ragdoll_simulator: PhysicalBoneSimulator3D
 var ragdoll_physical_bones: Array[PhysicalBone3D] = []
@@ -164,9 +166,11 @@ func _ready() -> void:
 		skater_visual_home_transform = skater_visual.transform
 	_build_contact_shadow()
 	_build_rolling_audio()
-	floor_snap_length = 0.48
+	up_direction = Vector3.UP
+	floor_snap_length = 0.60
 	floor_max_angle = deg_to_rad(52.0)
 	motion_mode = CharacterBody3D.MOTION_MODE_GROUNDED
+	last_safe_checkpoint = global_position
 
 func _setup_input() -> void:
 	_bind_action("push", [KEY_W, KEY_UP])
@@ -793,8 +797,8 @@ func _apply_runner_animation_pose(delta: float) -> void:
 	var rider_sway := sin(anim_clock * 2.05) * 0.025 if idle_riding else 0.0
 
 	var hips_position := Vector3(0.0, -0.055 * crouch + sin(anim_clock * 2.05) * 0.008 if idle_riding else -0.055 * crouch, 0.0)
-	var hips_rotation := Vector3(0.27 + crouch * 0.20, SKATE_STANCE_YAW * 0.72, -steer_amount * 0.15 + rider_sway)
-	var spine_rotation := Vector3(0.25 + crouch * 0.12, -SKATE_STANCE_YAW * 0.20, steer_amount * 0.12 - rider_sway * 0.55)
+	var hips_rotation := Vector3(0.26 + crouch * 0.09, SKATE_STANCE_YAW * 0.72, -steer_amount * 0.15 + rider_sway)
+	var spine_rotation := Vector3(0.20 + crouch * 0.06, -SKATE_STANCE_YAW * 0.20, steer_amount * 0.12 - rider_sway * 0.55)
 	var spine1_rotation := Vector3(0.085, -0.035, steer_amount * 0.035)
 	var head_rotation := Vector3(-0.025, -steer_amount * 0.10 - rider_sway * 0.18, -steer_amount * 0.025)
 	var left_arm := Vector3(-0.07, -0.035, -1.10 + rider_sway)
@@ -827,12 +831,23 @@ func _apply_runner_animation_pose(delta: float) -> void:
 		left_forearm.z = -0.48
 		right_forearm.z = 0.36
 		if current_grind_style == "BOARDSLIDE":
-			hips_rotation.y = SKATE_STANCE_YAW + 0.28
+			# Rotate the pelvis across the rail; the head spots forward and the
+			# feet stay planted near opposite deck edges.
+			hips_rotation.y = SKATE_STANCE_YAW + PI * 0.5
 			spine_rotation.y = -0.34
-			left_thigh.y = -0.30
-			right_thigh.y = 0.28
-			left_foot_offset.z = 0.14
-			right_foot_offset.z = -0.14
+			head_rotation.y = -0.16
+			left_thigh.y = -0.26
+			right_thigh.y = 0.26
+			left_thigh.z = -0.26
+			right_thigh.z = 0.26
+			left_knee.x = 0.62
+			right_knee.x = 0.62
+			left_foot_offset.z = -0.12
+			right_foot_offset.z = 0.12
+			left_arm.z = -1.02
+			right_arm.z = 1.02
+			left_forearm.z = -0.56
+			right_forearm.z = 0.56
 		else:
 			# 50-50 keeps both feet over the trucks and the deck parallel to rail.
 			hips_rotation.y = SKATE_STANCE_YAW * 0.72
@@ -892,15 +907,20 @@ func _apply_runner_animation_pose(delta: float) -> void:
 		right_arm = Vector3(-0.10 - preload_phase * 0.08, 0.06 + air_arc * 0.08, 0.76 + air_arc * 0.18)
 		left_forearm = Vector3(-0.14, 0.0, -0.46)
 		right_forearm = Vector3(-0.14, 0.0, 0.46)
-		left_thigh.x = -0.28 - preload_phase * 0.18 - air_arc * 0.48
-		right_thigh.x = -0.27 - preload_phase * 0.16 - air_arc * 0.44
-		left_knee.x = 0.70 + preload_phase * 0.25 + air_arc * 0.62 + landing * 0.32
-		right_knee.x = 0.68 + preload_phase * 0.23 + air_arc * 0.58 + landing * 0.32
-		left_thigh.x -= pop * 0.55
-		left_knee.x = lerpf(left_knee.x, 0.22, pop)
+		left_thigh.x = -0.24 - preload_phase * 0.40 - air_arc * 0.46
+		right_thigh.x = -0.23 - preload_phase * 0.39 - air_arc * 0.44
+		left_knee.x = 0.70 + preload_phase * 0.32 + air_arc * 0.56 + landing * 0.32
+		right_knee.x = 0.68 + preload_phase * 0.32 + air_arc * 0.54 + landing * 0.32
+		left_thigh.x = lerpf(left_thigh.x, 0.28, pop)
+		left_knee.x = lerpf(left_knee.x, -0.26, pop)
+		left_foot.x = lerpf(left_foot.x, deg_to_rad(35.0), pop)
 		right_foot_offset.z = -0.18 * smoothstep(0.08, 0.48, air_phase) * (1.0 - landing)
 		left_foot_offset.y = air_arc * 0.10
 		right_foot_offset.y = air_arc * 0.10
+		left_arm.z = lerpf(left_arm.z, -0.66, preload_phase)
+		right_arm.z = lerpf(right_arm.z, 0.66, preload_phase)
+		left_forearm.z = lerpf(left_forearm.z, -0.58, preload_phase)
+		right_forearm.z = lerpf(right_forearm.z, 0.58, preload_phase)
 	elif pushing_requested:
 		# Front/right foot stays fixed on the deck; rear/left foot pushes against road.
 		var push_phase := fposmod(push_cycle, 1.0)
@@ -1696,6 +1716,11 @@ func _physics_process(delta: float) -> void:
 		jump_buffer = maxf(0.0, jump_buffer - delta)
 	if Input.is_action_just_pressed("reset_run"):
 		_reset_run()
+	if global_position.y < -5.0:
+		# Last-resort recovery for a fall that bypasses ordinary bail detection.
+		# _respawn clears PhysicalBoneSimulator3D before moving the character.
+		_respawn()
+		return
 	if bailed_state:
 		bail_clock -= delta
 		_update_contact_shadow(delta)
@@ -1722,6 +1747,8 @@ func _physics_process(delta: float) -> void:
 
 	var was_grounded := is_on_floor()
 	if was_grounded:
+		if global_position.y > -4.5:
+			last_safe_checkpoint = global_position
 		coyote_clock = 0.12
 		if Input.is_action_just_pressed("grind"):
 			_try_grind(_requested_grind_style())
@@ -2739,7 +2766,11 @@ func _respawn() -> void:
 	if is_instance_valid(ragdoll_instance):
 		ragdoll_instance.queue_free()
 	ragdoll_instance = null
-	global_position = Vector3(0, 0.0, 7.0)
+	var respawn_position := last_safe_checkpoint
+	if respawn_position.y < -5.0:
+		respawn_position = Vector3(0.0, 0.0, 7.0)
+	global_position = respawn_position
+	last_safe_checkpoint = respawn_position
 	# Runner mode controls Y explicitly; floor snap can inherit an old terrain height.
 	if not runner_mode_active:
 		apply_floor_snap()
@@ -2835,6 +2866,7 @@ func _reset_run() -> void:
 	anim_clock = 0.0
 	combo_multiplier = 1.0
 	global_position = Vector3(0, 0.0, 7.0)
+	last_safe_checkpoint = global_position
 	# Runner mode controls Y explicitly; floor snap can inherit an old terrain height.
 	if not runner_mode_active:
 		apply_floor_snap()
