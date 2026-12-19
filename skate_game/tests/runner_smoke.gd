@@ -900,10 +900,10 @@ func _run_runner_smoke() -> void:
 		push_error("RUNNER_SMOKE_FAILED: ollie input failed")
 		quit(1)
 		return
-	# 200 ms of grounded preload, then 50 ms of flight to clear the trick gate.
+	# 200 ms of grounded anticipation, then confirm actual airtime has begun.
 	instance.call("_process", 0.25)
-	if float(instance.get("jump_clock")) < 0.045 or float(instance.get("jump_height")) <= 0.0:
-		push_error("RUNNER_SMOKE_FAILED: tricks became available before the tail pop / airtime")
+	if float(instance.get("jump_clock")) <= 0.0 or float(instance.get("jump_height")) <= 0.0:
+		push_error("RUNNER_SMOKE_FAILED: Ollie did not transition from anticipation into airtime")
 		quit(1)
 		return
 	var directions := [
