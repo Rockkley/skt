@@ -919,11 +919,11 @@ func _obstacle_visually_contacts_skater(obstacle: Node3D) -> bool:
 		return false
 	var obstacle_bounds := AABB()
 	var has_bounds := false
-	for visual_value in obstacle.find_children("*", "VisualInstance3D", true, false):
-		var visual := visual_value as VisualInstance3D
-		if not is_instance_valid(visual):
+	for mesh_value in obstacle.find_children("*", "MeshInstance3D", true, false):
+		var mesh_instance := mesh_value as MeshInstance3D
+		if not is_instance_valid(mesh_instance) or mesh_instance.mesh == null:
 			continue
-		var bounds := visual.global_transform * visual.get_aabb()
+		var bounds := mesh_instance.global_transform * mesh_instance.get_aabb()
 		if bounds.size.length() <= 0.0001:
 			continue
 		obstacle_bounds = obstacle_bounds.merge(bounds) if has_bounds else bounds
