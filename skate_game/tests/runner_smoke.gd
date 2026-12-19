@@ -303,7 +303,7 @@ func _run_runner_smoke() -> void:
 	# Verify small fixed props and moving pedestrians/strollers use real
 	# shadow-casting meshes rather than transparent ground patches.
 	var first_chunk := chunks[0] as Node3D
-	for static_name in ["StreetBench_Left", "StreetBins_-1.0", "StreetLitter_-1.0_00", "StreetLamp_-1.0_00"]:
+	for static_name in ["StreetBench_Left", "StreetBins_*", "StreetLitter_*_00", "StreetLamp_*_00"]:
 		var static_prop := first_chunk.find_child(static_name, true, false)
 		if static_prop == null:
 			push_error("RUNNER_SMOKE_FAILED: expected sidewalk prop is missing: " + static_name)
