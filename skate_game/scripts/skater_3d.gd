@@ -575,6 +575,8 @@ func _process(delta: float) -> void:
 		_apply_ground_getup_animation_pose()
 	elif runner_mode_active:
 		_apply_runner_animation_pose(delta)
+		if trick_active or runner_trick_catch_locked:
+			_apply_air_trick_pose()
 	else:
 		_apply_authored_skate_animation_pose()
 		_apply_runner_skate_overlays()
@@ -653,7 +655,7 @@ func finish_runner_trick() -> void:
 
 func _get_runner_trick_board_rotation(phase: float) -> Quaternion:
 	var normalized_phase := clampf(phase, 0.0, 1.0)
-	var rotation_progress := smoothstep(0.20, 0.72, normalized_phase)
+	var rotation_progress := smoothstep(0.15, 0.65, normalized_phase)
 	var flip_angle := TAU * trick_flip * rotation_progress
 	var yaw_angle := (TAU * trick_shove + PI * trick_spin) * rotation_progress
 	return Quaternion(Vector3.UP, yaw_angle + steering_yaw * 0.12) * Quaternion(Vector3.RIGHT, flip_angle)
@@ -955,81 +957,92 @@ func _apply_runner_animation_pose(delta: float) -> void:
 func _apply_air_trick_pose() -> void:
 	if (not trick_active and not runner_trick_catch_locked) or not using_imported_hero or not is_instance_valid(hero_skeleton):
 		return
-	# Explicit animation phases: preload, pop/flick, flight, catch and landing.
+
+	# Six linked body phases. The trick clock is owned by the game/physics loop.
 	var phase := 1.0 if runner_trick_catch_locked and not trick_active else clampf(trick_clock / maxf(trick_duration, 0.01), 0.0, 1.0)
-	var anticipation := 1.0 - smoothstep(0.02, 0.24, phase)
-	var pop_extension := smoothstep(0.20, 0.29, phase) * (1.0 - smoothstep(0.32, 0.44, phase))
-	var flight := smoothstep(0.26, 0.40, phase) * (1.0 - smoothstep(0.72, 0.88, phase))
-	var catch := smoothstep(0.72, 0.96, phase)
-	var peak := sin(phase * PI)
-	var counter := sin(phase * TAU)
+	var preload := 1.0 - smoothstep(0.0, 0.20, phase)
+	var pop := smoothstep(0.12, 0.22, phase) * (1.0 - smoothstep(0.29, 0.39, phase))
+	var flick_scoop := smoothstep(0.23, 0.31, phase) * (1.0 - smoothstep(0.43, 0.55, phase))
+	var flight := smoothstep(0.32, 0.46, phase) * (1.0 - smoothstep(0.70, 0.82, phase))
+	var catch := smoothstep(0.70, 0.88, phase)
+	var landing := smoothstep(0.88, 1.0, phase)
+
 	var flip_side := signf(trick_flip)
 	var shove_side := signf(trick_shove)
 	var spin_side := signf(trick_spin)
-	var tuck := flight * 0.30
-	var arm_counter := counter * 0.20 * flight
-	var flick := peak * 0.28
+	var flick := flick_scoop * absf(flip_side)
+	var scoop := flick_scoop * absf(shove_side)
+	var tuck := flight * 0.40
+	var counter := sin(phase * TAU)
+	var arm_counter := counter * 0.22 * flight
 
+	# Pelvis compresses before pop, rises through flick/scoop and absorbs catch.
 	_set_hero_bone_position_offset("hips", Vector3(
-		-shove_side * flight * 0.018,
-		-0.075 * anticipation + 0.030 * pop_extension + 0.018 * catch,
+		-shove_side * (flight * 0.018 + scoop * 0.012),
+		-0.075 * preload + 0.035 * pop + 0.022 * landing,
 		shove_side * flight * 0.018
 	), 0.86)
 	_set_hero_bone_pose("hips", Vector3(
-		0.18 + tuck * 0.32 - anticipation * 0.10 + catch * 0.08,
-		SKATE_STANCE_YAW * 0.56 + arm_counter * spin_side * 0.40,
-		-shove_side * flight * 0.055
+		0.18 + preload * 0.10 - pop * 0.08 + tuck * 0.30 + catch * 0.06 + landing * 0.07,
+		SKATE_STANCE_YAW * 0.56 + arm_counter * spin_side * 0.40 + shove_side * scoop * 0.09,
+		-shove_side * (flight * 0.055 + scoop * 0.035)
 	), 0.86)
 	_set_hero_bone_pose("spine", Vector3(
-		0.22 + tuck * 0.18 + anticipation * 0.06 - catch * 0.035,
-		-SKATE_STANCE_YAW * 0.20 - arm_counter * spin_side * 0.48,
+		0.22 + preload * 0.06 + tuck * 0.18 - catch * 0.035,
+		-SKATE_STANCE_YAW * 0.20 - arm_counter * spin_side * 0.48 - shove_side * scoop * 0.055,
 		shove_side * flight * 0.065
 	), 0.82)
 	_set_hero_bone_pose("spine1", Vector3(0.09 + tuck * 0.12, -arm_counter * spin_side * 0.28, 0.0), 0.76)
 	_set_hero_bone_pose("head", Vector3(-0.045, -arm_counter * spin_side * 0.70, -shove_side * flight * 0.045), 0.82)
 
-	# Elbows remain flexed; the arms widen only as counterweights in flight.
-	_set_hero_bone_pose("leftarm", Vector3(-0.10 - flick * 0.12, arm_counter, -0.32 - flight * 0.13 - anticipation * 0.04), 0.82)
-	_set_hero_bone_pose("rightarm", Vector3(-0.08 - flick * 0.12, -arm_counter, 0.32 + flight * 0.13 + anticipation * 0.04), 0.82)
+	# Arms counterbalance deck rotation; elbows stay bent and compact.
+	_set_hero_bone_pose("leftarm", Vector3(-0.10 - flick_scoop * 0.06, arm_counter, -0.32 - flight * 0.13 - preload * 0.04), 0.82)
+	_set_hero_bone_pose("rightarm", Vector3(-0.08 - flick_scoop * 0.06, -arm_counter, 0.32 + flight * 0.13 + preload * 0.04), 0.82)
 	_set_hero_bone_pose("leftforearm", Vector3(-0.12 - flight * 0.12, 0.0, -0.20 - flight * 0.05), 0.78)
 	_set_hero_bone_pose("rightforearm", Vector3(-0.12 - flight * 0.12, 0.0, 0.20 + flight * 0.05), 0.78)
 
-	# Lead-foot flick for kick/heelflip; rear foot stays clear while knees tuck.
-	var left_thigh := -0.28 - tuck + anticipation * 0.07 - pop_extension * 0.12
-	var right_thigh := -0.25 - tuck * 0.90 - anticipation * 0.05 - pop_extension * 0.08
-	var left_thigh_y := -0.20 - shove_side * flight * 0.22
-	var right_thigh_y := 0.16 + shove_side * flight * 0.22
+	# Tail foot extends during pop. Flip direction selects which lead foot flicks;
+	# shove-only tricks scoop without accidentally playing a kickflip.
+	var left_thigh := -0.25 - tuck + preload * 0.06 - pop * 0.12
+	var right_thigh := -0.23 - tuck * 0.90 - preload * 0.05 - pop * 0.06
+	var left_thigh_y := -0.20 - shove_side * (flight * 0.20 + scoop * 0.18)
+	var right_thigh_y := 0.16 + shove_side * (flight * 0.20 + scoop * 0.18)
 	var left_foot_y := 0.16
 	var right_foot_y := -0.12
-	var left_knee := 0.46 + tuck * 0.44 + catch * 0.18
-	var right_knee := 0.43 + tuck * 0.40 + catch * 0.18
-	if flip_side >= 0.0:
-		left_thigh -= flick * 0.34
-		left_knee += flick * 0.48
-		left_thigh_y -= flick * 0.18
-		left_foot_y += flick * 0.24
-		right_thigh += flick * 0.14
-		right_knee += flick * 0.24
-	else:
-		right_thigh -= flick * 0.34
-		right_knee += flick * 0.48
-		right_thigh_y += flick * 0.18
-		right_foot_y -= flick * 0.24
-		left_thigh += flick * 0.14
-		left_knee += flick * 0.24
+	var left_foot_x := -0.15 - flight * 0.08 + pop * 0.08
+	var right_foot_x := -0.14 - flight * 0.08
+	var left_knee := 0.44 + tuck * 0.44 + catch * 0.18 + landing * 0.10
+	var right_knee := 0.42 + tuck * 0.40 + catch * 0.18 + landing * 0.10
+
+	if flip_side > 0.0:
+		left_thigh -= flick * 0.40
+		left_knee += flick * 0.54
+		left_thigh_y -= flick * 0.16
+		left_foot_y += flick * 0.26
+		right_thigh += flick * 0.12
+		right_knee += flick * 0.22
+	elif flip_side < 0.0:
+		right_thigh -= flick * 0.40
+		right_knee += flick * 0.54
+		right_thigh_y += flick * 0.16
+		right_foot_y -= flick * 0.26
+		left_thigh += flick * 0.12
+		left_knee += flick * 0.22
+
 	if absf(shove_side) > 0.01:
-		left_thigh_y -= shove_side * flight * 0.12
-		right_thigh_y += shove_side * flight * 0.12
-		left_foot_y += shove_side * flight * 0.07
-		right_foot_y -= shove_side * flight * 0.07
+		left_thigh_y -= shove_side * scoop * 0.10
+		right_thigh_y += shove_side * scoop * 0.10
+		left_foot_y += shove_side * (flight * 0.07 + scoop * 0.10)
+		right_foot_y -= shove_side * (flight * 0.07 + scoop * 0.10)
+		left_foot_x -= scoop * 0.035
+		right_foot_x -= scoop * 0.035
+
 	_set_hero_bone_pose("leftupleg", Vector3(left_thigh, left_thigh_y, -0.02 - flight * 0.04), 0.84)
 	_set_hero_bone_pose("rightupleg", Vector3(right_thigh, right_thigh_y, 0.02 + flight * 0.04), 0.84)
 	_set_hero_bone_pose("leftleg", Vector3(left_knee, 0.0, 0.0), 0.84)
 	_set_hero_bone_pose("rightleg", Vector3(right_knee, 0.0, 0.0), 0.84)
-	_set_hero_bone_pose("leftfoot", Vector3(-0.15 - flight * 0.08, left_foot_y, 0.0), 0.82)
-	_set_hero_bone_pose("rightfoot", Vector3(-0.14 - flight * 0.08, right_foot_y, 0.0), 0.82)
-
-
+	_set_hero_bone_pose("leftfoot", Vector3(left_foot_x, left_foot_y, 0.0), 0.82)
+	_set_hero_bone_pose("rightfoot", Vector3(right_foot_x, right_foot_y, 0.0), 0.82)
 
 func _get_visual_bounds(root_node: Node3D) -> AABB:
 	var combined := AABB()

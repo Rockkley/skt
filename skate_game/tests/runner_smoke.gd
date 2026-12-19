@@ -1130,7 +1130,7 @@ func _run_runner_smoke() -> void:
 	skater.set("trick_flip", 1.0)
 	skater.set("trick_shove", 1.0)
 	var tre_mid_phase := 0.55
-	var tre_progress := smoothstep(0.20, 0.72, tre_mid_phase)
+	var tre_progress := smoothstep(0.15, 0.65, tre_mid_phase)
 	var tre_rotation: Quaternion = skater.call("_get_runner_trick_board_rotation", tre_mid_phase)
 	var tre_expected := Quaternion(Vector3.UP, TAU * tre_progress) * Quaternion(Vector3.RIGHT, TAU * tre_progress)
 	if absf(tre_rotation.dot(tre_expected)) < 0.999 or absf(tre_rotation.dot(Quaternion.IDENTITY)) > 0.98:
@@ -1207,18 +1207,45 @@ func _run_runner_smoke() -> void:
 		quit(1)
 		return
 	skater.set("trick_active", true)
-	skater.set("trick_clock", 0.36)
-	skater.set("trick_duration", 0.72)
+	skater.set("runner_trick_catch_locked", false)
+	skater.set("trick_clock", 0.205)
+	skater.set("trick_duration", 0.54)
 	skater.set("trick_flip", 1.0)
-	skater.set("trick_shove", 0.5)
+	skater.set("trick_shove", 1.0)
 	skater.set("trick_spin", 1.0)
-	skater.call("_apply_runner_animation_pose", 0.12)
+	skater.call("_process", 0.12)
 	var tre_flip_pose := runner_skeleton.get_bone_pose_rotation(int(runner_bones["leftupleg"]))
 	if absf(ollie_flight_pose.dot(tre_flip_pose)) > 0.999:
 		push_error("RUNNER_SMOKE_FAILED: tre flip uses the same rider pose as a plain Ollie")
 		quit(1)
 		return
+
+	# Runner mode must route air tricks through the dedicated overlay each frame.
+	# A heelflip reverses which lead leg performs the flick.
+	var kickflip_left_leg := runner_skeleton.get_bone_pose_rotation(int(runner_bones["leftupleg"]))
+	var kickflip_right_leg := runner_skeleton.get_bone_pose_rotation(int(runner_bones["rightupleg"]))
+	skater.set("trick_flip", -1.0)
+	skater.set("trick_shove", 0.0)
+	skater.set("trick_spin", 0.0)
+	skater.call("_process", 0.12)
+	var heelflip_left_leg := runner_skeleton.get_bone_pose_rotation(int(runner_bones["leftupleg"]))
+	var heelflip_right_leg := runner_skeleton.get_bone_pose_rotation(int(runner_bones["rightupleg"]))
+	if kickflip_left_leg.angle_to(heelflip_left_leg) < 0.035 or kickflip_right_leg.angle_to(heelflip_right_leg) < 0.035:
+		push_error("RUNNER_SMOKE_FAILED: kickflip and heelflip did not flick opposite lead legs in runner mode")
+		quit(1)
+		return
+
+	# Shove-only input is a scoop, not a false kickflip.
+	skater.set("trick_flip", 0.0)
+	skater.set("trick_shove", 0.5)
+	skater.call("_process", 0.12)
+	var shove_left_leg := runner_skeleton.get_bone_pose_rotation(int(runner_bones["leftupleg"]))
+	if shove_left_leg.angle_to(kickflip_left_leg) < 0.035:
+		push_error("RUNNER_SMOKE_FAILED: shove-only trick did not produce a distinct scoop body pose")
+		quit(1)
+		return
 	skater.set("trick_active", false)
+	skater.set("runner_trick_catch_locked", false)
 	skater.set("runner_grounded", true)
 	skater.set("runner_mode_active", true)
 	skater.set("pushing_requested", false)
