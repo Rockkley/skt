@@ -96,6 +96,14 @@ func _run_runner_smoke() -> void:
 	# Crossing obstacles are random choices, not an alternating counter or a
 	# guaranteed spawn in the opening chunk. Check the seeded selector over many
 	# samples so both kinds remain in its distribution.
+	# Isolate the weighted selector from already-spawned traffic in the scene.
+	for existing_social in world.call("get_obstacle_records"):
+		var existing_kind := str(existing_social.get("kind", ""))
+		var existing_node := existing_social.get("node") as Node3D
+		if existing_kind in ["pedestrian", "rolling_stroller"] and is_instance_valid(existing_node):
+			existing_node.set_meta("resolved", true)
+	world.set("distance_travelled", 48.1)
+	world.set("last_social_spawn_distance", 0.0)
 	var world_rng := world.get("rng") as RandomNumberGenerator
 	world_rng.seed = 20261219
 	var random_crossing_counts := {"pedestrian": 0, "rolling_stroller": 0}
