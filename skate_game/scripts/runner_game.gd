@@ -717,14 +717,26 @@ func _check_obstacles() -> void:
 				continue
 			if z < -trigger_range or int(record.get("lane", 1)) != lane_index:
 				continue
-			obstacle.set_meta("resolved", true)
-			if not jump_active and grind_timer <= 0.0 and slide_pose < 0.25:
+			# If the rider is already airborne or grinding, this ramp has been
+			# traversed by the current action. Otherwise the ramp itself owns the
+			# take-off: never consume it merely because the rider was crouching.
+			if jump_active or grind_timer > 0.0:
+				obstacle.set_meta("resolved", true)
+				continue
+			# Release a held slide before requesting the ramp Ollie. Without this,
+			# slide_pose can block _request_jump() and the skater passes through
+			# the ramp after its obstacle record has already been marked resolved.
+			slide_held = false
+			slide_timer = 0.0
+			slide_pose = 0.0
+			if grind_exit_timer <= 0.0:
 				active_ramp_yaw = float(obstacle.get_meta("ramp_approach_yaw", 0.24))
 				ramp_approach_clock = RAMP_APPROACH_DURATION
 				_request_jump()
-				if jump_active:
-					score += 80
-					_set_message("ANGLED RAMP OLLIE  +80", 0.9)
+			if jump_active:
+				obstacle.set_meta("resolved", true)
+				score += 80
+				_set_message("ANGLED RAMP OLLIE  +80", 0.9)
 			continue
 
 		if z > trigger_range:
