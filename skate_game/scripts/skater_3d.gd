@@ -1009,7 +1009,7 @@ func _apply_air_trick_pose() -> void:
 	# Flick is a 25-degree foot inversion/eversion; scoop is a 20-degree
 	# upper-leg yaw. Values are radians because Quaternion.from_euler expects radians.
 	var flick_yaw := deg_to_rad(25.0) * trick_flip * flick
-	var scoop_yaw := deg_to_rad(20.0) * trick_shove * scoop
+	var scoop_yaw := deg_to_rad(20.0) * shove_direction * flick_scoop
 	left_thigh_y -= shove_direction * scoop * 0.10
 	right_thigh_y += shove_direction * scoop * 0.10
 	left_foot_y += shove_direction * (air * 0.06 + scoop * 0.08)
