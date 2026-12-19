@@ -1640,6 +1640,7 @@ func _add_obstacle(parent: Node3D, lane: int, z: float, kind: String) -> void:
 				contact_area.collision_mask = 2
 				contact_area.monitoring = true
 				var contact_shape := CollisionShape3D.new()
+				contact_shape.name = "CollisionShape3D"
 				var stroller_shape := BoxShape3D.new()
 				stroller_shape.size = Vector3(0.92, 0.88, 1.14)
 				contact_shape.shape = stroller_shape
