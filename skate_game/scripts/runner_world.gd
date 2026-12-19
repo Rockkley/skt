@@ -1034,10 +1034,11 @@ func _build_chunk_incremental(chunk: Node3D, challenge: float, revision: int) ->
 	if revision != chunk_build_revision:
 		return
 	if build_index == 1:
-		if rng.randf() < 0.72:
-			var opening_crossing := "pedestrian" if rng.randf() < 0.5 else "rolling_stroller"
-			var opening_distance := rng.randf_range(13.0, 27.0)
-			_add_obstacle(content, 1, -opening_distance, opening_crossing)
+		# The opening encounter is always a walking grandmother. Strollers
+		# remain in the later random traffic pool, but cannot replace her first
+		# appearance by chance.
+		var opening_distance := rng.randf_range(13.0, 19.0)
+		_add_obstacle(content, 1, -opening_distance, "pedestrian")
 	else:
 		var used_lanes: Array[int] = []
 		for wave in range(3):
@@ -1069,12 +1070,10 @@ func _build_chunk(chunk: Node3D, challenge: float) -> void:
 	_build_street_details(content)
 	_build_landmark_set(content, generation_index)
 	if generation_index == 1:
-		# Keep a short, readable opening runway free of fixed lane hazards.
-		# A crossing may still appear here, but its type and distance are random.
-		if rng.randf() < 0.72:
-			var opening_crossing := "pedestrian" if rng.randf() < 0.5 else "rolling_stroller"
-			var opening_distance := rng.randf_range(13.0, 27.0)
-			_add_obstacle(content, 1, -opening_distance, opening_crossing)
+		# Keep a short, readable opening runway free of fixed lane hazards,
+		# while guaranteeing that the first moving encounter is a grandmother.
+		var opening_distance := rng.randf_range(13.0, 19.0)
+		_add_obstacle(content, 1, -opening_distance, "pedestrian")
 	else:
 		_build_wave_set(content, challenge, generation_index)
 
