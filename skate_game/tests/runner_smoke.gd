@@ -27,6 +27,20 @@ func _run_runner_smoke() -> void:
 		quit(1)
 		return
 	var hud := instance.get("hud_root") as Control
+	var main_menu := instance.get("main_menu") as Control
+	if main_menu == null or not main_menu.has_signal("new_game_requested") or not main_menu.has_signal("leaderboard_requested") or not main_menu.has_signal("customization_requested") or not main_menu.has_signal("exit_requested") or main_menu.find_children("*", "Button", true, false).size() != 4:
+		push_error("RUNNER_SMOKE_FAILED: dedicated MainMenu scene is missing one of its four actions")
+		quit(1)
+		return
+	if instance.get("leaderboard_overlay") == null or instance.get("customization_overlay") == null:
+		push_error("RUNNER_SMOKE_FAILED: leaderboard or customization screen did not initialize")
+		quit(1)
+		return
+	var fps_display := instance.get("fps_label") as Label
+	if fps_display == null or not fps_display.text.begins_with("FPS:"):
+		push_error("RUNNER_SMOKE_FAILED: FPS counter is missing from the HUD")
+		quit(1)
+		return
 	if hud == null or hud.find_children("*", "Button", true, false).size() != 1:
 		push_error("RUNNER_SMOKE_FAILED: gameplay HUD still contains bottom control buttons")
 		quit(1)
@@ -74,7 +88,7 @@ func _run_runner_smoke() -> void:
 		quit(1)
 		return
 	var baby_head := stroller_preview.find_child("BabyHead", true, false) as MeshInstance3D
-	if stroller_preview.get_node_or_null("WalkLeftLeg") != null or stroller_preview.get_node_or_null("Mother") != null or stroller_preview.find_child("Baby", true, false) == null or baby_head == null:
+	if stroller_preview.get_node_or_null("WalkLeftLeg") != null or stroller_preview.get_node_or_null("Mother") != null or stroller_preview.find_child("Baby", true, false) == null or baby_head == null or stroller_preview.find_child("Rubbish", true, false) != null or stroller_preview.find_child("TrashBag", true, false) != null:
 		push_error("RUNNER_SMOKE_FAILED: stroller model has no baby or still contains an attached adult")
 		quit(1)
 		return
@@ -85,12 +99,13 @@ func _run_runner_smoke() -> void:
 	var world_rng := world.get("rng") as RandomNumberGenerator
 	world_rng.seed = 20261219
 	var random_crossing_counts := {"pedestrian": 0, "rolling_stroller": 0}
-	for sample_index in range(84):
+	for sample_index in range(200):
 		var random_kind := str(world.call("_random_obstacle_kind"))
 		if random_crossing_counts.has(random_kind):
 			random_crossing_counts[random_kind] += 1
-	if random_crossing_counts["pedestrian"] < 5 or random_crossing_counts["rolling_stroller"] < 5:
-		push_error("RUNNER_SMOKE_FAILED: grandma/stroller random obstacle choices are missing or too rare")
+	var social_total := int(random_crossing_counts["pedestrian"]) + int(random_crossing_counts["rolling_stroller"])
+	if random_crossing_counts["pedestrian"] < 5 or random_crossing_counts["rolling_stroller"] < 5 or social_total > 60:
+		push_error("RUNNER_SMOKE_FAILED: social obstacle pool is unbalanced or exceeds its frequency cap")
 		quit(1)
 		return
 
@@ -319,6 +334,10 @@ func _run_runner_smoke() -> void:
 	# Verify small fixed props and moving pedestrians/strollers use real
 	# shadow-casting meshes rather than transparent ground patches.
 	var first_chunk := chunks[0] as Node3D
+	if first_chunk.find_child("BuildingFacade_Right", true, false) != null:
+		push_error("RUNNER_SMOKE_FAILED: right-hand building facade is still generated")
+		quit(1)
+		return
 	for static_name in ["StreetBench_Left", "StreetBins_*", "StreetLitter_*_00", "StreetLamp_*_00"]:
 		var static_prop := first_chunk.find_child(static_name, true, false)
 		if static_prop == null:
@@ -337,6 +356,17 @@ func _run_runner_smoke() -> void:
 		var probe_holder := Node3D.new()
 		shadow_probe_parent.add_child(probe_holder)
 		world.call("_add_obstacle", probe_holder, 1, -2.0, probe_kind)
+		var probe_root := probe_holder.get_child(0) as Node3D
+		if probe_kind == "rolling_stroller":
+			var stroller_area := probe_root.get_node_or_null("FallPivot/StrollerContactArea") as Area3D
+			if stroller_area == null or stroller_area.get_node_or_null("CollisionShape3D") == null or stroller_area.collision_mask != 2:
+				push_error("RUNNER_SMOKE_FAILED: stroller has no player-contact Area3D")
+				quit(1)
+				return
+		elif probe_kind not in ["pedestrian"] and probe_root.get_node_or_null("VisualBoundsCollision/CollisionShape3D") == null:
+			push_error("RUNNER_SMOKE_FAILED: fixed obstacle lacks a fitted convex collision shape: " + probe_kind)
+			quit(1)
+			return
 		for probe_mesh in probe_holder.find_children("*", "MeshInstance3D", true, false):
 			if (probe_mesh as MeshInstance3D).cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
 				push_error("RUNNER_SMOKE_FAILED: obstacle mesh lost real shadow casting: " + probe_kind)
@@ -1073,8 +1103,11 @@ func _run_runner_smoke() -> void:
 		var old_obstacle := obstacle_record.get("node") as Node3D
 		if is_instance_valid(old_obstacle) and old_obstacle != ramp_test_node:
 			old_obstacle.set_meta("resolved", true)
+	instance.set("slide_pose", 0.42)
+	instance.set("slide_held", true)
 	instance.call("_check_obstacles")
-	if not bool(instance.get("jump_active")) or float(instance.get("ramp_approach_clock")) <= 0.0 or absf(float(instance.get("active_ramp_yaw"))) < deg_to_rad(10.0):
+	var tested_ramp_height := float(ramp_test_node.get_meta("ramp_height", 0.0))
+	if not bool(instance.get("jump_active")) or not bool(instance.get("jump_ballistic")) or float(instance.get("active_jump_duration")) <= 0.72 or tested_ramp_height <= 0.0 or float(instance.get("ramp_approach_clock")) <= 0.0 or absf(float(instance.get("active_ramp_yaw"))) < deg_to_rad(10.0) or float(instance.get("slide_pose")) > 0.01 or bool(instance.get("slide_held")):
 		push_error("RUNNER_SMOKE_FAILED: approaching ramp did not initiate a diagonal Ollie before passing through it")
 		quit(1)
 		return
@@ -1093,6 +1126,7 @@ func _run_runner_smoke() -> void:
 	active_records.append({"node": jumpable_stroller, "chunk": world, "lane": -1, "kind": "rolling_stroller"})
 	instance.set("jump_active", true)
 	instance.set("jump_height", 0.84)
+	jumpable_stroller.set_meta("player_contact", true)
 	instance.set("invulnerability_timer", 0.0)
 	var lives_before_stroller := int(instance.get("lives"))
 	instance.call("_check_obstacles")
