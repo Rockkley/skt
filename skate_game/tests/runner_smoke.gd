@@ -114,11 +114,11 @@ func _run_runner_smoke() -> void:
 
 	# Decorative street furniture is grouped under shared distance cutoffs.
 	# Collision-bearing pedestrians/strollers and gameplay obstacles are excluded.
-	var lamp_hlod := first_chunk_content.find_child("StreetLamp_-1.0_00", true, false) as Node3D
+	var lamp_hlod := first_chunk_content.find_child("StreetLamp_-1*", true, false) as Node3D
 	var fixture_hlod := first_chunk_content.find_child("StreetFixture_Left", true, false) as Node3D
 	var bench_hlod := first_chunk_content.find_child("StreetBench_Left", true, false) as Node3D
-	var bins_hlod := first_chunk_content.find_child("StreetBins_-1.0", true, false) as Node3D
-	var litter_hlod := first_chunk_content.find_child("StreetLitter_-1.0_00", true, false) as Node3D
+	var bins_hlod := first_chunk_content.find_child("StreetBins_-1*", true, false) as Node3D
+	var litter_hlod := first_chunk_content.find_child("StreetLitter_-1*", true, false) as Node3D
 	var trash_bin_00 := bins_hlod.get_node_or_null("TrashBin_00") as Node3D if bins_hlod != null else null
 	var trash_bin_01 := bins_hlod.get_node_or_null("TrashBin_01") as Node3D if bins_hlod != null else null
 	for bin_index in range(2):
