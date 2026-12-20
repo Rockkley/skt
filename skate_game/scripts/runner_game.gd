@@ -738,6 +738,7 @@ func _update_skater_animation(delta: float) -> void:
 	skater.set("runner_jump_pop", smoothstep(0.10, 0.20, flight_phase) * (1.0 - smoothstep(0.26, 0.42, flight_phase)))
 	skater.set("runner_jump_catch", landing_phase)
 	skater.set("runner_grounded", runner_is_grounded)
+	skater.set("runner_ground_height", to_global(Vector3(0.0, ground_height_offset, 0.0)).y)
 	# Keep the rider upright during tail preload; the board animation carries
 	# the snap rather than a deep body squat.
 	skater.set("runner_crouch", 0.0)
