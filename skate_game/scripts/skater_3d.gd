@@ -50,6 +50,15 @@ var board_spin: Node3D
 var skater_visual: Node3D
 var hero_skeleton: Skeleton3D
 var hero_bones: Dictionary = {}
+var left_foot_ik: SkeletonIK3D
+var right_foot_ik: SkeletonIK3D
+var left_foot_ik_target: Node3D
+var right_foot_ik_target: Node3D
+var left_board_foot_anchor := Vector3.ZERO
+var right_board_foot_anchor := Vector3.ZERO
+var runner_ground_height := 0.0
+var push_ground_anchor_world := Vector3.ZERO
+var push_ground_anchor_valid := false
 var using_imported_hero := false
 # Kenney's licensed skate rig provides authored skate/drive/air/grab/stand clips.
 # It remains hidden and drives the higher-detail production mesh through a
@@ -315,6 +324,7 @@ func _build_skater() -> void:
 					print("SKATER_RENDER_CHECK meshes=", _force_character_rendering(imported_hero), " model_bounds=", _get_visual_bounds(imported_hero).size)
 					using_imported_hero = true
 					_cache_hero_bones()
+					_setup_runner_foot_ik()
 					_setup_authored_skate_animation_source()
 					skater_visual_home_transform = skater_visual.transform
 					return
@@ -646,6 +656,8 @@ func _process(delta: float) -> void:
 	if bailed_state:
 		_apply_authored_skate_animation_pose()
 		_apply_goofy_stance_mirror()
+		_set_runner_foot_ik_influence(left_foot_ik, 0.0)
+		_set_runner_foot_ik_influence(right_foot_ik, 0.0)
 		return
 	if recovery_active:
 		_apply_ground_getup_animation_pose()
@@ -658,11 +670,14 @@ func _process(delta: float) -> void:
 		if trick_active or runner_trick_catch_locked:
 			_apply_air_trick_pose()
 		_apply_goofy_stance_mirror()
+		_update_runner_foot_ik()
 	else:
 		_apply_authored_skate_animation_pose()
 		_apply_runner_skate_overlays()
 		_apply_air_trick_pose()
 		_apply_goofy_stance_mirror()
+		_set_runner_foot_ik_influence(left_foot_ik, 0.0)
+		_set_runner_foot_ik_influence(right_foot_ik, 0.0)
 
 
 func _add_hero_bone_pose_offset(bone_name: String, euler: Vector3, blend: float) -> void:
@@ -1557,6 +1572,115 @@ func _cache_hero_bones() -> void:
 		# Normalize both formats to the exact short names used by the pose rig.
 		var bone_name := _canonical_bone_name(hero_skeleton.get_bone_name(index))
 		hero_bones[bone_name] = index
+
+
+func _setup_runner_foot_ik() -> void:
+	if not is_instance_valid(hero_skeleton) or not is_instance_valid(board):
+		return
+	hero_skeleton.force_update_all_bone_transforms()
+	left_foot_ik_target = _create_runner_foot_ik("left")
+	right_foot_ik_target = _create_runner_foot_ik("right")
+	if hero_bones.has("leftfoot") and hero_bones.has("rightfoot"):
+		var left_foot_pose := hero_skeleton.global_transform * hero_skeleton.get_bone_global_pose(int(hero_bones["leftfoot"]))
+		var right_foot_pose := hero_skeleton.global_transform * hero_skeleton.get_bone_global_pose(int(hero_bones["rightfoot"]))
+		left_board_foot_anchor = board.global_transform.affine_inverse() * left_foot_pose.origin
+		right_board_foot_anchor = board.global_transform.affine_inverse() * right_foot_pose.origin
+
+
+func _create_runner_foot_ik(side: String) -> Node3D:
+	var upper_name := side + "upleg"
+	var lower_name := side + "leg"
+	var foot_name := side + "foot"
+	if not hero_bones.has(upper_name) or not hero_bones.has(lower_name) or not hero_bones.has(foot_name):
+		return null
+	var target := Node3D.new()
+	target.name = "RunnerFootIKTarget_" + side.capitalize()
+	hero_skeleton.add_child(target)
+	var ik := SkeletonIK3D.new()
+	ik.name = "RunnerFootIK_" + side.capitalize()
+	ik.root_bone = hero_skeleton.get_bone_name(int(hero_bones[upper_name]))
+	ik.tip_bone = hero_skeleton.get_bone_name(int(hero_bones[foot_name]))
+	ik.target_node = NodePath("../" + target.name)
+	ik.use_magnet = true
+	ik.max_iterations = 18
+	ik.min_distance = 0.015
+	ik.override_tip_basis = false
+	hero_skeleton.add_child(ik)
+	ik.start()
+	ik.influence = 0.0
+	if side == "left":
+		left_foot_ik = ik
+	else:
+		right_foot_ik = ik
+	return target
+
+
+func _set_runner_foot_ik_influence(ik: SkeletonIK3D, amount: float) -> void:
+	if not is_instance_valid(ik):
+		return
+	ik.influence = clampf(amount, 0.0, 1.0)
+	if ik.influence > 0.01:
+		var knee_name := "leftleg" if ik == left_foot_ik else "rightleg"
+		if hero_bones.has(knee_name):
+			ik.magnet = hero_skeleton.get_bone_global_pose(int(hero_bones[knee_name])).origin
+
+
+func _update_runner_foot_ik() -> void:
+	if not runner_mode_active or not is_instance_valid(hero_skeleton) or not is_instance_valid(board):
+		_set_runner_foot_ik_influence(left_foot_ik, 0.0)
+		_set_runner_foot_ik_influence(right_foot_ik, 0.0)
+		return
+	if not is_instance_valid(left_foot_ik_target) or not is_instance_valid(right_foot_ik_target):
+		return
+	var left_anchor := left_board_foot_anchor
+	var right_anchor := right_board_foot_anchor
+	if stance_goofy:
+		var swap_anchor := left_anchor
+		left_anchor = right_anchor
+		right_anchor = swap_anchor
+	left_foot_ik_target.global_position = board.global_transform * left_anchor
+	right_foot_ik_target.global_position = board.global_transform * right_anchor
+
+	var grounded := (runner_grounded or grinding) and not trick_active and not runner_trick_catch_locked
+	var left_influence := 0.0
+	var right_influence := 0.0
+	if grounded:
+		left_influence = 1.0
+		right_influence = 1.0
+		if pushing_requested and not grinding:
+			var phase := fposmod(push_cycle, 1.0)
+			var drive := smoothstep(0.30, 0.38, phase) * (1.0 - smoothstep(0.52, 0.62, phase))
+			var push_side_name := "left" if stance_goofy else "right"
+			if drive > 0.01:
+				var push_foot_index := int(hero_bones["leftfoot"] if push_side_name == "left" else hero_bones["rightfoot"])
+				if not push_ground_anchor_valid:
+					hero_skeleton.force_update_all_bone_transforms()
+					var foot_world := hero_skeleton.global_transform * hero_skeleton.get_bone_global_pose(push_foot_index)
+					push_ground_anchor_world = foot_world.origin
+					push_ground_anchor_world.y = runner_ground_height + 0.025
+					push_ground_anchor_valid = true
+				if push_side_name == "left":
+					left_foot_ik_target.global_position = push_ground_anchor_world
+					left_influence = drive
+					right_influence = 1.0
+				else:
+					right_foot_ik_target.global_position = push_ground_anchor_world
+					right_influence = drive
+					left_influence = 1.0
+			else:
+				push_ground_anchor_valid = false
+				if phase < 0.88:
+					if push_side_name == "left":
+						left_influence = 0.0
+					else:
+						right_influence = 0.0
+		else:
+			push_ground_anchor_valid = false
+	else:
+		push_ground_anchor_valid = false
+	_set_runner_foot_ik_influence(left_foot_ik, left_influence)
+	_set_runner_foot_ik_influence(right_foot_ik, right_influence)
+
 
 func _set_hero_bone_pose(bone_name: String, euler: Vector3, blend: float) -> void:
 	if not hero_bones.has(bone_name):
