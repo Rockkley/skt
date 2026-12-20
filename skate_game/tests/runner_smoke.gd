@@ -81,6 +81,23 @@ func _run_runner_smoke() -> void:
 		push_error("RUNNER_SMOKE_FAILED: trick completion can occur without both duration and landing events")
 		quit(1)
 		return
+	# Trick catalogue values are half-turn units: 1.0 = 180 degrees, 2.0 = 360.
+	var trick_catalogue: Array = instance.get_script().get_script_constant_map().get("TRICKS", [])
+	var backside_180: Dictionary = {}
+	var full_360_ollie: Dictionary = {}
+	for trick_entry in trick_catalogue:
+		if str(trick_entry.get("name", "")) == "BACKSIDE 180":
+			backside_180 = trick_entry
+		elif str(trick_entry.get("name", "")) == "360 OLLIE":
+			full_360_ollie = trick_entry
+	if backside_180.is_empty() or absf(float(backside_180.get("spin", 0.0)) - 1.0) > 0.001:
+		push_error("RUNNER_SMOKE_FAILED: backside 180 was configured as a quarter-turn instead of a half-turn")
+		quit(1)
+		return
+	if full_360_ollie.is_empty() or absf(float(full_360_ollie.get("spin", 0.0)) - 2.0) > 0.001:
+		push_error("RUNNER_SMOKE_FAILED: 360 Ollie no longer maps to one complete body/deck rotation")
+		quit(1)
+		return
 	# The push cycle must pause through airtime/grinds and resume from the same
 	# contact phase; it must not drift while the board is not on the ground.
 	instance.set("push_clock", 0.42)
