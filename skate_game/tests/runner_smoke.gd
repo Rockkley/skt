@@ -352,6 +352,25 @@ func _run_runner_smoke() -> void:
 		quit(1)
 		return
 
+	# Front and side elevation windows keep their full material/detail count while
+	# using one MultiMesh draw each and retaining the original shadow casting.
+	var facade_frame_batch := (chunks[0] as Node3D).find_child("FacadeWindowFrameBatch", true, false) as MultiMeshInstance3D
+	var facade_glass_batch := (chunks[0] as Node3D).find_child("FacadeWindowGlassBatch", true, false) as MultiMeshInstance3D
+	var facade_trim_batch := (chunks[0] as Node3D).find_child("FacadeWindowTrimBatch", true, false) as MultiMeshInstance3D
+	if facade_frame_batch == null or facade_glass_batch == null or facade_trim_batch == null:
+		push_error("RUNNER_SMOKE_FAILED: facade window details are not batched by material")
+		quit(1)
+		return
+	if facade_frame_batch.multimesh.instance_count < 16 or facade_glass_batch.multimesh.instance_count < 16 or facade_trim_batch.multimesh.instance_count < 25:
+		push_error("RUNNER_SMOKE_FAILED: batched facade lost window frames, glass panes or trim pieces")
+		quit(1)
+		return
+	for facade_batch in [facade_frame_batch, facade_glass_batch, facade_trim_batch]:
+		if facade_batch.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_ON or absf(facade_batch.visibility_range_end - 92.0) > 0.1 or facade_batch.visibility_range_end_margin < 7.9 or facade_batch.visibility_range_fade_mode != GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED:
+			push_error("RUNNER_SMOKE_FAILED: facade window batch lost real shadows or mobile distance HLOD")
+			quit(1)
+			return
+
 	for surface_material in [
 		world.get("asphalt") as StandardMaterial3D,
 		world.get("sidewalk") as StandardMaterial3D,

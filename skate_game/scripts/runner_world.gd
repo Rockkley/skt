@@ -1266,7 +1266,8 @@ func _add_box_multimesh(
 	material: Material,
 	transforms: Array[Transform3D],
 	custom_bounds: AABB,
-	visibility_range_end: float = 0.0
+	visibility_range_end: float = 0.0,
+	cast_shadows: bool = false
 ) -> MultiMeshInstance3D:
 	if transforms.is_empty():
 		return null
@@ -1281,8 +1282,8 @@ func _add_box_multimesh(
 	batch.name = instance_name
 	batch.multimesh = multimesh
 	batch.material_override = material
-	# Thin inset seams are surface detail, not raised props; they do not need shadows.
-	batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Thin inset seams and flat graffiti opt out; facade geometry can retain real shadows.
+	batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if cast_shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if visibility_range_end > 0.0:
 		batch.visibility_range_end = visibility_range_end
 		batch.visibility_range_end_margin = 8.0
@@ -1361,16 +1362,20 @@ func _build_city_edge_side(parent: Node3D, side: float) -> void:
 	var building_wall := _box(parent, Vector3(width, height, 30.0), Vector3(x, height * 0.5 - 0.12, -18.0), building_material)
 	building_wall.name = "BuildingFacade_Left" if side < 0.0 else "BuildingFacade_Right"
 	# Street-facing facade: shopfront glazing, window reveals, lintels and sills.
+	# Accumulate the repeated boxes by material, then submit only three draw batches.
+	var window_frame_transforms: Array[Transform3D] = []
+	var window_glass_transforms: Array[Transform3D] = []
+	var window_trim_transforms: Array[Transform3D] = []
 	for floor_index in range(1, 4):
 		var window_y := 0.82 + float(floor_index) * (height / 4.5)
 		for window_index in range(3):
 			var window_x := x + (float(window_index) - 1.0) * (width * 0.29)
-			_box(parent, Vector3(0.72, 0.88, 0.055), Vector3(window_x, window_y, -2.855), metal)
-			_box(parent, Vector3(0.58, 0.72, 0.035), Vector3(window_x, window_y, -2.895), window_material)
-			_box(parent, Vector3(0.78, 0.07, 0.10), Vector3(window_x, window_y - 0.46, -2.92), curb)
-			_box(parent, Vector3(0.07, 0.88, 0.08), Vector3(window_x - 0.34, window_y, -2.92), curb)
-			_box(parent, Vector3(0.07, 0.88, 0.08), Vector3(window_x + 0.34, window_y, -2.92), curb)
-		_box(parent, Vector3(width * 1.02, 0.13, 0.18), Vector3(x, window_y - 0.60, -2.94), metal)
+			window_frame_transforms.append(_make_box_transform(Vector3(0.72, 0.88, 0.055), Vector3(window_x, window_y, -2.855)))
+			window_glass_transforms.append(_make_box_transform(Vector3(0.58, 0.72, 0.035), Vector3(window_x, window_y, -2.895)))
+			window_trim_transforms.append(_make_box_transform(Vector3(0.78, 0.07, 0.10), Vector3(window_x, window_y - 0.46, -2.92)))
+			window_trim_transforms.append(_make_box_transform(Vector3(0.07, 0.88, 0.08), Vector3(window_x - 0.34, window_y, -2.92)))
+			window_trim_transforms.append(_make_box_transform(Vector3(0.07, 0.88, 0.08), Vector3(window_x + 0.34, window_y, -2.92)))
+		window_frame_transforms.append(_make_box_transform(Vector3(width * 1.02, 0.13, 0.18), Vector3(x, window_y - 0.60, -2.94)))
 	# Side elevations have their own window grid, so the block has depth from
 	# the player's oblique approach rather than a single flat painted wall.
 	var inner_face_x: float = x - side * (width * 0.5 + 0.035)
@@ -1380,9 +1385,16 @@ func _build_city_edge_side(parent: Node3D, side: float) -> void:
 		var window_z := -5.0 - float(side_window) * 7.0
 		for floor_index in range(2):
 			var window_y := 1.45 + float(floor_index) * 2.3
-			_box(parent, Vector3(0.055, 0.82, 0.94), Vector3(inner_face_x, window_y, window_z), metal)
-			_box(parent, Vector3(0.035, 0.68, 0.78), Vector3(inner_face_x - side * 0.035, window_y, window_z), window_material)
-			_box(parent, Vector3(0.07, 0.07, 1.02), Vector3(inner_face_x - side * 0.05, window_y - 0.44, window_z), curb)
+			window_frame_transforms.append(_make_box_transform(Vector3(0.055, 0.82, 0.94), Vector3(inner_face_x, window_y, window_z)))
+			window_glass_transforms.append(_make_box_transform(Vector3(0.035, 0.68, 0.78), Vector3(inner_face_x - side * 0.035, window_y, window_z)))
+			window_trim_transforms.append(_make_box_transform(Vector3(0.07, 0.07, 1.02), Vector3(inner_face_x - side * 0.05, window_y - 0.44, window_z)))
+	var facade_detail_bounds := AABB(
+		Vector3(x - width * 1.1, -0.4, -33.0),
+		Vector3(width * 2.2, height + 1.0, 34.0)
+	)
+	_add_box_multimesh(parent, "FacadeWindowFrameBatch", metal, window_frame_transforms, facade_detail_bounds, 92.0, true)
+	_add_box_multimesh(parent, "FacadeWindowGlassBatch", window_material, window_glass_transforms, facade_detail_bounds, 92.0, true)
+	_add_box_multimesh(parent, "FacadeWindowTrimBatch", curb, window_trim_transforms, facade_detail_bounds, 92.0, true)
 	_build_shop_entrance(parent, inner_face_x, side, shop_door_z, theme)
 	_add_facade_edge_decals(parent, x, width, height)
 	# Separate projecting balcony and a signboard for each district.
