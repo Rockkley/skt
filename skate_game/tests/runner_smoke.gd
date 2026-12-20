@@ -1541,9 +1541,15 @@ func _run_runner_smoke() -> void:
 	skater.set("push_cycle", 0.32)
 	skater.call("_apply_runner_animation_pose", 0.12)
 	var push_drive_pose := runner_skeleton.get_bone_pose_rotation(int(runner_bones["rightupleg"]))
+	var support_foot_drive_pose := runner_skeleton.get_bone_pose_rotation(int(runner_bones["leftfoot"]))
 	skater.set("push_cycle", 0.84)
 	skater.call("_apply_runner_animation_pose", 0.12)
 	var push_recover_pose := runner_skeleton.get_bone_pose_rotation(int(runner_bones["rightupleg"]))
+	var support_foot_recovery_pose := runner_skeleton.get_bone_pose_rotation(int(runner_bones["leftfoot"]))
+	if support_foot_drive_pose.angle_to(support_foot_recovery_pose) > 0.06:
+		push_error("RUNNER_SMOKE_FAILED: planted support foot changed pose during the rear-foot push cycle")
+		quit(1)
+		return
 	if absf(push_drive_pose.dot(push_recover_pose)) > 0.995:
 		push_error("RUNNER_SMOKE_FAILED: rear-foot push and recovery are not distinct animation poses")
 		quit(1)
