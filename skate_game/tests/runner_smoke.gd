@@ -13,26 +13,36 @@ func _attach_test_rail_visual(rail_root: Node3D) -> void:
 	rail_root.add_child(rail_visual)
 
 
+func _collect_test_geometry(node: Node, output: Array[GeometryInstance3D]) -> void:
+	for child in node.get_children():
+		if child is GeometryInstance3D:
+			output.append(child as GeometryInstance3D)
+		_collect_test_geometry(child, output)
+
+
+func _contains_collision_object(node: Node) -> bool:
+	for child in node.get_children():
+		if child is CollisionObject3D or _contains_collision_object(child):
+			return true
+	return false
+
+
 func _has_expected_decorative_hlod(group: Node3D, expected_end: float, minimum_geometry: int) -> bool:
 	if group == null:
 		return false
 	if absf(float(group.get_meta("decorative_hlod_end", -1.0)) - expected_end) > 0.1:
 		return false
-	if absf(float(group.get_meta("decorative_hlod_margin", -1.0)) - (12.0 if expected_end == 128.0 else (10.0 if expected_end in [112.0, 116.0] else 8.0))) > 0.1:
+	var expected_margin := 12.0 if expected_end == 128.0 else (10.0 if expected_end in [112.0, 116.0] else 8.0)
+	if absf(float(group.get_meta("decorative_hlod_margin", -1.0)) - expected_margin) > 0.1:
 		return false
-	var geometry_nodes := group.find_children("*", "GeometryInstance3D", true, false)
+	var geometry_nodes: Array[GeometryInstance3D] = []
+	_collect_test_geometry(group, geometry_nodes)
 	if geometry_nodes.size() < minimum_geometry or int(group.get_meta("decorative_hlod_geometry_count", 0)) != geometry_nodes.size():
 		return false
-	for node in geometry_nodes:
-		if not node is GeometryInstance3D:
+	for geometry in geometry_nodes:
+		if absf(geometry.visibility_range_end - expected_end) > 0.1 or absf(geometry.visibility_range_end_margin - expected_margin) > 0.1 or geometry.visibility_range_fade_mode != GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED:
 			return false
-		var geometry := node as GeometryInstance3D
-		if absf(geometry.visibility_range_end - expected_end) > 0.1 or geometry.visibility_range_end_margin < 7.9 or geometry.visibility_range_fade_mode != GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED:
-			return false
-	for node in group.find_children("*", "CollisionObject3D", true, false):
-		if node is CollisionObject3D:
-			return false
-	return true
+	return not _contains_collision_object(group)
 
 
 func _run_runner_smoke() -> void:

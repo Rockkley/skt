@@ -1476,23 +1476,27 @@ func _build_street_details(parent: Node3D) -> void:
 	if rng.randf() < 0.48:
 		_build_seated_skater(parent, -1.0 if rng.randf() < 0.5 else 1.0, -17.0 - rng.randf_range(0.0, 11.0))
 
+func _collect_hlod_geometry(node: Node, output: Array[GeometryInstance3D]) -> void:
+	for child in node.get_children():
+		if child is GeometryInstance3D:
+			output.append(child as GeometryInstance3D)
+		_collect_hlod_geometry(child, output)
+
+
 func _apply_decorative_hlod(group: Node3D, end_distance: float, margin: float = 8.0) -> int:
 	if not is_instance_valid(group):
 		return 0
-	var geometry_count := 0
-	for node in group.find_children("*", "GeometryInstance3D", true, false):
-		if not node is GeometryInstance3D:
-			continue
-		var geometry := node as GeometryInstance3D
+	var geometry_nodes: Array[GeometryInstance3D] = []
+	_collect_hlod_geometry(group, geometry_nodes)
+	for geometry in geometry_nodes:
 		geometry.visibility_range_begin = 0.0
 		geometry.visibility_range_end = end_distance
 		geometry.visibility_range_end_margin = margin
 		geometry.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
-		geometry_count += 1
 	group.set_meta("decorative_hlod_end", end_distance)
 	group.set_meta("decorative_hlod_margin", margin)
-	group.set_meta("decorative_hlod_geometry_count", geometry_count)
-	return geometry_count
+	group.set_meta("decorative_hlod_geometry_count", geometry_nodes.size())
+	return geometry_nodes.size()
 
 
 func _build_street_details_side(parent: Node3D, side: float, theme: int) -> void:
