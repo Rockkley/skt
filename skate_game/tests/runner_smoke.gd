@@ -112,6 +112,13 @@ func _run_runner_smoke() -> void:
 		quit(1)
 		return
 
+	# Decorative street furniture is grouped under shared distance cutoffs.
+	# Collision-bearing pedestrians/strollers and gameplay obstacles are excluded.
+	var lamp_hlod := first_chunk_content.find_child("StreetLamp_-1.0_00", true, false) as Node3D
+	var fixture_hlod := first_chunk_content.find_child("StreetFixture_Left", true, false) as Node3D
+	var bench_hlod := first_chunk_content.find_child("StreetBench_Left", true, false) as Node3D
+	var bins_hlod := first_chunk_content.find_child("StreetBins_-1.0", true, false) as Node3D
+	var litter_hlod := first_chunk_content.find_child("StreetLitter_-1.0_00", true, false) as Node3D
 	var trash_bin_00 := bins_hlod.get_node_or_null("TrashBin_00") as Node3D if bins_hlod != null else null
 	var trash_bin_01 := bins_hlod.get_node_or_null("TrashBin_01") as Node3D if bins_hlod != null else null
 	for bin_index in range(2):
@@ -125,14 +132,6 @@ func _run_runner_smoke() -> void:
 			push_error("RUNNER_SMOKE_FAILED: trash bin %d is not lying open with a detached lid and varied visible rubbish" % bin_index)
 			quit(1)
 			return
-
-	# Decorative street furniture is grouped under shared distance cutoffs.
-	# Collision-bearing pedestrians/strollers and gameplay obstacles are excluded.
-	var lamp_hlod := first_chunk_content.find_child("StreetLamp_-1.0_00", true, false) as Node3D
-	var fixture_hlod := first_chunk_content.find_child("StreetFixture_Left", true, false) as Node3D
-	var bench_hlod := first_chunk_content.find_child("StreetBench_Left", true, false) as Node3D
-	var bins_hlod := first_chunk_content.find_child("StreetBins_-1.0", true, false) as Node3D
-	var litter_hlod := first_chunk_content.find_child("StreetLitter_-1.0_00", true, false) as Node3D
 	if not _has_expected_decorative_hlod(lamp_hlod, 128.0, 4) or not _has_expected_decorative_hlod(fixture_hlod, 112.0, 2) or not _has_expected_decorative_hlod(bench_hlod, 116.0, 10) or not _has_expected_decorative_hlod(bins_hlod, 96.0, 2) or not _has_expected_decorative_hlod(litter_hlod, 88.0, 1):
 		push_error("RUNNER_SMOKE_FAILED: decorative street HLOD groups are missing, inconsistent or include gameplay collision objects")
 		quit(1)
