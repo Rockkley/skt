@@ -78,6 +78,41 @@ func _run_runner_smoke() -> void:
 		push_error("RUNNER_SMOKE_FAILED: leaderboard or customization screen did not initialize")
 		quit(1)
 		return
+
+	# Lane yaw must follow the lane being entered: in this coordinate system a
+	# left move needs positive Y yaw, and a right move needs negative Y yaw.
+	var lane_duration := float(instance.get_script().get_script_constant_map().get("LANE_SHIFT_DURATION", 0.27))
+	instance.set("game_state", "RUNNING")
+	instance.set("lane_index", 1)
+	instance.set("lane_position", 0.0)
+	instance.set("lane_transition_clock", lane_duration)
+	instance.set("lane_turn_yaw", 0.0)
+	instance.call("_move_lane", -1)
+	instance.call("_update_lane", lane_duration * 0.25)
+	var left_lane_yaw := float(instance.get("lane_turn_yaw"))
+	if left_lane_yaw <= 0.0:
+		push_error("RUNNER_SMOKE_FAILED: moving into the left lane rotated the skateboard nose to the right")
+		quit(1)
+		return
+	instance.set("lane_index", 1)
+	instance.set("lane_position", 0.0)
+	instance.set("lane_transition_clock", lane_duration)
+	instance.set("lane_turn_yaw", 0.0)
+	instance.call("_move_lane", 1)
+	instance.call("_update_lane", lane_duration * 0.25)
+	var right_lane_yaw := float(instance.get("lane_turn_yaw"))
+	if right_lane_yaw >= 0.0:
+		push_error("RUNNER_SMOKE_FAILED: moving into the right lane rotated the skateboard nose to the left")
+		quit(1)
+		return
+	instance.set("game_state", "TITLE")
+	instance.set("lane_index", 1)
+	instance.set("lane_position", 0.0)
+	instance.set("lane_transition_from_x", 0.0)
+	instance.set("lane_transition_to_x", 0.0)
+	instance.set("lane_transition_clock", lane_duration)
+	instance.set("lane_transition_direction", 0.0)
+	instance.set("lane_turn_yaw", 0.0)
 	var fps_display := instance.get("fps_label") as Label
 	if fps_display == null or not fps_display.text.begins_with("FPS:") or not fps_display.text.contains("DC:") or not fps_display.text.contains("OBJ:") or not fps_display.text.contains("PRIM:"):
 		push_error("RUNNER_SMOKE_FAILED: render diagnostics HUD is missing FPS, draw calls, visible objects or primitives")
@@ -1579,6 +1614,32 @@ func _run_runner_smoke() -> void:
 		push_error("RUNNER_SMOKE_FAILED: grounded rider pose stayed static instead of subtly swaying")
 		quit(1)
 		return
+	# Goofy must rotate the whole rider 180 degrees, swap animation limbs and
+	# counter-turn the head back toward the board's forward travel direction.
+	var stance_visual := skater.get("skater_visual") as Node3D
+	if stance_visual == null or not bone_indices.has("head"):
+		push_error("RUNNER_SMOKE_FAILED: skater visual or head bone is missing for goofy validation")
+		quit(1)
+		return
+	skater.call("apply_runner_customization", Color("#bd704d"), Color("#373b43"), Color("#263440"), true)
+	var goofy_expected_yaw := wrapf(0.488692 + PI, -PI, PI)
+	if absf(wrapf(stance_visual.rotation.y - goofy_expected_yaw, -PI, PI)) > 0.02:
+		push_error("RUNNER_SMOKE_FAILED: goofy stance did not rotate the skater visual by 180 degrees")
+		quit(1)
+		return
+	var goofy_head_index := int(bone_indices["head"])
+	var head_rest_rotation := skeleton.get_bone_rest(goofy_head_index).basis.get_rotation_quaternion()
+	var head_before_local := head_rest_rotation.inverse() * skeleton.get_bone_pose_rotation(goofy_head_index)
+	var head_before_yaw := head_before_local.get_euler().y
+	skater.call("_apply_goofy_stance_mirror")
+	var head_after_local := head_rest_rotation.inverse() * skeleton.get_bone_pose_rotation(goofy_head_index)
+	var head_yaw_delta := wrapf(head_after_local.get_euler().y - head_before_yaw, -PI, PI)
+	if absf(absf(head_yaw_delta) - PI) > 0.03:
+		push_error("RUNNER_SMOKE_FAILED: goofy stance did not turn the skater head back toward travel")
+		quit(1)
+		return
+	skater.call("apply_runner_customization", Color("#bd704d"), Color("#373b43"), Color("#263440"), false)
+
 	# Force a recycle and verify the segment stays hidden until staged preparation completes.
 	var recycle_probe := chunks[0] as Node3D
 	var generation_before_recycle := int(world.get("generation_index"))
@@ -1603,7 +1664,7 @@ func _run_runner_smoke() -> void:
 		return
 	print("RUNNER_STREAMING_OK: prepared chunk in %d frames with cached facade PBR resources" % stream_frames)
 
-	print("RUNNER_SMOKE_OK: smooth lane transitions, grounded riding sway, compact downward arms, board restoration after wipeout, stair traversal, Ollie, boardslide and wipeout sequence")
+	print("RUNNER_SMOKE_OK: correctly directed lane turns, goofy stance/head aim, grounded riding sway, compact downward arms, board restoration after wipeout, stair traversal, Ollie, boardslide and wipeout sequence")
 	quit(0)
 
 # CI validation marker: compile runner pose and generated district tests.
