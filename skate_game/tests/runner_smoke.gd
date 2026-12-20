@@ -68,6 +68,15 @@ func _run_runner_smoke() -> void:
 		push_error("RUNNER_SMOKE_FAILED: skater animation retargeting process is disabled")
 		quit(1)
 		return
+	# Propulsion must be zero during rear-foot swing and recovery, and
+	# non-zero only during planted drive.
+	var swing_force := float(instance.call("_get_push_drive_weight", 0.08))
+	var planted_force := float(instance.call("_get_push_drive_weight", 0.30))
+	var recovery_force := float(instance.call("_get_push_drive_weight", 0.84))
+	if swing_force > 0.001 or planted_force < 0.90 or recovery_force > 0.001:
+		push_error("RUNNER_SMOKE_FAILED: propulsion is not gated to planted push contact")
+		quit(1)
+		return
 	var hud := instance.get("hud_root") as Control
 	var main_menu := instance.get("main_menu") as Control
 	if main_menu == null or not main_menu.has_signal("new_game_requested") or not main_menu.has_signal("leaderboard_requested") or not main_menu.has_signal("customization_requested") or not main_menu.has_signal("exit_requested") or main_menu.find_children("*", "Button", true, false).size() != 4:
@@ -1132,6 +1141,19 @@ func _run_runner_smoke() -> void:
 		push_error("RUNNER_SMOKE_FAILED: mid-air trick duration was not clamped to remaining airtime")
 		quit(1)
 		return
+	# A standalone 360 Ollie rotates the deck around yaw without flip or shove.
+	skater.set("trick_flip", 0.0)
+	skater.set("trick_shove", 0.0)
+	skater.set("trick_spin", 2.0)
+	skater.set("steering_yaw", 0.0)
+	var spin_half: Quaternion = skater.call("_get_runner_trick_board_rotation", 0.40)
+	var spin_end: Quaternion = skater.call("_get_runner_trick_board_rotation", 1.0)
+	if absf(spin_half.dot(Quaternion(Vector3.UP, PI))) < 0.999 or absf(spin_end.dot(Quaternion.IDENTITY)) < 0.999:
+		push_error("RUNNER_SMOKE_FAILED: 360 Ollie did not complete one full yaw rotation")
+		quit(1)
+		return
+	skater.set("trick_spin", 0.0)
+
 	var directions := [
 		{"delta": Vector2(-80.0, 0.0), "name": "POP SHOVE-IT"},
 		{"delta": Vector2(80.0, 0.0), "name": "KICKFLIP"},
