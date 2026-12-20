@@ -13,6 +13,28 @@ func _attach_test_rail_visual(rail_root: Node3D) -> void:
 	rail_root.add_child(rail_visual)
 
 
+func _has_expected_decorative_hlod(group: Node3D, expected_end: float, minimum_geometry: int) -> bool:
+	if group == null:
+		return false
+	if absf(float(group.get_meta("decorative_hlod_end", -1.0)) - expected_end) > 0.1:
+		return false
+	if absf(float(group.get_meta("decorative_hlod_margin", -1.0)) - (12.0 if expected_end == 128.0 else (10.0 if expected_end in [112.0, 116.0] else 8.0))) > 0.1:
+		return false
+	var geometry_nodes := group.find_children("*", "GeometryInstance3D", true, false)
+	if geometry_nodes.size() < minimum_geometry or int(group.get_meta("decorative_hlod_geometry_count", 0)) != geometry_nodes.size():
+		return false
+	for node in geometry_nodes:
+		if not node is GeometryInstance3D:
+			return false
+		var geometry := node as GeometryInstance3D
+		if absf(geometry.visibility_range_end - expected_end) > 0.1 or geometry.visibility_range_end_margin < 7.9 or geometry.visibility_range_fade_mode != GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED:
+			return false
+	for node in group.find_children("*", "CollisionObject3D", true, false):
+		if node is CollisionObject3D:
+			return false
+	return true
+
+
 func _run_runner_smoke() -> void:
 	var packed := load("res://scenes/main.tscn") as PackedScene
 	if packed == null:
@@ -77,6 +99,18 @@ func _run_runner_smoke() -> void:
 	var remaining_seam_meshes := surface_detail_root.find_children("*", "MeshInstance3D", true, false).size() if surface_detail_root != null else 999
 	if road_joint_batch == null or road_joint_batch.multimesh == null or road_joint_batch.multimesh.instance_count < 12 or remaining_seam_meshes > 20 or road_joint_batch.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF or absf(road_joint_batch.visibility_range_end - 92.0) > 0.1 or road_joint_batch.visibility_range_end_margin < 7.9 or road_joint_batch.visibility_range_fade_mode != GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED:
 		push_error("RUNNER_SMOKE_FAILED: road surface seams were not batched into one shadow-free MultiMesh")
+		quit(1)
+		return
+
+	# Decorative street furniture is grouped under shared distance cutoffs.
+	# Collision-bearing pedestrians/strollers and gameplay obstacles are excluded.
+	var lamp_hlod := first_chunk_content.find_child("StreetLamp_-1.0_00", true, false) as Node3D
+	var fixture_hlod := first_chunk_content.find_child("StreetFixture_Left", true, false) as Node3D
+	var bench_hlod := first_chunk_content.find_child("StreetBench_Left", true, false) as Node3D
+	var bins_hlod := first_chunk_content.find_child("StreetBins_-1.0", true, false) as Node3D
+	var litter_hlod := first_chunk_content.find_child("StreetLitter_-1.0_00", true, false) as Node3D
+	if not _has_expected_decorative_hlod(lamp_hlod, 128.0, 4) or not _has_expected_decorative_hlod(fixture_hlod, 112.0, 2) or not _has_expected_decorative_hlod(bench_hlod, 116.0, 10) or not _has_expected_decorative_hlod(bins_hlod, 96.0, 2) or not _has_expected_decorative_hlod(litter_hlod, 88.0, 1):
+		push_error("RUNNER_SMOKE_FAILED: decorative street HLOD groups are missing, inconsistent or include gameplay collision objects")
 		quit(1)
 		return
 

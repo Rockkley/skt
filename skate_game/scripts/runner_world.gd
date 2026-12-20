@@ -1476,6 +1476,25 @@ func _build_street_details(parent: Node3D) -> void:
 	if rng.randf() < 0.48:
 		_build_seated_skater(parent, -1.0 if rng.randf() < 0.5 else 1.0, -17.0 - rng.randf_range(0.0, 11.0))
 
+func _apply_decorative_hlod(group: Node3D, end_distance: float, margin: float = 8.0) -> int:
+	if not is_instance_valid(group):
+		return 0
+	var geometry_count := 0
+	for node in group.find_children("*", "GeometryInstance3D", true, false):
+		if not node is GeometryInstance3D:
+			continue
+		var geometry := node as GeometryInstance3D
+		geometry.visibility_range_begin = 0.0
+		geometry.visibility_range_end = end_distance
+		geometry.visibility_range_end_margin = margin
+		geometry.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
+		geometry_count += 1
+	group.set_meta("decorative_hlod_end", end_distance)
+	group.set_meta("decorative_hlod_margin", margin)
+	group.set_meta("decorative_hlod_geometry_count", geometry_count)
+	return geometry_count
+
+
 func _build_street_details_side(parent: Node3D, side: float, theme: int) -> void:
 	for lamp_index in range(2):
 		var z := -6.0 - float(lamp_index) * 22.0
@@ -1488,6 +1507,7 @@ func _build_street_details_side(parent: Node3D, side: float, theme: int) -> void
 		_box(lamp_post, Vector3(0.48, 0.10, 0.18), Vector3(-side * 0.20, 3.65, 0.0), metal, Vector3(0.0, 0.0, side * 0.16))
 		_box(lamp_post, Vector3(0.34, 0.08, 0.20), Vector3(-side * 0.36, 3.55, 0.0), lamp_glow)
 		_cylinder(lamp_post, 0.045, 0.24, Vector3(0.0, 3.45, 0.0), gold)
+		_apply_decorative_hlod(lamp_post, 128.0, 12.0)
 	var prop_z := -13.0 - float(side > 0.0) * 10.0
 	var street_fixture := Node3D.new()
 	street_fixture.name = "StreetFixture_Left" if side < 0.0 else "StreetFixture_Right"
@@ -1495,6 +1515,7 @@ func _build_street_details_side(parent: Node3D, side: float, theme: int) -> void
 	parent.add_child(street_fixture)
 	_box(street_fixture, Vector3(0.72, 0.74, 0.68), Vector3(0.0, 0.27, 0.0), metal)
 	_box(street_fixture, Vector3(0.76, 0.08, 0.72), Vector3(0.0, 0.68, 0.0), [coral, teal, gold, violet][theme])
+	_apply_decorative_hlod(street_fixture, 112.0, 10.0)
 	var street_bench := Node3D.new()
 	street_bench.name = "StreetBench_Left" if side < 0.0 else "StreetBench_Right"
 	var facade_key := "building_inner_left_x" if side < 0.0 else "building_inner_right_x"
@@ -1504,12 +1525,14 @@ func _build_street_details_side(parent: Node3D, side: float, theme: int) -> void
 	street_bench.position = Vector3(inner_face_x - side * 0.33, 0.0, -27.0)
 	parent.add_child(street_bench)
 	_build_bench_model(street_bench, 1.48, true, side)
+	_apply_decorative_hlod(street_bench, 116.0, 10.0)
 	var street_bins := Node3D.new()
 	street_bins.name = "StreetBins_%s" % str(side)
 	street_bins.position = Vector3(side * 7.72, 0.0, -8.08)
 	parent.add_child(street_bins)
 	_cylinder(street_bins, 0.22, 0.54, Vector3(side * 0.08, 0.56, 0.08), teal)
 	_cylinder(street_bins, 0.18, 0.42, Vector3(-side * 0.08, 0.52, -0.07), violet)
+	_apply_decorative_hlod(street_bins, 96.0, 8.0)
 	for litter_index in range(3):
 		var litter_x: float = float(side) * rng.randf_range(6.75, 8.35)
 		var litter_z: float = -5.0 - float(litter_index) * 8.2 - rng.randf_range(0.0, 2.0)
@@ -1518,6 +1541,7 @@ func _build_street_details_side(parent: Node3D, side: float, theme: int) -> void
 		litter.position = Vector3(litter_x, 0.0, litter_z)
 		parent.add_child(litter)
 		_box(litter, Vector3(0.20, 0.018, 0.14), Vector3(0.0, 0.012, 0.0), curb, Vector3(0.0, rng.randf_range(-PI, PI), rng.randf_range(-0.12, 0.12)))
+		_apply_decorative_hlod(litter, 88.0, 8.0)
 	if theme == 1:
 		for crate_index in range(3):
 			var crate := Node3D.new()
@@ -1525,6 +1549,7 @@ func _build_street_details_side(parent: Node3D, side: float, theme: int) -> void
 			crate.position = Vector3(side * (6.9 + float(crate_index) * 0.55), 0.0, -19.0 - float(crate_index) * 0.38)
 			parent.add_child(crate)
 			_box(crate, Vector3(0.48, 0.42, 0.46), Vector3(0.0, 0.22, 0.0), brick)
+			_apply_decorative_hlod(crate, 104.0, 8.0)
 
 func _build_graffiti_tag(parent: Node3D, origin: Vector3) -> void:
 	var red := _mat(Color("#d65c4b"), 0.94)
@@ -1595,6 +1620,7 @@ func _build_seated_skater(parent: Node3D, side: float, z: float) -> void:
 	for wheel_z in [-0.43, 0.43]:
 		for wheel_x in [-0.14, 0.14]:
 			_cylinder(person, 0.052, 0.045, Vector3(side * 0.72 + wheel_x, 0.015, -0.18 + wheel_z), shoes, Vector3(PI * 0.5, 0.0, 0.0))
+	_apply_decorative_hlod(person, 112.0, 10.0)
 
 
 func _build_bench_model(parent: Node3D, width: float, along_street: bool = false, street_side: float = -1.0) -> void:
