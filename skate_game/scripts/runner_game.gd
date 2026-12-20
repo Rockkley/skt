@@ -290,7 +290,11 @@ func _process(delta: float) -> void:
 	var push_phase_now := fposmod(push_clock, 1.0)
 	push_drive_weight = _get_push_drive_weight(push_phase_now)
 	var can_drive := not jump_active and grind_timer <= 0.0 and grind_exit_timer <= 0.0
-	var drive_force := push_drive_weight * PUSH_ACCELERATION if can_drive else 0.0
+	# The force is applied only while the rear-foot IK chain reports a
+	# planted ground contact. A visual swing or a phase timer alone cannot
+	# accelerate the runner.
+	var push_contact_load := float(skater.call("get_runner_push_contact_load")) if can_drive and is_instance_valid(skater) else 0.0
+	var drive_force := push_drive_weight * push_contact_load * PUSH_ACCELERATION if can_drive else 0.0
 	var drag_force := ROLLING_DRAG if not jump_active and grind_timer <= 0.0 else 0.0
 	scroll_speed = clampf(scroll_speed + (drive_force - drag_force) * delta, BASE_SPEED, MAX_SPEED)
 	distance_m += scroll_speed * delta
