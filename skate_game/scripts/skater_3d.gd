@@ -1657,7 +1657,7 @@ func _update_runner_foot_ik() -> void:
 					hero_skeleton.force_update_all_bone_transforms()
 					var foot_world := hero_skeleton.global_transform * hero_skeleton.get_bone_global_pose(push_foot_index)
 					push_ground_anchor_world = foot_world.origin
-					push_ground_anchor_world.y = runner_ground_height + 0.025
+					push_ground_anchor_world.y = runner_ground_height + 0.075
 					push_ground_anchor_valid = true
 				if push_side_name == "left":
 					left_foot_ik_target.global_position = push_ground_anchor_world
