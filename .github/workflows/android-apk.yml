@@ -128,6 +128,9 @@ jobs:
       - name: Smoke-test isometric endless runner
         run: timeout 45s "$GODOT_BIN" --headless --path skate_game --script res://tests/runner_smoke.gd
 
+      - name: Smoke-test 3D skater biomechanics and trick articulation
+        run: timeout 120s "$GODOT_BIN" --headless --path skate_game --script res://tests/three_d_smoke.gd
+
       - name: Inspect imported skater rig and animation clips
         run: timeout 30s "$GODOT_BIN" --headless --path skate_game --script res://tests/inspect_skater_asset.gd
 
