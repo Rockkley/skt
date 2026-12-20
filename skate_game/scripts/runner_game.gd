@@ -13,7 +13,7 @@ const BASE_SPEED := 8.8
 const MAX_SPEED := 13.6
 const JUMP_DURATION := 0.72
 const JUMP_HEIGHT := 0.94
-const SUPER_JUMP_DURATION := 1.38
+const SUPER_JUMP_DURATION := JUMP_DURATION
 const SUPER_JUMP_HEIGHT := JUMP_HEIGHT
 const GRIND_RAIL_HALF_LENGTH := 2.0
 const GRIND_TRIGGER_RANGE := 1.90
@@ -23,7 +23,6 @@ const GRIND_MAX_DURATION := 0.85
 const GRIND_EXIT_DURATION := 0.22
 const FIRST_SUPER_JUMP_SCORE := 20000
 const SUPER_JUMP_SCORE_INTERVAL := 20000
-const SLIDE_DURATION := 0.78
 const TRICK_DURATION := 0.54
 const RUNNER_GRAVITY := (8.0 * JUMP_HEIGHT) / (JUMP_DURATION * JUMP_DURATION)
 const GRIND_RIDE_HEIGHT := 0.32
@@ -72,9 +71,6 @@ var active_traversal_kind := ""
 var ground_height_offset := 0.0
 var next_super_jump_score := FIRST_SUPER_JUMP_SCORE
 var tile_haptic_clock := 0.0
-var slide_timer := 0.0
-var slide_held := false
-var slide_pose := 0.0
 var grind_timer := 0.0
 var grind_score_clock := 0.0
 var grind_exit_timer := 0.0
@@ -125,7 +121,6 @@ var swipe_origin := Vector2.ZERO
 var touch_active := false
 var mouse_active := false
 var gesture_consumed := false
-var touch_slide_active := false
 var previous_push_amount := 0.0
 var save_config := ConfigFile.new()
 
@@ -285,7 +280,7 @@ func _process(delta: float) -> void:
 	_update_surface_haptics(delta)
 	_update_lane(delta)
 	ramp_approach_clock = maxf(0.0, ramp_approach_clock - delta)
-	_update_jump_and_slide(delta)
+	_update_jump_motion(delta)
 	_update_grind(delta)
 	_update_trick(delta)
 	_update_skater_animation(delta)
@@ -338,8 +333,6 @@ func _input(event: InputEvent) -> void:
 					_move_lane(1)
 				KEY_UP, KEY_SPACE, KEY_W:
 					_request_jump()
-				KEY_DOWN, KEY_S:
-					_request_slide()
 				KEY_J, KEY_K:
 					_request_trick()
 				KEY_ESCAPE:
@@ -349,8 +342,6 @@ func _input(event: InputEvent) -> void:
 						_start_run()
 					elif game_state == "PAUSED":
 						_resume_run()
-		elif key.keycode == KEY_DOWN or key.keycode == KEY_S:
-			_release_slide()
 
 	if event is InputEventScreenTouch:
 		var touch := event as InputEventScreenTouch
@@ -358,14 +349,10 @@ func _input(event: InputEvent) -> void:
 			swipe_origin = touch.position
 			touch_active = true
 			gesture_consumed = false
-			touch_slide_active = false
 		elif touch_active:
 			if not gesture_consumed:
 				_handle_gesture(touch.position - swipe_origin)
-			if touch_slide_active:
-				_release_slide()
 			touch_active = false
-			touch_slide_active = false
 
 	if event is InputEventScreenDrag and touch_active:
 		var drag := event as InputEventScreenDrag
@@ -381,14 +368,10 @@ func _input(event: InputEvent) -> void:
 			swipe_origin = mouse.position
 			mouse_active = true
 			gesture_consumed = false
-			touch_slide_active = false
 		elif mouse_active:
 			if not gesture_consumed:
 				_handle_gesture(mouse.position - swipe_origin)
-			if touch_slide_active:
-				_release_slide()
 			mouse_active = false
-			touch_slide_active = false
 	if event is InputEventMouseMotion and mouse_active:
 		var motion := event as InputEventMouseMotion
 		_handle_gesture(motion.position - swipe_origin)
@@ -413,10 +396,6 @@ func _handle_gesture(delta_value: Vector2) -> void:
 	elif delta_value.y < -34.0:
 		_request_jump()
 		gesture_consumed = true
-	elif delta_value.y > 34.0:
-		_request_slide()
-		touch_slide_active = true
-		gesture_consumed = true
 
 func _move_lane(direction: int) -> void:
 	if game_state != "RUNNING":
@@ -439,9 +418,8 @@ func _request_jump(force_stairs: bool = false, ramp_height: float = 0.0) -> void
 	# Preserve the original Ollie input path: an ordinary jump is not coupled
 	# to special-feature state. Only the approach to a stair drop or pit
 	# substitutes its own traversal arc.
-	if game_state != "RUNNING" or jump_active or grind_timer > 0.0 or grind_exit_timer > 0.0 or slide_pose > 0.55:
+	if game_state != "RUNNING" or jump_active or grind_timer > 0.0 or grind_exit_timer > 0.0:
 		return
-	slide_held = false
 	stair_jump_landing_armed = stair_jump_landing_armed or force_stairs or bool(world.call("is_player_on_stair_steps"))
 	jump_active = true
 	# Grounded anticipation before the tail pop.
@@ -475,18 +453,6 @@ func _request_jump(force_stairs: bool = false, ramp_height: float = 0.0) -> void
 		_play_runner_sound("stair", 0.42)
 	else:
 		_set_message("OLLIE!", 0.72)
-
-func _request_slide() -> void:
-	if game_state != "RUNNING" or jump_active or slide_held:
-		return
-	_play_runner_sound("scrape", 0.26)
-	slide_held = true
-	slide_timer = SLIDE_DURATION
-	_set_message("CROUCH", 0.42)
-
-func _release_slide() -> void:
-	slide_held = false
-	slide_timer = minf(slide_timer, 0.14)
 
 func _request_trick(swipe_direction: int = 0) -> void:
 	if game_state != "RUNNING":
@@ -553,7 +519,7 @@ func _update_lane(delta: float) -> void:
 		lane_position = lerpf(lane_position, target_x, 1.0 - exp(-14.0 * delta))
 		lane_bank = lerpf(lane_bank, 0.0, 1.0 - exp(-14.0 * delta))
 
-func _update_jump_and_slide(delta: float) -> void:
+func _update_jump_motion(delta: float) -> void:
 	var previous_skater_y := skater.position.y
 	if jump_active:
 		jump_clock += delta
@@ -606,14 +572,6 @@ func _update_jump_and_slide(delta: float) -> void:
 	if not jump_active and grind_timer <= 0.0 and total_skater_y > -4.5:
 		runner_checkpoint_position = Vector3(lane_position, ground_height_offset, 0.0)
 	skater.set("velocity", Vector3(0.0, vertical_velocity, -scroll_speed))
-
-	if jump_active:
-		slide_held = false
-	if slide_held and not jump_active:
-		slide_timer = SLIDE_DURATION
-	else:
-		slide_timer = maxf(0.0, slide_timer - delta)
-	slide_pose = move_toward(slide_pose, 1.0 if slide_held else 0.0, delta * 7.5)
 
 func _update_grind(delta: float) -> void:
 	if grind_timer > 0.0:
@@ -738,7 +696,7 @@ func _update_skater_animation(delta: float) -> void:
 	skater.set("push_side", push_side)
 	# Use the authored one-foot skate push clip instead of imitating a kick
 	# with an extra set of leg rotations layered over the standing animation.
-	var push_pose := not jump_active and slide_pose < 0.18 and grind_timer <= 0.0 and grind_exit_timer <= 0.0
+	var push_pose := not jump_active and grind_timer <= 0.0 and grind_exit_timer <= 0.0
 	skater.set("pushing_requested", push_pose)
 	skater.set("runner_push_amount", 0.0)
 	skater.set("runner_push_side", push_side)
@@ -751,9 +709,9 @@ func _update_skater_animation(delta: float) -> void:
 	skater.set("runner_jump_pop", smoothstep(0.10, 0.20, flight_phase) * (1.0 - smoothstep(0.26, 0.42, flight_phase)))
 	skater.set("runner_jump_catch", landing_phase)
 	skater.set("runner_grounded", runner_is_grounded)
-	# Full COM drop during preload; the procedural runner rig supplies the
-	# corresponding hip hinge and bilateral knee flexion.
-	skater.set("runner_crouch", maxf(slide_pose, preload_phase))
+	# Keep the rider upright during tail preload; the board animation carries
+	# the snap rather than a deep body squat.
+	skater.set("runner_crouch", 0.0)
 	var ramp_progress := 1.0 - clampf(ramp_approach_clock / RAMP_APPROACH_DURATION, 0.0, 1.0)
 	var ramp_turn_envelope := sin(ramp_progress * PI) if ramp_approach_clock > 0.0 else 0.0
 	var ramp_turn := active_ramp_yaw * ramp_turn_envelope
@@ -782,6 +740,8 @@ func _check_obstacles() -> void:
 			continue
 		var kind := str(record.get("kind", "wall"))
 		var z := obstacle.global_position.z
+		var previous_z := float(obstacle.get_meta("runner_previous_z", z))
+		obstacle.set_meta("runner_previous_z", z)
 		var trigger_range := float(obstacle.get_meta("grind_trigger_range", GRIND_TRIGGER_RANGE)) if kind == "rail" else float(obstacle.get_meta("approach_trigger_range", 0.82))
 
 		if kind == "super_jump":
@@ -797,10 +757,15 @@ func _check_obstacles() -> void:
 			continue
 
 		if kind == "stair_ramp":
-			if z > 0.82:
+			var swept_stair_ramp_entry := previous_z < -0.82 and z > 0.82
+			if z > 0.82 and not swept_stair_ramp_entry:
 				obstacle.set_meta("resolved", true)
 				continue
-			if z < -0.82 or int(record.get("lane", 1)) != lane_index:
+			if z < -0.82 and not swept_stair_ramp_entry:
+				continue
+			if int(record.get("lane", 1)) != lane_index:
+				if z > 0.82 or swept_stair_ramp_entry:
+					obstacle.set_meta("resolved", true)
 				continue
 			obstacle.set_meta("resolved", true)
 			if not jump_active and grind_timer <= 0.0:
@@ -812,23 +777,22 @@ func _check_obstacles() -> void:
 			continue
 
 		if kind == "ramp":
-			if z > trigger_range:
+			var swept_ramp_entry := previous_z < -trigger_range and z > trigger_range
+			if z > trigger_range and not swept_ramp_entry:
 				obstacle.set_meta("resolved", true)
 				continue
-			if z < -trigger_range:
-				obstacle.set_meta("resolved", true)
+			if z < -trigger_range and not swept_ramp_entry:
 				continue
 			if int(record.get("lane", 1)) != lane_index:
+				if z > trigger_range or swept_ramp_entry:
+					obstacle.set_meta("resolved", true)
 				continue
-			# If already airborne, the active Ollie owns this approach. Otherwise
-			# release a held slide and let the ramp trigger its own take-off.
+			# If already airborne, the active Ollie owns this approach. A swept
+			# entry still triggers if a frame hitch skipped the entire window.
 			if jump_active or grind_timer > 0.0:
 				if jump_active and jump_height > 0.34:
 					obstacle.set_meta("resolved", true)
 				continue
-			slide_held = false
-			slide_timer = 0.0
-			slide_pose = 0.0
 			if grind_exit_timer <= 0.0:
 				active_ramp_yaw = float(obstacle.get_meta("ramp_approach_yaw", 0.24))
 				ramp_approach_clock = RAMP_APPROACH_DURATION
@@ -905,13 +869,10 @@ func _check_obstacles() -> void:
 			"pothole":
 				if not jump_active or jump_height < 0.30:
 					_hit_obstacle("POTHOLE")
-			"slide":
-				if slide_pose < 0.72:
-					_hit_obstacle("LOW SIGN")
 			"wall":
 				_hit_obstacle("BLOCKED!")
 			"ramp":
-				if not jump_active and slide_pose < 0.25:
+				if not jump_active:
 					_request_jump()
 					score += 80
 					_set_message("RAMP BOOST  +80", 0.8)
@@ -1479,9 +1440,6 @@ func _start_run() -> void:
 	active_jump_duration = JUMP_DURATION
 	active_jump_height = JUMP_HEIGHT
 	skater.set("air_duration_estimate", JUMP_DURATION)
-	slide_timer = 0.0
-	slide_held = false
-	slide_pose = 0.0
 	grind_timer = 0.0
 	grind_score_clock = 0.0
 	grind_exit_timer = 0.0
@@ -1493,7 +1451,6 @@ func _start_run() -> void:
 	push_clock = 0.0
 	previous_push_amount = 0.0
 	gesture_consumed = false
-	touch_slide_active = false
 	trick_active = false
 	trick_clock = 0.0
 	current_trick_duration = TRICK_DURATION
