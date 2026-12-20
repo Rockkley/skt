@@ -262,15 +262,15 @@ func _build_camera() -> void:
 
 func _get_push_drive_weight(phase: float) -> float:
 	var normalized_phase := fposmod(phase, 1.0)
-	return smoothstep(0.24, 0.38, normalized_phase) * (1.0 - smoothstep(0.56, 0.70, normalized_phase))
+	return smoothstep(0.30, 0.38, normalized_phase) * (1.0 - smoothstep(0.52, 0.62, normalized_phase))
 
 
-func _advance_push_clock(delta: float, can_cycle: bool) -> void:
+func _advance_push_clock(delta: float, can_cycle: bool, cadence: float = 0.78) -> void:
 	# Keep the animation phase and the propulsion phase on one clock. Pausing
 	# in the air or on a rail prevents a landing from inheriting a mid-drive
 	# phase and receiving acceleration before the rear foot has planted.
 	if can_cycle and delta > 0.0:
-		push_clock = fposmod(push_clock + delta * 0.78, 1.0)
+		push_clock = fposmod(push_clock + delta * clampf(cadence, 0.55, 1.45), 1.0)
 
 
 func _process(delta: float) -> void:
@@ -284,7 +284,9 @@ func _process(delta: float) -> void:
 	# swing/recovery portions produce no propulsion; rolling drag acts between
 	# pushes. Distance itself never manufactures acceleration.
 	var push_can_cycle := not jump_active and grind_timer <= 0.0 and grind_exit_timer <= 0.0
-	_advance_push_clock(delta, push_can_cycle)
+	var push_speed_ratio := clampf((scroll_speed - BASE_SPEED) / maxf(MAX_SPEED - BASE_SPEED, 0.001), 0.0, 1.0)
+	var push_cadence := lerpf(0.72, 1.18, push_speed_ratio)
+	_advance_push_clock(delta, push_can_cycle, push_cadence)
 	var push_phase_now := fposmod(push_clock, 1.0)
 	push_drive_weight = _get_push_drive_weight(push_phase_now)
 	var can_drive := not jump_active and grind_timer <= 0.0 and grind_exit_timer <= 0.0
@@ -713,7 +715,7 @@ func _update_trick(delta: float) -> void:
 
 func _update_skater_animation(delta: float) -> void:
 	var push_phase := fposmod(push_clock, 1.0)
-	var push_amount := smoothstep(0.10, 0.15, push_phase) * (1.0 - smoothstep(0.30, 0.38, push_phase))
+	var push_amount := smoothstep(0.28, 0.36, push_phase) * (1.0 - smoothstep(0.54, 0.62, push_phase))
 	# Regular: left/front foot remains on the deck; right/rear foot performs the push.
 	# The skater rig mirrors the paired limbs after posing for goofy stance.
 	var push_side := 1.0
