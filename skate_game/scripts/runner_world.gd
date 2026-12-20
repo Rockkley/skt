@@ -1189,6 +1189,37 @@ func _build_road_base(parent: Node3D) -> void:
 	road_details.name = "RoadSurfaceDetails"
 	parent.add_child(road_details)
 
+func _make_box_transform(size_value: Vector3, position_value: Vector3, rotation_value: Vector3 = Vector3.ZERO) -> Transform3D:
+	return Transform3D(Basis.from_euler(rotation_value).scaled(size_value), position_value)
+
+
+func _add_box_multimesh(
+	parent: Node3D,
+	instance_name: String,
+	material: Material,
+	transforms: Array[Transform3D],
+	custom_bounds: AABB
+) -> MultiMeshInstance3D:
+	if transforms.is_empty():
+		return null
+	var multimesh := MultiMesh.new()
+	multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	multimesh.mesh = BoxMesh.new()
+	multimesh.instance_count = transforms.size()
+	multimesh.custom_aabb = custom_bounds
+	for index in range(transforms.size()):
+		multimesh.set_instance_transform(index, transforms[index])
+	var batch := MultiMeshInstance3D.new()
+	batch.name = instance_name
+	batch.multimesh = multimesh
+	batch.material_override = material
+	# Thin inset seams are surface detail, not raised props; they do not need shadows.
+	batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	batch.set_meta("batched_instances", transforms.size())
+	parent.add_child(batch)
+	return batch
+
+
 func _build_road_details(parent: Node3D) -> void:
 	var district := _district_for_generation(generation_index)
 	var road_details := parent.get_node_or_null("RoadSurfaceDetails") as Node3D
@@ -1199,9 +1230,13 @@ func _build_road_details(parent: Node3D) -> void:
 	# surface pattern instead of one nearly featureless grey plane.
 	var joint_step := 1.82 if district == 1 else 3.35
 	var row_count := int(ceil(CHUNK_LENGTH / joint_step))
+	var joint_transforms: Array[Transform3D] = []
+	# These narrow decorative seams all share one BoxMesh and one material.
+	# MultiMesh keeps the full joint pattern while collapsing dozens of draw calls.
 	for row in range(row_count):
 		var z := -0.8 - float(row) * joint_step
-		_box(road_details, Vector3(12.42, 0.014, 0.052 if district != 3 else 0.028), Vector3(0.0, 0.004, z), tile_joint)
+		var horizontal_size := Vector3(12.42, 0.014, 0.052 if district != 3 else 0.028)
+		joint_transforms.append(_make_box_transform(horizontal_size, Vector3(0.0, 0.004, z)))
 	if district != 3:
 		var column_step := 1.78 if district == 1 else 3.15
 		var column_count := int(ceil(12.0 / column_step))
@@ -1209,14 +1244,19 @@ func _build_road_details(parent: Node3D) -> void:
 			var x := -5.55 + float(column) * column_step
 			for row in range(row_count):
 				var z := -1.65 - float(row) * joint_step
-				_box(road_details, Vector3(0.045, 0.014, joint_step - 0.10), Vector3(x, 0.006, z), tile_joint)
+				var vertical_size := Vector3(0.045, 0.014, joint_step - 0.10)
+				joint_transforms.append(_make_box_transform(vertical_size, Vector3(x, 0.006, z)))
 	# Irregular dark seams and patches break the perfect procedural grid.
 	for patch_index in range(5):
 		var patch_x := rng.randf_range(-5.4, 5.4)
 		var patch_z := -3.0 - float(patch_index) * 5.8
 		var patch_width := rng.randf_range(0.45, 1.25)
 		var patch_length := rng.randf_range(0.20, 0.62)
-		_box(road_details, Vector3(patch_width, 0.014, patch_length), Vector3(patch_x, 0.008, patch_z), tile_joint, Vector3(0.0, rng.randf_range(-0.25, 0.25), rng.randf_range(-0.04, 0.04)))
+		var patch_size := Vector3(patch_width, 0.014, patch_length)
+		var patch_rotation := Vector3(0.0, rng.randf_range(-0.25, 0.25), rng.randf_range(-0.04, 0.04))
+		joint_transforms.append(_make_box_transform(patch_size, Vector3(patch_x, 0.008, patch_z), patch_rotation))
+	var joint_bounds := AABB(Vector3(-6.5, -0.08, -36.5), Vector3(13.0, 0.20, 37.0))
+	_add_box_multimesh(road_details, "RoadJointBatch", tile_joint, joint_transforms, joint_bounds)
 	for cover_z in [-4.0, -16.0, -28.0]:
 		var manhole := CylinderMesh.new()
 		manhole.top_radius = 0.34

@@ -69,6 +69,17 @@ func _run_runner_smoke() -> void:
 		quit(1)
 		return
 
+	# The worn pavement pattern must remain visible while its many thin seams
+	# render as a single batched draw instead of one MeshInstance per seam.
+	var first_chunk_content := (chunks[0] as Node3D).get_node_or_null("Content") as Node3D
+	var road_details := first_chunk_content.get_node_or_null("RoadSurfaceDetails") as Node3D if first_chunk_content != null else null
+	var joint_batch := road_details.get_node_or_null("RoadJointBatch") as MultiMeshInstance3D if road_details != null else null
+	var remaining_seam_meshes := road_details.find_children("*", "MeshInstance3D", true, false).size() if road_details != null else 999
+	if joint_batch == null or joint_batch.multimesh == null or joint_batch.multimesh.instance_count < 12 or remaining_seam_meshes > 20 or joint_batch.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+		push_error("RUNNER_SMOKE_FAILED: road surface seams were not batched into one shadow-free MultiMesh")
+		quit(1)
+		return
+
 	# Verify that PBR maps are present and that parallax is enabled only where
 	# Godot's UV mode supports it: shallow facade parallax, flat triplanar pavement.
 	var pbr_facade_materials: Array = world.get("facade_materials")

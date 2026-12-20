@@ -248,7 +248,6 @@ func _build_skater() -> void:
 	skater.set("pushing_requested", false)
 	skater.set("air_duration_estimate", JUMP_DURATION)
 	skater.call("apply_runner_customization", hoodie_tint, hair_tint, pants_tint, goofy_stance)
-	skater.call("apply_runner_customization", hoodie_tint, hair_tint, pants_tint, goofy_stance)
 
 func _build_camera() -> void:
 	camera = Camera3D.new()
