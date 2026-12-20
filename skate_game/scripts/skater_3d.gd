@@ -602,7 +602,7 @@ func _apply_authored_skate_animation_pose() -> void:
 		_apply_authored_push_leg_pose()
 
 func _apply_authored_push_leg_pose() -> void:
-	if not pushing_requested or not is_on_floor() or grinding:
+	if (not pushing_requested and push_cycle <= 0.001) or not is_on_floor() or grinding:
 		return
 	var phase := fposmod(push_cycle, 1.0)
 	var swing := smoothstep(0.01, 0.15, phase) * (1.0 - smoothstep(0.20, 0.29, phase))
@@ -1831,10 +1831,20 @@ func _get_authored_skate_clip(grounded: bool, accelerating: bool, grinding_now: 
 		return "skate-stand"
 	return "skate" if accelerating else "skate-stand"
 
+func _get_push_contact_weight() -> float:
+	if not pushing_requested or not is_on_floor() or grinding:
+		return 0.0
+	var phase := fposmod(push_cycle, 1.0)
+	# Acceleration is delivered only while the rear shoe is planted and driving
+	# against the ground, not during its airborne swing or recovery.
+	return smoothstep(0.24, 0.38, phase) * (1.0 - smoothstep(0.56, 0.70, phase))
+
+
 func _update_longitudinal_speed(delta: float, throttle: float, brake: float, grounded: bool) -> void:
+	var effective_throttle := throttle * _get_push_contact_weight() if grounded else 0.0
 	var target_acceleration := 0.0
-	if throttle > 0.02:
-		target_acceleration = (7.2 if grounded else 1.8) * throttle
+	if effective_throttle > 0.02:
+		target_acceleration = 7.2 * effective_throttle
 	elif brake > 0.02:
 		if longitudinal_speed > 0.10:
 			target_acceleration = -(14.0 if grounded else 5.0) * brake
@@ -1844,13 +1854,14 @@ func _update_longitudinal_speed(delta: float, throttle: float, brake: float, gro
 			target_acceleration = -6.0 * brake
 	else:
 		target_acceleration = -signf(longitudinal_speed) * 0.72
-	# Limit jerk instead of stepping board velocity abruptly at each input edge.
-	var response := 38.0 if throttle > 0.02 or brake <= 0.02 else 76.0
+	# The acceleration ramp keeps the board's response continuous at contact edges.
+	var response := 38.0 if effective_throttle > 0.02 or brake <= 0.02 else 76.0
 	acceleration_state = move_toward(acceleration_state, target_acceleration, response * delta)
 	longitudinal_speed = clampf(longitudinal_speed + acceleration_state * delta, -7.5, MAX_SPEED)
 	if throttle <= 0.02 and brake <= 0.02 and absf(longitudinal_speed) < 0.045 and absf(acceleration_state) < 0.18:
 		longitudinal_speed = 0.0
 		acceleration_state = 0.0
+
 
 func _quantize_stick_direction(value: Vector2) -> Vector2:
 	if value.length() < 0.35:
@@ -1982,14 +1993,23 @@ func _physics_process(delta: float) -> void:
 	if was_grounded and queued_jump_type != "" and coyote_clock > 0.0:
 		_consume_ground_jump_request()
 	if was_grounded:
-		pushing_requested = throttle_input > 0.16 and longitudinal_speed < MAX_SPEED - 0.18
-		if pushing_requested:
+		var wants_push := throttle_input > 0.16 and longitudinal_speed < MAX_SPEED - 0.18
+		if wants_push:
+			if not pushing_requested and push_cycle <= 0.001:
+				# Start immediately before the rear-foot plant/contact window.
+				push_cycle = 0.22
+			pushing_requested = true
 			var old_push_cycle := push_cycle
-			push_cycle = fmod(push_cycle + delta * lerpf(0.72, 1.18, speed_ratio), 1.0)
+			push_cycle = fposmod(push_cycle + delta * lerpf(0.72, 1.18, speed_ratio), 1.0)
 			if push_cycle < old_push_cycle:
 				_play_skate_sfx("push", 0.30)
 		else:
-			push_cycle = move_toward(push_cycle, 0.0, delta * 0.80)
+			pushing_requested = false
+			# Complete the current swing/drive/recovery smoothly after release.
+			if push_cycle > 0.001:
+				push_cycle += delta * 1.05
+				if push_cycle >= 1.0:
+					push_cycle = 0.0
 		_update_longitudinal_speed(delta, throttle_input, brake_input, true)
 
 		var travel_sign := -1.0 if longitudinal_speed < -0.45 else 1.0
@@ -2009,7 +2029,7 @@ func _physics_process(delta: float) -> void:
 			manual_clock = 0.0
 	else:
 		pushing_requested = false
-		push_cycle = move_toward(push_cycle, 0.0, delta * 0.80)
+		push_cycle = 0.0
 		_update_longitudinal_speed(delta, throttle_input, brake_input, false)
 		air_time += delta
 		var keyboard_trick: Dictionary = trick_system.call("resolve_keyboard", Input.is_action_just_pressed("flip"), Input.is_action_just_pressed("shove"), Input.is_action_just_pressed("spin"), combo_names.size())
@@ -2418,7 +2438,7 @@ func _update_pose(delta: float, grounded: bool) -> void:
 	var speed_ratio := clampf(absf(longitudinal_speed) / MAX_SPEED, 0.0, 1.0)
 	# Rolling is a planted skate stance, not a walk cycle. Leg extension is
 	# driven only by the explicit push phase while the rider kicks the ground.
-	var push_pose := pushing_requested and grounded and not grinding
+	var push_pose := (pushing_requested or push_cycle > 0.001) and grounded and not grinding
 	var push_phase := fposmod(push_cycle, 1.0)
 	var stride := 0.0
 	var speed_sway := sin(anim_clock * 2.4) * minf(speed_ratio, 0.10)
