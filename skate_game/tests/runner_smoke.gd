@@ -723,12 +723,12 @@ func _run_runner_smoke() -> void:
 	var left_foot_rest := hero_skeleton.get_bone_rest(left_foot_index).origin
 	var right_foot_pose := hero_skeleton.get_bone_pose_position(right_foot_index)
 	var right_foot_rest := hero_skeleton.get_bone_rest(right_foot_index).origin
-	if left_foot_pose.y > left_foot_rest.y - 0.04 or left_foot_pose.z < left_foot_rest.z + 0.06:
-		push_error("RUNNER_SMOKE_FAILED: left push foot does not extend down and behind the deck")
+	if right_foot_pose.y > right_foot_rest.y - 0.04 or right_foot_pose.z < right_foot_rest.z + 0.06:
+		push_error("RUNNER_SMOKE_FAILED: regular-stance rear/right push foot does not reach down and behind the deck")
 		quit(1)
 		return
-	if right_foot_pose.distance_to(right_foot_rest) > 0.04:
-		push_error("RUNNER_SMOKE_FAILED: right stance foot is not planted")
+	if left_foot_pose.distance_to(left_foot_rest) > 0.04:
+		push_error("RUNNER_SMOKE_FAILED: regular-stance front/left support foot is not planted")
 		quit(1)
 		return
 	skater.set("pushing_requested", false)
@@ -1502,13 +1502,13 @@ func _run_runner_smoke() -> void:
 	skater.set("runner_jump_preload", 0.0)
 	skater.set("runner_crouch", 0.0)
 	skater.set("pushing_requested", true)
-	skater.set("push_side", -1.0)
+	skater.set("push_side", 1.0)
 	skater.set("push_cycle", 0.32)
 	skater.call("_apply_runner_animation_pose", 0.12)
-	var push_drive_pose := runner_skeleton.get_bone_pose_rotation(int(runner_bones["leftupleg"]))
+	var push_drive_pose := runner_skeleton.get_bone_pose_rotation(int(runner_bones["rightupleg"]))
 	skater.set("push_cycle", 0.84)
 	skater.call("_apply_runner_animation_pose", 0.12)
-	var push_recover_pose := runner_skeleton.get_bone_pose_rotation(int(runner_bones["leftupleg"]))
+	var push_recover_pose := runner_skeleton.get_bone_pose_rotation(int(runner_bones["rightupleg"]))
 	if absf(push_drive_pose.dot(push_recover_pose)) > 0.995:
 		push_error("RUNNER_SMOKE_FAILED: rear-foot push and recovery are not distinct animation poses")
 		quit(1)
@@ -1537,28 +1537,34 @@ func _run_runner_smoke() -> void:
 		quit(1)
 		return
 
-	# Runner mode must route air tricks through the dedicated overlay each frame.
-	# A heelflip reverses which lead leg performs the flick.
-	var kickflip_left_leg := runner_skeleton.get_bone_pose_rotation(int(runner_bones["leftupleg"]))
-	var kickflip_right_leg := runner_skeleton.get_bone_pose_rotation(int(runner_bones["rightupleg"]))
-	skater.set("trick_flip", -1.0)
+	# Runner mode routes air tricks through the dedicated overlay each frame.
+	# Kickflip and heelflip flick the same front-left foot in regular stance;
+	# toe and heel mechanics differ while the rear/right foot remains a separate
+	# tail-control limb.
+	skater.set("trick_flip", 1.0)
 	skater.set("trick_shove", 0.0)
 	skater.set("trick_spin", 0.0)
 	skater.call("_process", 0.12)
-	var heelflip_left_leg := runner_skeleton.get_bone_pose_rotation(int(runner_bones["leftupleg"]))
-	var heelflip_right_leg := runner_skeleton.get_bone_pose_rotation(int(runner_bones["rightupleg"]))
-	if kickflip_left_leg.angle_to(heelflip_left_leg) < 0.035 or kickflip_right_leg.angle_to(heelflip_right_leg) < 0.035:
-		push_error("RUNNER_SMOKE_FAILED: kickflip and heelflip did not flick opposite lead legs in runner mode")
+	var kickflip_front_foot := runner_skeleton.get_bone_pose_rotation(int(runner_bones["leftfoot"]))
+	var kickflip_front_toe := runner_skeleton.get_bone_pose_rotation(int(runner_bones["lefttoebase"]))
+	var kickflip_rear_foot := runner_skeleton.get_bone_pose_rotation(int(runner_bones["rightfoot"]))
+	skater.set("trick_flip", -1.0)
+	skater.call("_process", 0.12)
+	var heelflip_front_foot := runner_skeleton.get_bone_pose_rotation(int(runner_bones["leftfoot"]))
+	var heelflip_front_toe := runner_skeleton.get_bone_pose_rotation(int(runner_bones["lefttoebase"]))
+	var heelflip_rear_foot := runner_skeleton.get_bone_pose_rotation(int(runner_bones["rightfoot"]))
+	if kickflip_front_foot.angle_to(heelflip_front_foot) < 0.20 or kickflip_front_toe.angle_to(heelflip_front_toe) < 0.15 or kickflip_rear_foot.angle_to(heelflip_rear_foot) > 0.08:
+		push_error("RUNNER_SMOKE_FAILED: kickflip/heelflip must use opposite toe/heel flicks on the same front foot")
 		quit(1)
 		return
 
-	# Shove-only input is a scoop, not a false kickflip.
+	# Shove-only input must scoop with the rear foot rather than fake a front flick.
 	skater.set("trick_flip", 0.0)
 	skater.set("trick_shove", 0.5)
 	skater.call("_process", 0.12)
-	var shove_left_leg := runner_skeleton.get_bone_pose_rotation(int(runner_bones["leftupleg"]))
-	if shove_left_leg.angle_to(kickflip_left_leg) < 0.035:
-		push_error("RUNNER_SMOKE_FAILED: shove-only trick did not produce a distinct scoop body pose")
+	var shove_rear_foot := runner_skeleton.get_bone_pose_rotation(int(runner_bones["rightfoot"]))
+	if shove_rear_foot.angle_to(kickflip_rear_foot) < 0.08:
+		push_error("RUNNER_SMOKE_FAILED: shove-only trick did not produce a distinct rear-foot scoop")
 		quit(1)
 		return
 	skater.set("trick_active", false)
