@@ -975,44 +975,67 @@ func _apply_runner_animation_pose(delta: float) -> void:
 			left_thigh.y = -0.12
 			right_thigh.y = 0.10
 	elif (not runner_grounded or preload_phase > 0.01) and not trick_active:
-		# Ollie: subtle loading, tail snap, front-foot slide and a compact air tuck.
+		# Regular stance: left/front slides toward the nose; right/rear snaps
+		# the tail, then folds. Neither knee is allowed to hyperextend.
+		var front_slide := smoothstep(0.10, 0.43, air_phase) * (1.0 - smoothstep(0.70, 0.90, air_phase))
+		var front_thigh := -0.18 - preload_phase * 0.14 - front_slide * 0.34 - air_arc * 0.30 + landing * 0.12
+		var front_knee := 0.34 + preload_phase * 0.10 + air_arc * 0.52 + landing * 0.20
+		var rear_thigh := -0.18 - preload_phase * 0.16 - air_arc * 0.38 + landing * 0.12
+		var rear_knee := 0.34 + preload_phase * 0.12 + air_arc * 0.48 + landing * 0.18
+		rear_thigh = lerpf(rear_thigh, 0.20, pop)
+		rear_knee = lerpf(rear_knee, 0.12, pop)
 		hips_position.y = -0.045 * preload_phase + 0.025 * pop + 0.025 * landing
-		hips_rotation.x = 0.20 + 0.14 * preload_phase + 0.15 * air_arc - 0.12 * pop + 0.08 * landing
+		hips_rotation.x = 0.20 + 0.14 * preload_phase + 0.15 * air_arc - 0.10 * pop + 0.08 * landing
 		spine_rotation.x = 0.15 + 0.10 * preload_phase + 0.08 * air_arc
 		spine_rotation.y = -0.10 * steer_amount
 		left_arm = Vector3(-0.12 - preload_phase * 0.08, -0.06 - air_arc * 0.08, -0.76 - air_arc * 0.18)
 		right_arm = Vector3(-0.10 - preload_phase * 0.08, 0.06 + air_arc * 0.08, 0.76 + air_arc * 0.18)
 		left_forearm = Vector3(-0.14, 0.0, -0.46)
 		right_forearm = Vector3(-0.14, 0.0, 0.46)
-		left_thigh.x = -0.18 - preload_phase * 0.12 - air_arc * 0.40
-		right_thigh.x = -0.18 - preload_phase * 0.12 - air_arc * 0.38
-		left_knee.x = 0.34 + preload_phase * 0.10 + air_arc * 0.50 + landing * 0.20
-		right_knee.x = 0.34 + preload_phase * 0.10 + air_arc * 0.48 + landing * 0.20
-		left_thigh.x = lerpf(left_thigh.x, 0.28, pop)
-		left_knee.x = lerpf(left_knee.x, -0.26, pop)
-		left_foot.x = lerpf(left_foot.x, deg_to_rad(35.0), pop)
-		right_foot_offset.z = -0.18 * smoothstep(0.08, 0.48, air_phase) * (1.0 - landing)
-		left_foot_offset.y = air_arc * 0.10
+		left_thigh.x = front_thigh
+		left_thigh.y = -0.19 - front_slide * 0.08
+		right_thigh.x = rear_thigh
+		right_thigh.y = 0.16
+		left_knee.x = front_knee
+		right_knee.x = rear_knee
+		left_foot.x = -front_thigh - front_knee
+		right_foot.x = -rear_thigh - rear_knee + pop * 0.10
+		left_foot_offset.z = -0.18 * front_slide
 		right_foot_offset.y = air_arc * 0.10
+		left_foot_offset.y = air_arc * 0.10
 		left_arm.z = lerpf(left_arm.z, -0.66, preload_phase)
 		right_arm.z = lerpf(right_arm.z, 0.66, preload_phase)
 		left_forearm.z = lerpf(left_forearm.z, -0.58, preload_phase)
 		right_forearm.z = lerpf(right_forearm.z, 0.58, preload_phase)
 	elif pushing_requested:
-		# Front/right foot stays fixed on the deck; rear/left foot pushes against road.
+		# A single rear-foot stroke, not a walk cycle. Internal poses are regular;
+		# goofy is mirrored once after all animation layers have been applied.
 		var push_phase := fposmod(push_cycle, 1.0)
 		var swing := smoothstep(0.02, 0.15, push_phase) * (1.0 - smoothstep(0.20, 0.29, push_phase))
 		var drive := smoothstep(0.22, 0.36, push_phase) * (1.0 - smoothstep(0.55, 0.70, push_phase))
 		var recover := smoothstep(0.62, 0.76, push_phase) * (1.0 - smoothstep(0.89, 0.99, push_phase))
-		left_thigh.x = -0.24 - swing * 0.50 - drive * 0.62 + recover * 0.18
-		left_knee.x = 0.56 + swing * 0.42 + drive * 0.12 + recover * 0.96
-		left_foot.x = -left_thigh.x - left_knee.x + drive * 0.22
-		left_foot_offset = Vector3(0.0, swing * 0.14 - drive * 0.13 + recover * 0.06, drive * 0.24 - recover * 0.17)
-		hips_position.x = 0.055 * drive - 0.025 * recover
-		hips_rotation.z = 0.08 * drive
-		spine_rotation.z = -0.065 * drive
-		left_arm.z -= drive * 0.12
-		right_arm.z += drive * 0.12
+		var side_sign := 1.0 if push_side > 0.0 else -1.0
+		var active_thigh := -0.24 - swing * 0.50 - drive * 0.62 + recover * 0.18
+		var active_knee := 0.56 + swing * 0.42 + drive * 0.12 + recover * 0.96
+		var active_ankle := -active_thigh - active_knee + drive * 0.22
+		var active_foot_offset := Vector3(0.0, swing * 0.14 - drive * 0.13 + recover * 0.06, drive * 0.24 - recover * 0.17)
+		if side_sign > 0.0:
+			right_thigh.x = active_thigh
+			right_thigh.y = 0.16 + swing * 0.12 - drive * 0.08
+			right_knee.x = active_knee
+			right_foot.x = active_ankle
+			right_foot_offset = active_foot_offset
+		else:
+			left_thigh.x = active_thigh
+			left_thigh.y = -0.19 - swing * 0.12 + drive * 0.08
+			left_knee.x = active_knee
+			left_foot.x = active_ankle
+			left_foot_offset = active_foot_offset
+		hips_position.x = side_sign * (0.055 * drive - 0.025 * recover)
+		hips_rotation.z = side_sign * 0.08 * drive
+		spine_rotation.z = -side_sign * 0.065 * drive
+		left_arm.z -= side_sign * drive * 0.12
+		right_arm.z += side_sign * drive * 0.12
 	else:
 		hips_rotation.x += speed_ratio * 0.035
 
