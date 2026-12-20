@@ -1556,6 +1556,10 @@ func _run_runner_smoke() -> void:
 		push_error("RUNNER_SMOKE_FAILED: grounded push did not lock the support foot to the deck and the rear foot to ground")
 		quit(1)
 		return
+	if float(skater.call("get_runner_push_contact_load")) < 0.80:
+		push_error("RUNNER_SMOKE_FAILED: planted rear-foot IK load was not exposed to propulsion")
+		quit(1)
+		return
 	skater.set("push_cycle", 0.84)
 	skater.call("_apply_runner_animation_pose", 0.12)
 	var push_recover_pose := runner_skeleton.get_bone_pose_rotation(int(runner_bones["rightupleg"]))
@@ -1572,6 +1576,10 @@ func _run_runner_smoke() -> void:
 	skater.call("_update_runner_foot_ik")
 	if right_foot_ik.influence > 0.05:
 		push_error("RUNNER_SMOKE_FAILED: rear-foot ground IK remained active after toe-off")
+		quit(1)
+		return
+	if float(skater.call("get_runner_push_contact_load")) > 0.01:
+		push_error("RUNNER_SMOKE_FAILED: propulsion contact load remained non-zero after toe-off")
 		quit(1)
 		return
 	skater.set("push_cycle", 0.93)
