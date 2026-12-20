@@ -538,7 +538,10 @@ func _update_lane(delta: float) -> void:
 		# a neutral stance exactly as the board reaches the new lane.
 		var target_bank := lane_transition_direction * sin(progress * PI) * 1.55
 		lane_bank = lerpf(lane_transition_initial_bank, target_bank, eased_progress)
-		var target_yaw := lane_transition_direction * deg_to_rad(35.0) * sin(progress * PI)
+		# Positive Y rotation turns the board's -Z forward axis toward -X.
+		# Lane direction uses screen/world X, so negate it to make the nose
+		# point into the lane being entered (left -> left, right -> right).
+		var target_yaw := -lane_transition_direction * deg_to_rad(35.0) * sin(progress * PI)
 		# Keep the full 35-degree peak on a normal transition. If the player
 		# reverses mid-shift, fade the previous yaw back to neutral without a snap.
 		lane_turn_yaw = target_yaw + lane_transition_initial_yaw * (1.0 - eased_progress)
