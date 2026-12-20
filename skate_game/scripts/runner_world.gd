@@ -1499,6 +1499,102 @@ func _apply_decorative_hlod(group: Node3D, end_distance: float, margin: float = 
 	return geometry_nodes.size()
 
 
+func _build_open_trash_bin(
+	parent: Node3D,
+	bin_index: int,
+	side: float,
+	body_material: Material,
+	lid_material: Material,
+	paper_material: Material,
+	bottle_material: Material,
+	can_material: Material,
+	cardboard_material: Material
+) -> Node3D:
+	var bin := Node3D.new()
+	bin.name = "TrashBin_%02d" % bin_index
+	bin.position = Vector3(side * (7.12 + float(bin_index) * 0.70), 0.0, -8.08 - float(bin_index) * 0.48)
+	bin.rotation.y = side * deg_to_rad(7.0 + float(bin_index) * 5.0)
+	parent.add_child(bin)
+
+	# The bin lies on its side: the missing top cap becomes a clearly visible
+	# open mouth facing the approaching camera instead of a closed upright can.
+	var shell_mesh := CylinderMesh.new()
+	shell_mesh.top_radius = 0.22
+	shell_mesh.bottom_radius = 0.22
+	shell_mesh.height = 0.58
+	shell_mesh.radial_segments = 20
+	shell_mesh.rings = 2
+	shell_mesh.cap_top = false
+	shell_mesh.cap_bottom = true
+	var shell := _mesh(bin, shell_mesh, body_material, Vector3(0.0, 0.24, 0.0), Vector3(PI * 0.5, 0.0, 0.0))
+	shell.name = "BinShell"
+
+	var interior_mesh := CylinderMesh.new()
+	interior_mesh.top_radius = 0.185
+	interior_mesh.bottom_radius = 0.185
+	interior_mesh.height = 0.012
+	interior_mesh.radial_segments = 20
+	var interior := _mesh(bin, interior_mesh, _mat(Color("#172126"), 0.99), Vector3(0.0, 0.24, -0.255), Vector3(PI * 0.5, 0.0, 0.0))
+	interior.name = "BinInterior"
+
+	var mouth_rim_mesh := TorusMesh.new()
+	mouth_rim_mesh.inner_radius = 0.190
+	mouth_rim_mesh.outer_radius = 0.232
+	mouth_rim_mesh.ring_segments = 24
+	mouth_rim_mesh.rings = 6
+	var mouth_rim := _mesh(bin, mouth_rim_mesh, lid_material, Vector3(0.0, 0.24, 0.285))
+	mouth_rim.name = "BinOpenRim"
+
+	for band_index in range(2):
+		var band_mesh := TorusMesh.new()
+		band_mesh.inner_radius = 0.207
+		band_mesh.outer_radius = 0.224
+		band_mesh.ring_segments = 20
+		band_mesh.rings = 5
+		_mesh(bin, band_mesh, lid_material, Vector3(0.0, 0.24, -0.10 + float(band_index) * 0.20))
+
+	var lid := Node3D.new()
+	lid.name = "BinLid_%02d" % bin_index
+	lid.position = Vector3(side * 0.34, 0.025, 0.34)
+	lid.rotation.y = -side * 0.18
+	bin.add_child(lid)
+	var lid_mesh := CylinderMesh.new()
+	lid_mesh.top_radius = 0.235
+	lid_mesh.bottom_radius = 0.235
+	lid_mesh.height = 0.035
+	lid_mesh.radial_segments = 20
+	var lid_disk := _mesh(lid, lid_mesh, body_material)
+	lid_disk.name = "LidDisk"
+	_box(lid, Vector3(0.095, 0.035, 0.075), Vector3(0.0, 0.028, 0.0), lid_material)
+
+	var trash := Node3D.new()
+	trash.name = "BinTrash_%02d" % bin_index
+	bin.add_child(trash)
+	var bottle_mesh := CylinderMesh.new()
+	bottle_mesh.top_radius = 0.034
+	bottle_mesh.bottom_radius = 0.047
+	bottle_mesh.height = 0.19
+	bottle_mesh.radial_segments = 12
+	var bottle := _mesh(trash, bottle_mesh, bottle_material, Vector3(-0.075, 0.285, 0.145), Vector3(PI * 0.5, 0.0, 0.0))
+	bottle.name = "DiscardedBottle"
+	_cylinder(trash, 0.034, 0.045, Vector3(-0.075, 0.285, 0.245), bottle_material, Vector3(PI * 0.5, 0.0, 0.0))
+	var paper := _box(trash, Vector3(0.105, 0.072, 0.045), Vector3(0.065, 0.315, 0.18), paper_material, Vector3(0.24, -0.18, 0.28))
+	paper.name = "CrumpledPaper"
+	var can_mesh := CylinderMesh.new()
+	can_mesh.top_radius = 0.038
+	can_mesh.bottom_radius = 0.038
+	can_mesh.height = 0.105
+	can_mesh.radial_segments = 12
+	var can := _mesh(trash, can_mesh, can_material, Vector3(0.105, 0.19, 0.095), Vector3(PI * 0.5, 0.0, 0.0))
+	can.name = "DiscardedCan"
+	if bin_index == 1:
+		var carton := _box(trash, Vector3(0.12, 0.10, 0.085), Vector3(-0.02, 0.20, 0.12), cardboard_material, Vector3(-0.12, 0.32, 0.16))
+		carton.name = "FlattenedCarton"
+		var second_paper := _box(trash, Vector3(0.085, 0.055, 0.04), Vector3(0.04, 0.36, 0.10), paper_material, Vector3(0.32, -0.24, -0.18))
+		second_paper.name = "PaperCup"
+	return bin
+
+
 func _build_street_details_side(parent: Node3D, side: float, theme: int) -> void:
 	for lamp_index in range(2):
 		var z := -6.0 - float(lamp_index) * 22.0
@@ -1532,10 +1628,13 @@ func _build_street_details_side(parent: Node3D, side: float, theme: int) -> void
 	_apply_decorative_hlod(street_bench, 116.0, 10.0)
 	var street_bins := Node3D.new()
 	street_bins.name = "StreetBins_%s" % str(side)
-	street_bins.position = Vector3(side * 7.72, 0.0, -8.08)
 	parent.add_child(street_bins)
-	_cylinder(street_bins, 0.22, 0.54, Vector3(side * 0.08, 0.56, 0.08), teal)
-	_cylinder(street_bins, 0.18, 0.42, Vector3(-side * 0.08, 0.52, -0.07), violet)
+	var trash_paper := _mat(Color("#d8d0bc"), 0.96)
+	var trash_bottle := _mat(Color("#5d9676"), 0.28, 0.12)
+	var trash_can := _mat(Color("#c4c8c1"), 0.48, 0.56)
+	var trash_cardboard := _mat(Color("#a47b52"), 0.98)
+	_build_open_trash_bin(street_bins, 0, side, teal, metal, trash_paper, trash_bottle, trash_can, trash_cardboard)
+	_build_open_trash_bin(street_bins, 1, side, violet, gold, trash_paper, trash_bottle, trash_can, trash_cardboard)
 	_apply_decorative_hlod(street_bins, 96.0, 8.0)
 	for litter_index in range(3):
 		var litter_x: float = float(side) * rng.randf_range(6.75, 8.35)

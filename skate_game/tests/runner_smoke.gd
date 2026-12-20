@@ -112,6 +112,20 @@ func _run_runner_smoke() -> void:
 		quit(1)
 		return
 
+	var trash_bin_00 := bins_hlod.get_node_or_null("TrashBin_00") as Node3D if bins_hlod != null else null
+	var trash_bin_01 := bins_hlod.get_node_or_null("TrashBin_01") as Node3D if bins_hlod != null else null
+	for bin_index in range(2):
+		var bin_root := trash_bin_00 if bin_index == 0 else trash_bin_01
+		var shell_node := bin_root.get_node_or_null("BinShell") as MeshInstance3D if bin_root != null else null
+		var shell_mesh := shell_node.mesh as CylinderMesh if shell_node != null else null
+		var lid_node := bin_root.get_node_or_null("BinLid_%02d" % bin_index) as Node3D if bin_root != null else null
+		var lid_disk := lid_node.get_node_or_null("LidDisk") as MeshInstance3D if lid_node != null else null
+		var trash_node := bin_root.get_node_or_null("BinTrash_%02d" % bin_index) as Node3D if bin_root != null else null
+		if shell_mesh == null or shell_mesh.cap_top or not shell_mesh.cap_bottom or absf(absf(shell_node.rotation.x) - PI * 0.5) > 0.01 or lid_disk == null or lid_node.position.length() < 0.30 or trash_node == null or trash_node.find_children("*", "MeshInstance3D", true, false).size() < 4:
+			push_error("RUNNER_SMOKE_FAILED: trash bin %d is not lying open with a detached lid and varied visible rubbish" % bin_index)
+			quit(1)
+			return
+
 	# Decorative street furniture is grouped under shared distance cutoffs.
 	# Collision-bearing pedestrians/strollers and gameplay obstacles are excluded.
 	var lamp_hlod := first_chunk_content.find_child("StreetLamp_-1.0_00", true, false) as Node3D
