@@ -58,3 +58,11 @@ Android package version: 0.7.3 (version code 20).
 - Kept the support foot pose stable through the rear-foot stroke and added a regression assertion.
 - Synchronized propulsion with the planted-drive window; push cadence now scales with runner speed and pauses during airtime/grinds.
 - Android package version: 0.7.6 (build 23).
+
+
+## 0.7.7 — runtime foot-contact IK
+- Added two independent SkeletonIK3D chains with board-relative foot targets.
+- During the planted push window, the support foot remains deck-locked while the rear foot is held at the known ground plane; toe-off releases ground IK and phase 8 re-locks both feet to the deck.
+- Free flips disable deck IK so the shoes are not glued to the rotating board; goofy swaps support/push anchors.
+- Added smoke checks for rig setup, push ground contact, toe-off release, inertia replant and free-flip release.
+- Android package version: 0.7.7 (build 24).
