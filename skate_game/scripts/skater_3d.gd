@@ -16,6 +16,8 @@ const GRAVITY := 22.0
 const MAX_SPEED := 11.5
 const OLLIE_IMPULSE := 6.48
 const SKATE_STANCE_YAW := 0.488692
+const GOOFY_STANCE_YAW_OFFSET := PI
+const GOOFY_HEAD_LOOK_YAW := PI
 const RUNNER_OLLIE_TAIL_PIVOT_Z := 0.29
 const RECOVERY_SOURCE_TO_TARGET := {
 	"pelvis": "hips",
@@ -162,7 +164,7 @@ func _ready() -> void:
 	_build_board()
 	_build_skater()
 	if is_instance_valid(skater_visual):
-		skater_visual.rotation.y = SKATE_STANCE_YAW
+		skater_visual.rotation.y = _get_visual_stance_yaw()
 		skater_visual_home_transform = skater_visual.transform
 	_build_contact_shadow()
 	_build_rolling_audio()
@@ -171,6 +173,10 @@ func _ready() -> void:
 	floor_max_angle = deg_to_rad(52.0)
 	motion_mode = CharacterBody3D.MOTION_MODE_GROUNDED
 	last_safe_checkpoint = global_position
+
+func _get_visual_stance_yaw(base_yaw: float = SKATE_STANCE_YAW) -> float:
+	return wrapf(base_yaw + (GOOFY_STANCE_YAW_OFFSET if stance_goofy else 0.0), -PI, PI)
+
 
 func _setup_input() -> void:
 	_bind_action("push", [KEY_W, KEY_UP])
@@ -641,9 +647,11 @@ func _process(delta: float) -> void:
 	# runner stance on top of it was partially cancelling the fall motion.
 	if bailed_state:
 		_apply_authored_skate_animation_pose()
+		_apply_goofy_stance_mirror()
 		return
 	if recovery_active:
 		_apply_ground_getup_animation_pose()
+		_apply_goofy_stance_mirror()
 	elif runner_mode_active:
 		_update_runner_authored_animation_clip()
 		_apply_runner_animation_pose(delta)
@@ -723,9 +731,9 @@ func finish_runner_trick() -> void:
 	board.position.y = 0.18
 	if absf(trick_spin) > 0.001 and is_instance_valid(skater_visual):
 		if runner_mode_active:
-			skater_visual.rotation.y = SKATE_STANCE_YAW + steering_yaw * 0.45
+			skater_visual.rotation.y = _get_visual_stance_yaw() + steering_yaw * 0.45
 		else:
-			skater_visual.rotation.y = wrapf(SKATE_STANCE_YAW + PI * trick_spin + steering_yaw * 0.45, -PI, PI)
+			skater_visual.rotation.y = _get_visual_stance_yaw(SKATE_STANCE_YAW + PI * trick_spin + steering_yaw * 0.45)
 	runner_trick_catch_locked = true
 
 func _get_runner_trick_board_rotation(phase: float) -> Quaternion:
@@ -1095,6 +1103,8 @@ func _apply_air_trick_pose() -> void:
 
 func apply_runner_customization(hoodie_color: Color, hair_color: Color, pants_color: Color, goofy: bool) -> void:
 	stance_goofy = goofy
+	if is_instance_valid(skater_visual):
+		skater_visual.rotation.y = _get_visual_stance_yaw()
 	if not is_instance_valid(skater_visual):
 		return
 	for mesh_value in skater_visual.find_children("*", "MeshInstance3D", true, false):
@@ -1124,9 +1134,13 @@ func apply_runner_customization(hoodie_color: Color, hair_color: Color, pants_co
 func _apply_goofy_stance_mirror() -> void:
 	if not stance_goofy or not is_instance_valid(hero_skeleton):
 		return
+	# Goofy reverses the rider's whole-body facing. Swap every paired limb
+	# after the current animation has been evaluated so push, ollie, tricks,
+	# grind and recovery all use the opposite lead foot without mirroring the deck.
 	for pair in [
 		["leftupleg", "rightupleg"], ["leftleg", "rightleg"], ["leftfoot", "rightfoot"],
-		["leftarm", "rightarm"], ["leftforearm", "rightforearm"], ["leftshoulder", "rightshoulder"]
+		["lefttoebase", "righttoebase"], ["leftarm", "rightarm"], ["leftforearm", "rightforearm"],
+		["leftshoulder", "rightshoulder"], ["lefthand", "righthand"]
 	]:
 		var left_name := str(pair[0])
 		var right_name := str(pair[1])
@@ -1142,6 +1156,16 @@ func _apply_goofy_stance_mirror() -> void:
 		hero_skeleton.set_bone_pose_rotation(right_index, left_rotation)
 		hero_skeleton.set_bone_pose_position(left_index, right_position)
 		hero_skeleton.set_bone_pose_position(right_index, left_position)
+
+	# The body now faces 180 degrees away from the regular stance. Counter-turn
+	# the head so the skater looks left, along the board's forward travel axis.
+	if hero_bones.has("head"):
+		var head_index := int(hero_bones["head"])
+		var head_rest := hero_skeleton.get_bone_rest(head_index).basis.get_rotation_quaternion()
+		var local_head_pose := head_rest.inverse() * hero_skeleton.get_bone_pose_rotation(head_index)
+		var head_euler := local_head_pose.get_euler()
+		head_euler.y = wrapf(head_euler.y + GOOFY_HEAD_LOOK_YAW, -PI, PI)
+		hero_skeleton.set_bone_pose_rotation(head_index, head_rest * Quaternion.from_euler(head_euler))
 func _get_visual_bounds(root_node: Node3D) -> AABB:
 	var combined := AABB()
 	var has_bounds := false
@@ -2354,9 +2378,9 @@ func _update_pose(delta: float, grounded: bool) -> void:
 		if absf(trick_spin) > 0.0:
 			if runner_mode_active:
 				# The deck completes the 360; the rider only counterbalances.
-				skater_visual.rotation.y = SKATE_STANCE_YAW + sin(phase * TAU) * 0.10 * signf(trick_spin) + steering_yaw * 0.45
+				skater_visual.rotation.y = _get_visual_stance_yaw() + sin(phase * TAU) * 0.10 * signf(trick_spin) + steering_yaw * 0.45
 			else:
-				skater_visual.rotation.y = SKATE_STANCE_YAW + phase * PI * trick_spin + steering_yaw * 0.45
+				skater_visual.rotation.y = _get_visual_stance_yaw() + phase * PI * trick_spin + steering_yaw * 0.45
 	elif runner_trick_catch_locked and not grounded:
 		# Hold the caught deck orientation through the jump. The idle blend must
 		# not animate a completed 360-degree deck spin backwards.
@@ -2388,7 +2412,7 @@ func _update_pose(delta: float, grounded: bool) -> void:
 		var tail_pivot_lift := sin(runner_ollie_pitch) * RUNNER_OLLIE_TAIL_PIVOT_Z
 		board_spin.rotation.z = lerpf(board_spin.rotation.z, target_pitch + pop_pitch + runner_ollie_pitch, blend)
 		board.position.y = lerpf(board.position.y, target_deck_height + pop_snap * 0.045 + runner_deck_bob + tail_pivot_lift, 1.0 - exp(-12.0 * delta))
-		skater_visual.rotation.y = lerp_angle(skater_visual.rotation.y, SKATE_STANCE_YAW + steering_yaw * 0.78, 1.0 - exp(-7.0 * delta))
+		skater_visual.rotation.y = lerp_angle(skater_visual.rotation.y, _get_visual_stance_yaw(SKATE_STANCE_YAW + steering_yaw * 0.78), 1.0 - exp(-7.0 * delta))
 		skater_visual.rotation.z = lerpf(skater_visual.rotation.z, -steer_amount * 0.15, blend)
 	if grinding:
 		var grind_phase := sin(anim_clock * 7.2) * 0.035
@@ -2839,7 +2863,7 @@ func _respawn() -> void:
 	if is_instance_valid(skater_visual):
 		skater_visual.reparent(self, true)
 		skater_visual.transform = skater_visual_home_transform
-		skater_visual.rotation.y = SKATE_STANCE_YAW
+		skater_visual.rotation.y = _get_visual_stance_yaw()
 		skater_visual.visible = true
 	if is_instance_valid(ragdoll_instance):
 		ragdoll_instance.queue_free()
