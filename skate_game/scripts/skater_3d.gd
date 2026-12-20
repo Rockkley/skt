@@ -356,7 +356,7 @@ func _setup_authored_skate_animation_source() -> void:
 			visual.visible = false
 			visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			visual.layers = 0
-	for clip_name in ["drive", "skate", "skate-air", "skate-grab", "skate-stand", "idle", "crouch"]:
+	for clip_name in ["drive", "skate", "skate-air", "skate-grab", "skate-stand", "idle"]:
 		if authored_animation_player.has_animation(clip_name):
 			var clip := authored_animation_player.get_animation(clip_name)
 			clip.loop_mode = Animation.LOOP_LINEAR
@@ -444,8 +444,6 @@ func _update_runner_authored_animation_clip() -> void:
 	elif not runner_grounded:
 		var airtime_progress := clampf(air_time / maxf(air_duration_estimate, 0.01), 0.0, 1.0)
 		clip_name = "jump" if airtime_progress < 0.30 else "skate-air"
-	elif runner_jump_preload > 0.12 or runner_crouch > 0.72:
-		clip_name = "crouch"
 	elif pushing_requested:
 		clip_name = "drive"
 		clip_speed = 0.88
@@ -654,8 +652,9 @@ func _process(delta: float) -> void:
 		_apply_goofy_stance_mirror()
 	elif runner_mode_active:
 		_update_runner_authored_animation_clip()
+		# The procedural runner rig is the sole visible animation layer. Blending
+		# the hidden Kenney source rig here used to double-transform the same bones.
 		_apply_runner_animation_pose(delta)
-		_apply_runner_authored_animation_pose()
 		if trick_active or runner_trick_catch_locked:
 			_apply_air_trick_pose()
 		_apply_goofy_stance_mirror()
@@ -870,27 +869,28 @@ func _apply_runner_animation_pose(delta: float) -> void:
 	var preload_phase := clampf(runner_jump_preload, 0.0, 1.0)
 	var pop := clampf(runner_jump_pop, 0.0, 1.0)
 	var landing := clampf(runner_jump_catch, 0.0, 1.0)
-	var crouch := clampf(maxf(runner_crouch, preload_phase), 0.0, 1.0)
+	var preload_load := clampf(preload_phase, 0.0, 1.0)
 	var speed_ratio := clampf(absf(longitudinal_speed) / MAX_SPEED, 0.0, 1.0)
 	var idle_riding := runner_grounded and not pushing_requested and not trick_active and not grinding
 	var rider_sway := sin(anim_clock * 2.05) * 0.025 if idle_riding else 0.0
 
-	var grounded_squat := crouch if runner_grounded else 0.0
-	var hips_position := Vector3(0.0, -0.055 * crouch - 0.17 * grounded_squat + sin(anim_clock * 2.05) * 0.008 if idle_riding else -0.055 * crouch - 0.17 * grounded_squat, 0.0)
-	var hips_rotation := Vector3(0.26 + grounded_squat * 0.28, SKATE_STANCE_YAW * 0.72, -steer_amount * 0.15 + rider_sway)
-	var spine_rotation := Vector3(0.20 + grounded_squat * 0.12, -SKATE_STANCE_YAW * 0.20, steer_amount * 0.12 - rider_sway * 0.55)
-	var spine1_rotation := Vector3(0.085, -0.035, steer_amount * 0.035)
+	# Upright rolling stance: no duck/low-sign squat. Ollie preload only adds
+	# a small knee/hip load so the tail pop still reads without lowering the body.
+	var hips_position := Vector3(0.0, -0.045 * preload_load + (sin(anim_clock * 2.05) * 0.008 if idle_riding else 0.0), 0.0)
+	var hips_rotation := Vector3(0.18 + preload_load * 0.08, SKATE_STANCE_YAW * 0.72, -steer_amount * 0.15 + rider_sway)
+	var spine_rotation := Vector3(0.14 + preload_load * 0.06, -SKATE_STANCE_YAW * 0.20, steer_amount * 0.12 - rider_sway * 0.55)
+	var spine1_rotation := Vector3(0.065, -0.035, steer_amount * 0.035)
 	var head_rotation := Vector3(-0.025, -steer_amount * 0.10 - rider_sway * 0.18, -steer_amount * 0.025)
-	var left_arm := Vector3(-0.07 - grounded_squat * 0.08, -0.035, -1.10 - grounded_squat * 0.16 + rider_sway)
-	var right_arm := Vector3(-0.07 - grounded_squat * 0.08, 0.035, 1.10 + grounded_squat * 0.16 - rider_sway)
-	var left_shoulder := Vector3(0.035, -0.02, -0.10 - grounded_squat * 0.26 - rider_sway * 0.18)
-	var right_shoulder := Vector3(-0.035, 0.02, 0.10 + grounded_squat * 0.26 - rider_sway * 0.18)
-	var left_forearm := Vector3(-0.10 - grounded_squat * 0.08, 0.0, -0.43 - grounded_squat * 0.18)
-	var right_forearm := Vector3(-0.10 - grounded_squat * 0.08, 0.0, 0.43 + grounded_squat * 0.18)
-	var left_thigh := Vector3(-0.23 - grounded_squat * 0.35, -0.19, 0.025 - grounded_squat * 0.12)
-	var right_thigh := Vector3(-0.23 - grounded_squat * 0.35, 0.16, -0.025 + grounded_squat * 0.12)
-	var left_knee := Vector3(0.58 + grounded_squat * 0.38, 0.0, 0.0)
-	var right_knee := Vector3(0.56 + grounded_squat * 0.38, 0.0, 0.0)
+	var left_arm := Vector3(-0.05, -0.035, -1.10 + rider_sway)
+	var right_arm := Vector3(-0.05, 0.035, 1.10 - rider_sway)
+	var left_shoulder := Vector3(0.035, -0.02, -0.10 - rider_sway * 0.18)
+	var right_shoulder := Vector3(-0.035, 0.02, 0.10 + rider_sway * 0.18)
+	var left_forearm := Vector3(-0.08, 0.0, -0.43)
+	var right_forearm := Vector3(-0.08, 0.0, 0.43)
+	var left_thigh := Vector3(-0.18, -0.19, 0.025)
+	var right_thigh := Vector3(-0.18, 0.16, -0.025)
+	var left_knee := Vector3(0.30, 0.0, 0.0)
+	var right_knee := Vector3(0.30, 0.0, 0.0)
 	var left_foot := Vector3(-0.31, 0.16, 0.025)
 	var right_foot := Vector3(-0.30, -0.12, -0.025)
 	var left_foot_offset := Vector3.ZERO
@@ -934,20 +934,19 @@ func _apply_runner_animation_pose(delta: float) -> void:
 			left_thigh.y = -0.12
 			right_thigh.y = 0.10
 	elif (not runner_grounded or preload_phase > 0.01) and not trick_active:
-		# Ollie: visible squat, tail pop, front-foot slide, compact apex, catch and impact absorption.
-		hips_position.y = -0.30 * preload_phase + 0.025 * pop + 0.04 * landing
-		hips_rotation.x = 0.42 + 0.48 * preload_phase + 0.15 * air_arc - 0.12 * pop + 0.10 * landing
-		spine_rotation.x = 0.36 + 0.26 * preload_phase + 0.08 * air_arc
+		# Ollie: subtle loading, tail snap, front-foot slide and a compact air tuck.
+		hips_position.y = -0.045 * preload_phase + 0.025 * pop + 0.025 * landing
+		hips_rotation.x = 0.20 + 0.14 * preload_phase + 0.15 * air_arc - 0.12 * pop + 0.08 * landing
+		spine_rotation.x = 0.15 + 0.10 * preload_phase + 0.08 * air_arc
 		spine_rotation.y = -0.10 * steer_amount
-		spine_rotation.x += 0.10 * preload_phase
 		left_arm = Vector3(-0.12 - preload_phase * 0.08, -0.06 - air_arc * 0.08, -0.76 - air_arc * 0.18)
 		right_arm = Vector3(-0.10 - preload_phase * 0.08, 0.06 + air_arc * 0.08, 0.76 + air_arc * 0.18)
 		left_forearm = Vector3(-0.14, 0.0, -0.46)
 		right_forearm = Vector3(-0.14, 0.0, 0.46)
-		left_thigh.x = -0.24 - preload_phase * 0.40 - air_arc * 0.46
-		right_thigh.x = -0.23 - preload_phase * 0.39 - air_arc * 0.44
-		left_knee.x = 0.70 + preload_phase * 0.32 + air_arc * 0.56 + landing * 0.32
-		right_knee.x = 0.68 + preload_phase * 0.32 + air_arc * 0.54 + landing * 0.32
+		left_thigh.x = -0.18 - preload_phase * 0.12 - air_arc * 0.40
+		right_thigh.x = -0.18 - preload_phase * 0.12 - air_arc * 0.38
+		left_knee.x = 0.34 + preload_phase * 0.10 + air_arc * 0.50 + landing * 0.20
+		right_knee.x = 0.34 + preload_phase * 0.10 + air_arc * 0.48 + landing * 0.20
 		left_thigh.x = lerpf(left_thigh.x, 0.28, pop)
 		left_knee.x = lerpf(left_knee.x, -0.26, pop)
 		left_foot.x = lerpf(left_foot.x, deg_to_rad(35.0), pop)
@@ -1112,19 +1111,25 @@ func apply_runner_customization(hoodie_color: Color, hair_color: Color, pants_co
 		if mesh_instance.mesh == null:
 			continue
 		for surface_index in range(mesh_instance.mesh.get_surface_count()):
-			var source_material := mesh_instance.get_active_material(surface_index) as StandardMaterial3D
+			var cache_key := "runner_custom_source_material_%d" % surface_index
+			var source_material := mesh_instance.get_meta(cache_key) as StandardMaterial3D
 			if source_material == null:
-				continue
+				source_material = mesh_instance.get_active_material(surface_index) as StandardMaterial3D
+				if source_material == null:
+					continue
+				mesh_instance.set_meta(cache_key, source_material)
 			var hint := (mesh_instance.name + " " + source_material.resource_name).to_lower()
 			var tint := Color.TRANSPARENT
-			if "hair" in hint:
+			# The imported CC0 rig calls trousers "shorts" and keeps the beanie
+			# separate from the hair mesh; include both so no part stays untinted.
+			if "hair" in hint or "beanie" in hint or "cap" in hint:
 				tint = hair_color
-			elif "pant" in hint or "trouser" in hint or "jean" in hint:
+			elif "short" in hint or "pant" in hint or "trouser" in hint or "jean" in hint:
 				tint = pants_color
-			elif "hood" in hint or "shirt" in hint or "jacket" in hint or "torso" in hint or "top" in hint:
+			elif "hood" in hint or "shirt" in hint or "jacket" in hint or "torso" in hint or "tee" in hint or "top" in hint:
 				tint = hoodie_color
 			if tint.a > 0.0:
-				# A deep duplicate preserves albedo/normal/roughness/metallic maps.
+				# Deep-copy the original once; maps stay intact when colours are changed again.
 				var customized := source_material.duplicate(true) as StandardMaterial3D
 				customized.albedo_color = tint
 				customized.resource_name = source_material.resource_name + "_PlayerTint"
