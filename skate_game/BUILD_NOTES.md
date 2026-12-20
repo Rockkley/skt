@@ -73,3 +73,10 @@ Android package version: 0.7.3 (version code 20).
 - Swing, toe-off, recovery, airtime and grind phases contribute no propulsion; losing ground IK contact removes the force even if a pose is still visible.
 - Added regression checks for non-zero contact load during the plant and zero load after toe-off.
 - Android package version: 0.7.8 (build 25).
+
+
+## 0.7.9 — landing-event trick catch
+- Trick timers now define the pose envelope only; a trick is committed and scored only after ground contact.
+- Early landings before the catch window cancel the trick and apply a failed-catch penalty instead of allowing a timer to finish on the ground.
+- Added regression checks that duration alone or landing alone cannot complete a trick.
+- Android package version: 0.7.9 (build 26).
