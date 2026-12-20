@@ -1198,7 +1198,8 @@ func _add_box_multimesh(
 	instance_name: String,
 	material: Material,
 	transforms: Array[Transform3D],
-	custom_bounds: AABB
+	custom_bounds: AABB,
+	visibility_range_end: float = 0.0
 ) -> MultiMeshInstance3D:
 	if transforms.is_empty():
 		return null
@@ -1215,6 +1216,10 @@ func _add_box_multimesh(
 	batch.material_override = material
 	# Thin inset seams are surface detail, not raised props; they do not need shadows.
 	batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if visibility_range_end > 0.0:
+		batch.visibility_range_end = visibility_range_end
+		batch.visibility_range_end_margin = 8.0
+		batch.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
 	batch.set_meta("batched_instances", transforms.size())
 	parent.add_child(batch)
 	return batch
@@ -1256,7 +1261,7 @@ func _build_road_details(parent: Node3D) -> void:
 		var patch_rotation := Vector3(0.0, rng.randf_range(-0.25, 0.25), rng.randf_range(-0.04, 0.04))
 		joint_transforms.append(_make_box_transform(patch_size, Vector3(patch_x, 0.008, patch_z), patch_rotation))
 	var joint_bounds := AABB(Vector3(-6.5, -0.08, -36.5), Vector3(13.0, 0.20, 37.0))
-	_add_box_multimesh(road_details, "RoadJointBatch", tile_joint, joint_transforms, joint_bounds)
+	_add_box_multimesh(road_details, "RoadJointBatch", tile_joint, joint_transforms, joint_bounds, 92.0)
 	for cover_z in [-4.0, -16.0, -28.0]:
 		var manhole := CylinderMesh.new()
 		manhole.top_radius = 0.34
@@ -1446,13 +1451,40 @@ func _build_graffiti_tag(parent: Node3D, origin: Vector3) -> void:
 	var red := _mat(Color("#d65c4b"), 0.94)
 	var ochre := _mat(Color("#e5b85e"), 0.92)
 	var dark := _mat(Color("#29383d"), 0.98)
+	var dark_strokes: Array[Transform3D] = []
+	var red_strokes: Array[Transform3D] = []
+	var ochre_strokes: Array[Transform3D] = []
+	var red_specks: Array[Transform3D] = []
+	var ochre_specks: Array[Transform3D] = []
 	for stroke in range(7):
 		var x := -0.62 + float(stroke) * 0.19
 		var h := 0.32 + float((stroke * 3) % 4) * 0.095
-		_box(parent, Vector3(0.075, h, 0.028), origin + Vector3(x, h * 0.10, 0.0), dark, Vector3(0.0, 0.0, float(stroke % 2) * 0.18 - 0.09))
-		_box(parent, Vector3(0.043, h * 0.80, 0.014), origin + Vector3(x + 0.025, h * 0.10 + 0.012, 0.018), red if stroke % 2 == 0 else ochre)
+		var dark_size := Vector3(0.075, h, 0.028)
+		var dark_position := origin + Vector3(x, h * 0.10, 0.0)
+		var dark_rotation := Vector3(0.0, 0.0, float(stroke % 2) * 0.18 - 0.09)
+		dark_strokes.append(_make_box_transform(dark_size, dark_position, dark_rotation))
+		var highlight_size := Vector3(0.043, h * 0.80, 0.014)
+		var highlight_position := origin + Vector3(x + 0.025, h * 0.10 + 0.012, 0.018)
+		var highlight_transform := _make_box_transform(highlight_size, highlight_position)
+		if stroke % 2 == 0:
+			red_strokes.append(highlight_transform)
+		else:
+			ochre_strokes.append(highlight_transform)
 	for speck in range(16):
-		_box(parent, Vector3(0.025, 0.025, 0.012), origin + Vector3(rng.randf_range(-0.82, 0.82), rng.randf_range(-0.38, 0.42), 0.032), red if speck % 3 else ochre)
+		var speck_position := origin + Vector3(rng.randf_range(-0.82, 0.82), rng.randf_range(-0.38, 0.42), 0.032)
+		var speck_transform := _make_box_transform(Vector3(0.025, 0.025, 0.012), speck_position)
+		if speck % 3 == 0:
+			ochre_specks.append(speck_transform)
+		else:
+			red_specks.append(speck_transform)
+	red_strokes.append_array(red_specks)
+	ochre_strokes.append_array(ochre_specks)
+	var graffiti_bounds := AABB(origin + Vector3(-0.95, -0.55, -0.04), Vector3(1.9, 1.10, 0.12))
+	# The painted lines and chips share three materials. Each color is one
+	# MultiMesh draw; the facade remains visible after the small graffiti LOD ends.
+	_add_box_multimesh(parent, "GraffitiDarkBatch", dark, dark_strokes, graffiti_bounds, 92.0)
+	_add_box_multimesh(parent, "GraffitiRedBatch", red, red_strokes, graffiti_bounds, 92.0)
+	_add_box_multimesh(parent, "GraffitiOchreBatch", ochre, ochre_strokes, graffiti_bounds, 92.0)
 
 
 func _build_seated_skater(parent: Node3D, side: float, z: float) -> void:

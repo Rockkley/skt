@@ -75,7 +75,7 @@ func _run_runner_smoke() -> void:
 	var surface_detail_root := first_chunk_content.get_node_or_null("RoadSurfaceDetails") as Node3D if first_chunk_content != null else null
 	var road_joint_batch := surface_detail_root.get_node_or_null("RoadJointBatch") as MultiMeshInstance3D if surface_detail_root != null else null
 	var remaining_seam_meshes := surface_detail_root.find_children("*", "MeshInstance3D", true, false).size() if surface_detail_root != null else 999
-	if road_joint_batch == null or road_joint_batch.multimesh == null or road_joint_batch.multimesh.instance_count < 12 or remaining_seam_meshes > 20 or road_joint_batch.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+	if road_joint_batch == null or road_joint_batch.multimesh == null or road_joint_batch.multimesh.instance_count < 12 or remaining_seam_meshes > 20 or road_joint_batch.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF or absf(road_joint_batch.visibility_range_end - 92.0) > 0.1 or road_joint_batch.visibility_range_end_margin < 7.9 or road_joint_batch.visibility_range_fade_mode != GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED:
 		push_error("RUNNER_SMOKE_FAILED: road surface seams were not batched into one shadow-free MultiMesh")
 		quit(1)
 		return
@@ -250,6 +250,23 @@ func _run_runner_smoke() -> void:
 		quit(1)
 		return
 	var building_image := first_building_material.albedo_texture.get_image()
+	var graffiti_dark_batch := (chunks[0] as Node3D).find_child("GraffitiDarkBatch", true, false) as MultiMeshInstance3D
+	var graffiti_red_batch := (chunks[0] as Node3D).find_child("GraffitiRedBatch", true, false) as MultiMeshInstance3D
+	var graffiti_ochre_batch := (chunks[0] as Node3D).find_child("GraffitiOchreBatch", true, false) as MultiMeshInstance3D
+	if graffiti_dark_batch == null or graffiti_red_batch == null or graffiti_ochre_batch == null:
+		push_error("RUNNER_SMOKE_FAILED: facade graffiti was not batched by its three materials")
+		quit(1)
+		return
+	var graffiti_instance_total := graffiti_dark_batch.multimesh.instance_count + graffiti_red_batch.multimesh.instance_count + graffiti_ochre_batch.multimesh.instance_count
+	for graffiti_batch in [graffiti_dark_batch, graffiti_red_batch, graffiti_ochre_batch]:
+		if graffiti_batch.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF or absf(graffiti_batch.visibility_range_end - 92.0) > 0.1 or graffiti_batch.visibility_range_end_margin < 7.9 or graffiti_batch.visibility_range_fade_mode != GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED:
+			push_error("RUNNER_SMOKE_FAILED: facade graffiti batch lacks lightweight mobile distance LOD")
+			quit(1)
+			return
+	if graffiti_instance_total < 28:
+		push_error("RUNNER_SMOKE_FAILED: batched graffiti lost one or more strokes/speck details")
+		quit(1)
+		return
 	var facade_darkest := 1.0
 	var facade_lightest := 0.0
 	for sample_y in range(0, building_image.get_height(), 40):
