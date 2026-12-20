@@ -694,6 +694,12 @@ func _mount_grind(rail: Node3D) -> void:
 	_play_runner_sound("rattle", 0.28)
 	_set_message("STAIR RAIL %s!" % active_grind_style if is_stair_rail else "%s!" % active_grind_style, 0.8)
 
+func _is_trick_catch_ready(duration_reached: bool, landed: bool) -> bool:
+	# A timer may finish the animation envelope, but only a landing event can
+	# commit the trick and award points.
+	return duration_reached and landed
+
+
 func _update_trick(delta: float) -> void:
 	if not trick_active:
 		return
@@ -703,11 +709,12 @@ func _update_trick(delta: float) -> void:
 		trick_clock = 0.0
 	else:
 		trick_clock += delta
-	skater.set("trick_clock", minf(trick_clock, current_trick_duration))
-	if trick_clock >= current_trick_duration:
-		# Sample the exact end pose before switching the trick off. The old code
-		# wrapped the previous frame's partial rotation, making the deck appear
-		# to reverse direction just before the catch.
+	trick_clock = minf(trick_clock, current_trick_duration)
+	skater.set("trick_clock", trick_clock)
+	var landed := not jump_active and grind_timer <= 0.0 and grind_exit_timer <= 0.0
+	if _is_trick_catch_ready(trick_clock >= current_trick_duration, landed):
+		# Commit only on ground contact. The timer controls the pose envelope;
+		# landing is the authoritative catch event.
 		skater.set("trick_clock", current_trick_duration)
 		skater.call("_apply_air_trick_pose")
 		skater.call("finish_runner_trick")
@@ -716,6 +723,15 @@ func _update_trick(delta: float) -> void:
 		combo_points += trick_points
 		combo_count += 1
 		_set_message("%s  +%d" % [trick_name, trick_points], 0.75)
+	elif landed and trick_clock < current_trick_duration * 0.82:
+		# An early/failed landing cannot be converted into a completed trick
+		# by letting its timer continue after the board has touched down.
+		trick_active = false
+		skater.set("trick_active", false)
+		skater.set("runner_trick_catch_locked", false)
+		trick_clock = 0.0
+		_set_message("TRICK NOT CAUGHT", 0.8)
+		_hit_obstacle("FAILED TRICK CATCH")
 
 func _update_skater_animation(delta: float) -> void:
 	var push_phase := fposmod(push_clock, 1.0)
