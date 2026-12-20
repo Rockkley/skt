@@ -132,7 +132,7 @@ const TRICKS := [
 	{"name":"POP SHOVE-IT", "points":230, "flip":0.0, "shove":0.5, "spin":0.0},
 	{"name":"HEELFLIP", "points":290, "flip":-1.0, "shove":0.0, "spin":0.0},
 	{"name":"360 FLIP", "points":430, "flip":1.0, "shove":1.0, "spin":0.0},
-	{"name":"BACKSIDE 180", "points":350, "flip":0.0, "shove":0.0, "spin":0.5},
+	{"name":"BACKSIDE 180", "points":350, "flip":0.0, "shove":0.0, "spin":1.0},
 	{"name":"360 OLLIE", "points":410, "flip":0.0, "shove":0.0, "spin":2.0},
 	{"name":"HARDFLIP", "points":390, "flip":1.0, "shove":-0.5, "spin":0.0}
 ]
