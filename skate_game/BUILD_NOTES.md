@@ -80,3 +80,9 @@ Android package version: 0.7.3 (version code 20).
 - Early landings before the catch window cancel the trick and apply a failed-catch penalty instead of allowing a timer to finish on the ground.
 - Added regression checks that duration alone or landing alone cannot complete a trick.
 - Android package version: 0.7.9 (build 26).
+
+
+## 0.8.0 — trick rotation calibration
+- Corrected BACKSIDE 180 to use one half-turn (180°) in the shared trick-spin convention; 360 OLLIE remains two half-turn units (360°).
+- Added runner smoke assertions for both catalogue mappings.
+- Android version code: 27.
