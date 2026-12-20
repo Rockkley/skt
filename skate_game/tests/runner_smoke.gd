@@ -1550,6 +1550,7 @@ func _run_runner_smoke() -> void:
 	var support_foot_drive_pose := runner_skeleton.get_bone_pose_rotation(int(runner_bones["leftfoot"]))
 	skater.set("runner_grounded", true)
 	skater.set("runner_ground_height", 0.0)
+	skater.set("push_cycle", 0.45)
 	skater.call("_update_runner_foot_ik")
 	if left_foot_ik.influence < 0.95 or right_foot_ik.influence < 0.80:
 		push_error("RUNNER_SMOKE_FAILED: grounded push did not lock the support foot to the deck and the rear foot to ground")
@@ -1688,6 +1689,18 @@ func _run_runner_smoke() -> void:
 		quit(1)
 		return
 	skater.call("apply_runner_customization", Color("#bd704d"), Color("#373b43"), Color("#263440"), true)
+	skater.set("runner_grounded", true)
+	skater.set("pushing_requested", true)
+	skater.set("push_cycle", 0.45)
+	skater.call("_update_runner_foot_ik")
+	var goofy_push_target := skater.get("left_foot_ik_target") as Node3D
+	var goofy_support_target := skater.get("right_foot_ik_target") as Node3D
+	var goofy_board := skater.get("board") as Node3D
+	var goofy_left_anchor: Vector3 = skater.get("left_board_foot_anchor")
+	if goofy_push_target.global_position.distance_to(skater.get("push_ground_anchor_world")) > 0.02 or goofy_support_target.global_position.distance_to(goofy_board.global_transform * goofy_left_anchor) > 0.03:
+		push_error("RUNNER_SMOKE_FAILED: goofy stance did not swap the rear ground-contact and front deck-contact targets")
+		quit(1)
+		return
 	var goofy_expected_yaw := wrapf(0.488692 + PI, -PI, PI)
 	if absf(wrapf(stance_visual.rotation.y - goofy_expected_yaw, -PI, PI)) > 0.02:
 		push_error("RUNNER_SMOKE_FAILED: goofy stance did not rotate the skater visual by 180 degrees")
