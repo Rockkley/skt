@@ -25,3 +25,15 @@ Build output is produced by the Android APK workflow after the scene, gameplay, 
 - Hillside: instanced road reflectors, warning signage, planter details and slowly rotating wind turbines.
 - Repeated micro-details use MultiMesh instances where practical; ambient motion is limited to a small number of landmark props.
 - Release smoke tests assert venue-specific detail counts and the animated buoy/turbine setpieces.
+
+## NEON PUSH 0.7.3 — biomechanical skate animation pass
+
+- Normal skate stance now uses the production Mixamo skeleton with a flexed athletic base, pelvis/chest weight transfer, subtle head/arm counterbalance, and smooth return to the planted pose.
+- Ollie is phased into preload, rear-foot tail pop, front-foot slide, airborne tuck, catch, and landing compression. Rear-knee extension is clamped to a flexed-safe pose rather than reversing through hyperextension.
+- Kickflip and heelflip use the same front foot in regular stance, with distinct toe-side versus heel-leading ankle/toe articulation. Rear-foot pop and scoop are separate from the front-foot flick.
+- Push animation uses one rear foot while the front support foot stays on the deck. Board acceleration is gated to the planted drive phase; a released stroke completes its recovery instead of snapping back.
+- Boardslide and 50-50 use different balance/contact poses: central-deck rail stance versus both-truck stance.
+- Goofy stance mirrors the paired bone poses after the regular anatomical roles are composed.
+- Regression checks cover the no-acceleration swing phase, planted push acceleration, and distinct kickflip/heelflip front-foot actions.
+
+Android package version: 0.7.3 (version code 20).
