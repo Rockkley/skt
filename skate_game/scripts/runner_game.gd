@@ -260,6 +260,11 @@ func _build_camera() -> void:
 	camera.look_at(Vector3(-0.65, 1.0, -5.8), Vector3.UP)
 	camera.current = true
 
+func _get_push_drive_weight(phase: float) -> float:
+	var normalized_phase := fposmod(phase, 1.0)
+	return smoothstep(0.24, 0.38, normalized_phase) * (1.0 - smoothstep(0.56, 0.70, normalized_phase))
+
+
 func _process(delta: float) -> void:
 	if is_instance_valid(skater) and skater.global_position.y < -5.0:
 		_recover_runner_skater_from_void()
@@ -271,7 +276,7 @@ func _process(delta: float) -> void:
 	# swing/recovery portions produce no propulsion; rolling drag acts between
 	# pushes. Distance itself never manufactures acceleration.
 	var push_phase_now := fposmod(push_clock, 1.0)
-	push_drive_weight = smoothstep(0.24, 0.38, push_phase_now) * (1.0 - smoothstep(0.56, 0.70, push_phase_now))
+	push_drive_weight = _get_push_drive_weight(push_phase_now)
 	var can_drive := not jump_active and grind_timer <= 0.0 and grind_exit_timer <= 0.0
 	var drive_force := push_drive_weight * PUSH_ACCELERATION if can_drive else 0.0
 	var drag_force := ROLLING_DRAG if not jump_active and grind_timer <= 0.0 else 0.0
