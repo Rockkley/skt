@@ -427,9 +427,21 @@ func _run_runner_smoke() -> void:
 				quit(1)
 				return
 		elif probe_kind not in ["pedestrian"] and probe_root.get_node_or_null("VisualBoundsCollision/CollisionShape3D") == null:
-			push_error("RUNNER_SMOKE_FAILED: fixed obstacle lacks a fitted convex collision shape: " + probe_kind)
+			push_error("RUNNER_SMOKE_FAILED: fixed obstacle lacks a fitted collision shape: " + probe_kind)
 			quit(1)
 			return
+		if probe_kind in ["ramp", "rail"]:
+			var exact_collision_body := probe_root.get_node_or_null("VisualBoundsCollision") as StaticBody3D
+			var exact_shapes := exact_collision_body.find_children("*", "CollisionShape3D", true, false) if exact_collision_body != null else []
+			if exact_collision_body == null or str(exact_collision_body.get_meta("collision_mode", "")) != "per_mesh_convex" or exact_shapes.size() < 3:
+				push_error("RUNNER_SMOKE_FAILED: ramp/rail still uses one coarse bounding-box collision: " + probe_kind)
+				quit(1)
+				return
+			for exact_shape_node in exact_shapes:
+				if not (exact_shape_node as CollisionShape3D).shape is ConvexPolygonShape3D:
+					push_error("RUNNER_SMOKE_FAILED: ramp/rail component is not using its transformed convex collision: " + probe_kind)
+					quit(1)
+					return
 		for probe_mesh in probe_holder.find_children("*", "MeshInstance3D", true, false):
 			if (probe_mesh as MeshInstance3D).cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
 				push_error("RUNNER_SMOKE_FAILED: obstacle mesh lost real shadow casting: " + probe_kind)
@@ -660,6 +672,12 @@ func _run_runner_smoke() -> void:
 				return
 	if ramp_record_count != 1:
 		push_error("RUNNER_SMOKE_FAILED: staircase does not have exactly one kicker record")
+		quit(1)
+		return
+	var stair_assist := staircase.get_node_or_null("StairAssistRamp") as Node3D
+	var stair_assist_body := stair_assist.get_node_or_null("VisualBoundsCollision") as StaticBody3D if stair_assist != null else null
+	if stair_assist_body == null or str(stair_assist_body.get_meta("collision_mode", "")) != "per_mesh_convex" or stair_assist_body.find_children("*", "CollisionShape3D", true, false).size() < 2:
+		push_error("RUNNER_SMOKE_FAILED: stair assist ramp is not using independent transformed solid-part colliders")
 		quit(1)
 		return
 	if stair_trigger == null:

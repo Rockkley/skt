@@ -346,7 +346,7 @@ func _add_stair_alternative(root: Node3D, marker: Node3D, carrier: Node3D, lane_
 		_box(ramp, Vector3(2.22, 0.055, 0.10), Vector3(0.0, 0.17, -0.78), ramp_edge, Vector3(0.22, 0.0, 0.0))
 		for stripe in range(4):
 			_box(ramp, Vector3(2.00, 0.018, 0.035), Vector3(0.0, 0.19, -0.54 + float(stripe) * 0.34), metal)
-		_add_static_obstacle_collision(ramp)
+		_add_static_obstacle_collision(ramp, true)
 		ramp.set_meta("resolved", false)
 		ramp.set_meta("lane", lane_index)
 		obstacle_records.append({"node": ramp, "chunk": carrier, "lane": lane_index, "kind": "stair_ramp"})
@@ -370,7 +370,7 @@ func _add_stair_alternative(root: Node3D, marker: Node3D, carrier: Node3D, lane_
 		# Tall steel stanchions hold the handrail roughly 0.9 m above each tread.
 		_box(grind_rail, Vector3(0.14, 1.30, 0.14), Vector3(0.0, rail_offset_y - 0.65, support_z), metal)
 		_box(grind_rail, Vector3(0.42, 0.07, 0.34), Vector3(0.0, rail_offset_y - 1.27, support_z), metal)
-	_add_static_obstacle_collision(grind_rail)
+	_add_static_obstacle_collision(grind_rail, true)
 	obstacle_records.append({"node": grind_rail, "chunk": carrier, "lane": lane_index, "kind": "rail"})
 
 func _cut_road_for_stair_drop(content: Node3D, root_local_z: float) -> void:
@@ -1747,7 +1747,7 @@ func _add_obstacle(parent: Node3D, lane: int, z: float, kind: String) -> void:
 	if kind in ["pedestrian", "rolling_stroller"]:
 		last_social_spawn_distance = distance_travelled
 	else:
-		_add_static_obstacle_collision(root)
+		_add_static_obstacle_collision(root, kind in ["ramp", "rail"])
 	obstacle_records.append({"node": root, "chunk": parent.get_parent(), "lane": record_lane, "kind": kind})
 
 
@@ -1756,13 +1756,11 @@ func _on_stroller_body_entered(body: Node3D, stroller: Node3D) -> void:
 		return
 	stroller.set_meta("player_contact", true)
 
-func _add_static_obstacle_collision(root: Node3D) -> void:
+func _add_static_obstacle_collision(root: Node3D, exact_mesh_shapes: bool = false) -> void:
 	var combined_bounds := AABB()
 	var has_bounds := false
 	var root_inverse := root.global_transform.affine_inverse()
-	# All generated obstacle solids are MeshInstance3D primitives. Query this
-	# concrete type instead of the abstract VisualInstance3D base so the fitted
-	# collision is built for every visible primitive in Godot's class filter.
+	var mesh_instances: Array[MeshInstance3D] = []
 	for mesh_value in root.find_children("*", "MeshInstance3D", true, false):
 		var mesh_instance := mesh_value as MeshInstance3D
 		if not is_instance_valid(mesh_instance) or mesh_instance.mesh == null:
@@ -1770,15 +1768,58 @@ func _add_static_obstacle_collision(root: Node3D) -> void:
 		var visual_bounds := (root_inverse * mesh_instance.global_transform) * mesh_instance.get_aabb()
 		if visual_bounds.size.length() <= 0.0001:
 			continue
+		mesh_instances.append(mesh_instance)
 		combined_bounds = combined_bounds.merge(visual_bounds) if has_bounds else visual_bounds
 		has_bounds = true
 	if not has_bounds:
 		push_warning("OBSTACLE_COLLISION: no MeshInstance3D bounds found for " + root.name)
 		return
+
+	if exact_mesh_shapes:
+		# Ramps and rails are assemblies of rotated primitive parts. A single
+		# merged AABB surrounds the empty space between those parts and behaves
+		# like an invisible wall. Create a convex hull per solid visual part and
+		# preserve its full transform relative to the obstacle root.
+		var exact_shapes: Array[Dictionary] = []
+		for mesh_instance in mesh_instances:
+			var local_bounds := mesh_instance.get_aabb()
+			var smallest_axis := minf(local_bounds.size.x, minf(local_bounds.size.y, local_bounds.size.z))
+			# Ignore thin paint stripes, trim and tiny decals so the collision
+			# follows the ramp/rail structure rather than catching on decoration.
+			if smallest_axis < 0.035:
+				continue
+			var convex_shape := mesh_instance.mesh.create_convex_shape()
+			if convex_shape == null:
+				continue
+			exact_shapes.append({
+				"shape": convex_shape,
+				"transform": root_inverse * mesh_instance.global_transform,
+				"source": mesh_instance.name
+			})
+		if exact_shapes.size() >= 2:
+			var exact_body := StaticBody3D.new()
+			exact_body.name = "VisualBoundsCollision"
+			exact_body.collision_layer = 1
+			exact_body.collision_mask = 0
+			exact_body.set_meta("collision_mode", "per_mesh_convex")
+			exact_body.set_meta("convex_part_count", exact_shapes.size())
+			root.add_child(exact_body)
+			for shape_index in range(exact_shapes.size()):
+				var shape_entry: Dictionary = exact_shapes[shape_index]
+				var collision := CollisionShape3D.new()
+				collision.name = "CollisionShape3D" if shape_index == 0 else "CollisionShape3D_%02d" % shape_index
+				collision.shape = shape_entry["shape"] as Shape3D
+				collision.transform = shape_entry["transform"] as Transform3D
+				collision.set_meta("source_mesh", str(shape_entry["source"]))
+				exact_body.add_child(collision)
+			return
+
+	# Simple props keep the inexpensive aggregate box collider.
 	var static_body := StaticBody3D.new()
 	static_body.name = "VisualBoundsCollision"
 	static_body.collision_layer = 1
 	static_body.collision_mask = 0
+	static_body.set_meta("collision_mode", "aggregate_aabb")
 	root.add_child(static_body)
 	var collision := CollisionShape3D.new()
 	collision.name = "CollisionShape3D"
