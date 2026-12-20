@@ -1008,34 +1008,50 @@ func _apply_runner_animation_pose(delta: float) -> void:
 		left_forearm.z = lerpf(left_forearm.z, -0.58, preload_phase)
 		right_forearm.z = lerpf(right_forearm.z, 0.58, preload_phase)
 	elif pushing_requested:
-		# A single rear-foot stroke, not a walk cycle. Internal poses are regular;
-		# goofy is mirrored once after all animation layers have been applied.
+		# Eight explicit skate-push phases. The support foot remains on the deck;
+		# only the rear foot leaves it, plants, drives, releases and returns.
 		var push_phase := fposmod(push_cycle, 1.0)
-		var swing := smoothstep(0.02, 0.15, push_phase) * (1.0 - smoothstep(0.20, 0.29, push_phase))
-		var drive := smoothstep(0.22, 0.36, push_phase) * (1.0 - smoothstep(0.55, 0.70, push_phase))
-		var recover := smoothstep(0.62, 0.76, push_phase) * (1.0 - smoothstep(0.89, 0.99, push_phase))
+		var weight_shift := smoothstep(0.00, 0.06, push_phase) * (1.0 - smoothstep(0.10, 0.16, push_phase))
+		var unload := smoothstep(0.10, 0.16, push_phase) * (1.0 - smoothstep(0.18, 0.24, push_phase))
+		var backswing := smoothstep(0.18, 0.25, push_phase) * (1.0 - smoothstep(0.28, 0.34, push_phase))
+		var planted_drive := smoothstep(0.30, 0.38, push_phase) * (1.0 - smoothstep(0.52, 0.62, push_phase))
+		var toe_off := smoothstep(0.56, 0.64, push_phase) * (1.0 - smoothstep(0.64, 0.70, push_phase))
+		var leg_return := smoothstep(0.64, 0.72, push_phase) * (1.0 - smoothstep(0.78, 0.84, push_phase))
+		var deck_replant := smoothstep(0.78, 0.84, push_phase) * (1.0 - smoothstep(0.86, 0.91, push_phase))
+		var inertia := smoothstep(0.88, 0.94, push_phase)
 		var side_sign := 1.0 if push_side > 0.0 else -1.0
-		var active_thigh := -0.24 - swing * 0.50 - drive * 0.62 + recover * 0.18
-		var active_knee := 0.56 + swing * 0.42 + drive * 0.12 + recover * 0.96
-		var active_ankle := -active_thigh - active_knee + drive * 0.22
-		var active_foot_offset := Vector3(0.0, swing * 0.14 - drive * 0.13 + recover * 0.06, drive * 0.24 - recover * 0.17)
+		var active_thigh := -0.18 - unload * 0.22 - backswing * 0.50 - planted_drive * 0.60 + toe_off * 0.12 + leg_return * 0.34 + deck_replant * 0.10
+		var active_knee := 0.30 + unload * 0.42 + backswing * 0.58 + planted_drive * 0.10 + toe_off * 0.62 + leg_return * 0.72 + deck_replant * 0.10
+		var active_ankle := -active_thigh - active_knee + planted_drive * 0.20 - toe_off * 0.08
+		var foot_lift := unload * 0.10 + backswing * 0.14 + toe_off * 0.12 + leg_return * 0.18 - deck_replant * 0.10
+		var foot_travel := -backswing * 0.12 + planted_drive * 0.24 - toe_off * 0.02 - leg_return * 0.16 - deck_replant * 0.04
+		var active_foot_offset := Vector3(0.0, foot_lift, foot_travel)
 		if side_sign > 0.0:
-			right_thigh.x = active_thigh
-			right_thigh.y = 0.16 + swing * 0.12 - drive * 0.08
-			right_knee.x = active_knee
-			right_foot.x = active_ankle
-			right_foot_offset = active_foot_offset
+			right_thigh.x = lerpf(active_thigh, -0.18, inertia)
+			right_thigh.y = 0.16 + backswing * 0.10 - planted_drive * 0.08
+			right_knee.x = lerpf(active_knee, 0.30, inertia)
+			right_foot.x = lerpf(active_ankle, -0.30, inertia)
+			right_foot_offset = active_foot_offset * (1.0 - inertia)
 		else:
-			left_thigh.x = active_thigh
-			left_thigh.y = -0.19 - swing * 0.12 + drive * 0.08
-			left_knee.x = active_knee
-			left_foot.x = active_ankle
-			left_foot_offset = active_foot_offset
-		hips_position.x = side_sign * (0.055 * drive - 0.025 * recover)
-		hips_rotation.z = side_sign * 0.08 * drive
-		spine_rotation.z = -side_sign * 0.065 * drive
-		left_arm.z -= side_sign * drive * 0.12
-		right_arm.z += side_sign * drive * 0.12
+			left_thigh.x = lerpf(active_thigh, -0.18, inertia)
+			left_thigh.y = -0.19 - backswing * 0.10 + planted_drive * 0.08
+			left_knee.x = lerpf(active_knee, 0.30, inertia)
+			left_foot.x = lerpf(active_ankle, -0.31, inertia)
+			left_foot_offset = active_foot_offset * (1.0 - inertia)
+		# The pelvis loads the support side before plant, rises through drive,
+		# then recentres as the returning foot reaches the deck.
+		hips_position.x = side_sign * (0.045 * weight_shift + 0.055 * planted_drive - 0.035 * leg_return)
+		hips_rotation.z = side_sign * (0.055 * weight_shift + 0.075 * planted_drive - 0.035 * leg_return)
+		spine_rotation.z = -side_sign * (0.035 * weight_shift + 0.060 * planted_drive)
+		left_arm.z -= side_sign * (0.05 * weight_shift + 0.12 * planted_drive)
+		right_arm.z += side_sign * (0.05 * weight_shift + 0.12 * planted_drive)
+		# Phase 8 is rolling inertia: both shoes are back on the deck and only
+		# subtle asynchronous balance motion remains; it is not a walk cycle.
+		if inertia > 0.01:
+			var balance := sin(anim_clock * 2.0) * 0.018 * inertia
+			hips_position.x *= 1.0 - inertia
+			hips_rotation.z = lerpf(hips_rotation.z, balance, inertia)
+			spine_rotation.z = lerpf(spine_rotation.z, -balance * 0.55, inertia)
 	else:
 		hips_rotation.x += speed_ratio * 0.035
 
