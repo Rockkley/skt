@@ -1461,6 +1461,12 @@ func _run_runner_smoke() -> void:
 		push_error("RUNNER_SMOKE_FAILED: imported rider rig is unavailable for runner animation validation")
 		quit(1)
 		return
+	var left_foot_ik := skater.get("left_foot_ik") as SkeletonIK3D
+	var right_foot_ik := skater.get("right_foot_ik") as SkeletonIK3D
+	if left_foot_ik == null or right_foot_ik == null or skater.get("left_foot_ik_target") == null or skater.get("right_foot_ik_target") == null:
+		push_error("RUNNER_SMOKE_FAILED: runtime two-leg IK targets were not created for deck and ground contacts")
+		quit(1)
+		return
 	var authored_player := skater.get("authored_animation_player") as AnimationPlayer
 	if authored_player == null or not bool(skater.get("authored_animation_ready")):
 		push_error("RUNNER_SMOKE_FAILED: runner has no connected authored skate AnimationPlayer")
@@ -1542,6 +1548,13 @@ func _run_runner_smoke() -> void:
 	skater.call("_apply_runner_animation_pose", 0.12)
 	var push_drive_pose := runner_skeleton.get_bone_pose_rotation(int(runner_bones["rightupleg"]))
 	var support_foot_drive_pose := runner_skeleton.get_bone_pose_rotation(int(runner_bones["leftfoot"]))
+	skater.set("runner_grounded", true)
+	skater.set("runner_ground_height", 0.0)
+	skater.call("_update_runner_foot_ik")
+	if left_foot_ik.influence < 0.95 or right_foot_ik.influence < 0.80:
+		push_error("RUNNER_SMOKE_FAILED: grounded push did not lock the support foot to the deck and the rear foot to ground")
+		quit(1)
+		return
 	skater.set("push_cycle", 0.84)
 	skater.call("_apply_runner_animation_pose", 0.12)
 	var push_recover_pose := runner_skeleton.get_bone_pose_rotation(int(runner_bones["rightupleg"]))
@@ -1552,6 +1565,18 @@ func _run_runner_smoke() -> void:
 		return
 	if absf(push_drive_pose.dot(push_recover_pose)) > 0.995:
 		push_error("RUNNER_SMOKE_FAILED: rear-foot push and recovery are not distinct animation poses")
+		quit(1)
+		return
+	skater.set("push_cycle", 0.72)
+	skater.call("_update_runner_foot_ik")
+	if right_foot_ik.influence > 0.05:
+		push_error("RUNNER_SMOKE_FAILED: rear-foot ground IK remained active after toe-off")
+		quit(1)
+		return
+	skater.set("push_cycle", 0.93)
+	skater.call("_update_runner_foot_ik")
+	if left_foot_ik.influence < 0.95 or right_foot_ik.influence < 0.95:
+		push_error("RUNNER_SMOKE_FAILED: both feet did not return to deck contact during inertia phase")
 		quit(1)
 		return
 	skater.set("pushing_requested", false)
@@ -1566,6 +1591,12 @@ func _run_runner_smoke() -> void:
 		return
 	skater.set("trick_active", true)
 	skater.set("runner_trick_catch_locked", false)
+	skater.set("runner_grounded", false)
+	skater.call("_update_runner_foot_ik")
+	if left_foot_ik.influence > 0.05 or right_foot_ik.influence > 0.05:
+		push_error("RUNNER_SMOKE_FAILED: deck IK glued the feet to the board during a free flip")
+		quit(1)
+		return
 	skater.set("trick_clock", 0.205)
 	skater.set("trick_duration", 0.54)
 	skater.set("trick_flip", 1.0)
