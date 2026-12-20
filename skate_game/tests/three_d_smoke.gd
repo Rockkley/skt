@@ -500,7 +500,31 @@ func _run_test() -> void:
 		push_error("3D smoke test: kickflip lead/rear leg articulation is too subtle")
 		quit(1)
 		return
+
+	# Both flip tricks use the same front-left shoe in regular stance, but the
+	# ankle and toe-base articulation must distinguish toe flick from heel flick.
+	found_skater.set("trick_duration", 1.0)
+	found_skater.set("trick_clock", 0.36)
+	found_skater.set("trick_flip", 1.0)
+	found_skater.set("trick_shove", 0.0)
+	hero_skeleton.reset_bone_poses()
+	found_skater.call("_apply_air_trick_pose")
+	var kick_front_foot := hero_skeleton.get_bone_pose_rotation(int(bone_map["leftfoot"])).get_euler().x
+	var kick_front_toe := hero_skeleton.get_bone_pose_rotation(int(bone_map["lefttoebase"])).get_euler().x
+	var kick_rear_foot := hero_skeleton.get_bone_pose_rotation(int(bone_map["rightfoot"])).get_euler().x
+	found_skater.set("trick_flip", -1.0)
+	hero_skeleton.reset_bone_poses()
+	found_skater.call("_apply_air_trick_pose")
+	var heel_front_foot := hero_skeleton.get_bone_pose_rotation(int(bone_map["leftfoot"])).get_euler().x
+	var heel_front_toe := hero_skeleton.get_bone_pose_rotation(int(bone_map["lefttoebase"])).get_euler().x
+	var heel_rear_foot := hero_skeleton.get_bone_pose_rotation(int(bone_map["rightfoot"])).get_euler().x
+	if kick_front_foot <= heel_front_foot + 0.25 or kick_front_toe <= heel_front_toe + 0.20 or absf(kick_rear_foot - heel_rear_foot) > 0.08:
+		push_error("3D smoke test: kickflip and heelflip do not use distinct toe/heel flicks on the same front foot")
+		quit(1)
+		return
 	found_skater.set("trick_active", false)
+	found_skater.set("trick_flip", 0.0)
+	hero_skeleton.reset_bone_poses()
 	# The same stick sector has different effects depending on grounded/air state.
 	var grind_styles := {
 		Vector2(1.0, 0.0): "50-50 GRIND",
@@ -536,9 +560,20 @@ func _run_test() -> void:
 		push_error("3D smoke test: left movement stick input was not stored")
 		quit(1)
 		return
-	# Acceleration ramps up and releases smoothly instead of stepping speed.
+	# No acceleration while the rear shoe swings toward the pavement.
 	found_skater.set("longitudinal_speed", 0.0)
 	found_skater.set("acceleration_state", 0.0)
+	found_skater.set("pushing_requested", true)
+	found_skater.set("push_cycle", 0.08)
+	found_skater.call("_update_longitudinal_speed", 1.0 / 60.0, 1.0, 0.0, true)
+	if absf(float(found_skater.get("longitudinal_speed"))) > 0.001:
+		push_error("3D smoke test: board accelerates before the rear shoe is planted")
+		quit(1)
+		return
+	# Acceleration ramps up only while the rear shoe is planted and driving back.
+	found_skater.set("longitudinal_speed", 0.0)
+	found_skater.set("acceleration_state", 0.0)
+	found_skater.set("push_cycle", 0.30)
 	found_skater.call("_update_longitudinal_speed", 1.0 / 60.0, 1.0, 0.0, true)
 	var first_speed_step := float(found_skater.get("longitudinal_speed"))
 	if first_speed_step <= 0.0 or first_speed_step > 0.10:
@@ -553,6 +588,8 @@ func _run_test() -> void:
 		quit(1)
 		return
 	var speed_before_release := built_speed
+	found_skater.set("pushing_requested", false)
+	found_skater.set("push_cycle", 0.0)
 	found_skater.call("_update_longitudinal_speed", 1.0 / 60.0, 0.0, 0.0, true)
 	var release_delta := absf(float(found_skater.get("longitudinal_speed")) - speed_before_release)
 	if release_delta > 0.20:
