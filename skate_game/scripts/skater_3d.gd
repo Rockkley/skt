@@ -804,7 +804,7 @@ func _apply_runner_skate_overlays() -> void:
 		_set_hero_bone_pose("leftforearm", Vector3(-0.12, 0.0, -0.35), 0.72)
 		_set_hero_bone_pose("rightforearm", Vector3(-0.12, 0.0, 0.32), 0.72)
 	elif crouch > 0.015:
-		# A controlled athletic load only during explicit preload, not while cruising.
+		# A controlled athletic load only during explicit preload_amount, not while cruising.
 		var thigh := -0.22 - crouch * 0.56
 		var knee := 0.16 + crouch * 1.18
 		var ankle := -thigh - knee
@@ -861,7 +861,7 @@ func _apply_runner_skate_overlays() -> void:
 	elif airborne:
 		# Ollie: load, tail release, front-foot slide, tuck, catch and compression.
 		# Regular stance uses left/front and right/rear; goofy mirrors after pose.
-		var preload := clampf(runner_jump_preload, 0.0, 1.0)
+		var preload_amount := clampf(runner_jump_preload, 0.0, 1.0)
 		var pop_progress := 1.0 - clampf(pop_clock / 0.16, 0.0, 1.0)
 		var pop_snap := sin(pop_progress * PI) if pop_clock > 0.0 else 0.0
 		var pop_extension := maxf(
@@ -871,14 +871,14 @@ func _apply_runner_skate_overlays() -> void:
 		var front_slide := smoothstep(0.10, 0.43, air_phase) * (1.0 - smoothstep(0.70, 0.90, air_phase))
 		var landing := maxf(smoothstep(0.78, 1.0, air_phase), landing_pose_clock / 0.18)
 		var tuck := air_peak
-		var front_thigh := -0.18 - preload * 0.14 - front_slide * 0.34 - tuck * 0.30 + landing * 0.12
-		var front_knee := 0.24 + preload * 0.64 + tuck * 0.78 - landing * 0.18
-		var rear_thigh := -0.20 - preload * 0.16 - tuck * 0.38 + landing * 0.10
-		var rear_knee := 0.22 + preload * 0.58 + tuck * 0.72 - landing * 0.16
+		var front_thigh := -0.18 - preload_amount * 0.14 - front_slide * 0.34 - tuck * 0.30 + landing * 0.12
+		var front_knee := 0.24 + preload_amount * 0.64 + tuck * 0.78 - landing * 0.18
+		var rear_thigh := -0.20 - preload_amount * 0.16 - tuck * 0.38 + landing * 0.10
+		var rear_knee := 0.22 + preload_amount * 0.58 + tuck * 0.72 - landing * 0.16
 		# Tail leg extends without driving its knee through a locked angle.
 		rear_thigh = lerpf(rear_thigh, 0.18, pop_extension)
 		rear_knee = lerpf(rear_knee, 0.12, pop_extension)
-		_set_hero_bone_position_offset("hips", Vector3(0.0, -0.07 * preload + 0.025 * pop_extension + 0.025 * landing, 0.0), 0.88)
+		_set_hero_bone_position_offset("hips", Vector3(0.0, -0.07 * preload_amount + 0.025 * pop_extension + 0.025 * landing, 0.0), 0.88)
 		_set_hero_bone_position_offset("leftupleg", Vector3(0.0, 0.0, -0.11 * front_slide), 0.88)
 		_set_hero_bone_position_offset("leftfoot", Vector3(0.0, 0.0, -0.08 * front_slide), 0.88)
 		_set_hero_bone_position_offset("rightfoot", Vector3(0.0, -0.045 * pop_extension, 0.0), 0.86)
