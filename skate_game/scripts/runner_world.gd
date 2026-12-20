@@ -1762,7 +1762,7 @@ func _random_obstacle_kind() -> String:
 	# crossing. Both the grandmother and the baby stroller share this pool.
 	if _can_spawn_social_obstacle() and rng.randf() < SOCIAL_OBSTACLE_CHANCE:
 		return "pedestrian" if rng.randf() < 0.5 else "rolling_stroller"
-	var kinds: Array[String] = ["jump", "slide", "rail", "ramp", "bin", "bench", "barrier", "cone", "debris"]
+	var kinds: Array[String] = ["jump", "rail", "ramp", "bin", "bench", "barrier", "cone", "debris"]
 	return kinds[rng.randi_range(0, kinds.size() - 1)]
 
 func _build_wave_set(parent: Node3D, challenge: float, seed_index: int) -> void:
@@ -1784,7 +1784,7 @@ func _build_wave_entry(parent: Node3D, challenge: float, wave: int, used_lanes: 
 	_add_coin_line(parent, coin_lane, z - 2.0, rng.randi_range(3, 5))
 	if challenge > 0.72 and wave == 1 and rng.randf() < 0.48:
 		var second_lane := (lane + 1) % 3
-		_add_obstacle(parent, second_lane, z - 0.75, "jump" if kind != "jump" else "slide")
+		_add_obstacle(parent, second_lane, z - 0.75, "jump" if kind != "jump" else "barrier")
 
 func _add_obstacle(parent: Node3D, lane: int, z: float, kind: String) -> void:
 	var root := Node3D.new()
@@ -1798,11 +1798,6 @@ func _add_obstacle(parent: Node3D, lane: int, z: float, kind: String) -> void:
 			_box(root, Vector3(2.12, 0.10, 0.56), Vector3(0.0, 0.72, 0.0), metal)
 			for stripe in range(6):
 				_box(root, Vector3(0.12, 0.70, 0.52), Vector3(-0.84 + float(stripe) * 0.34, 0.35, -0.015), gold if stripe % 2 == 0 else coral, Vector3(0.0, 0.0, 0.18))
-		"slide":
-			_box(root, Vector3(2.22, 0.36, 0.40), Vector3(0.0, 1.66, 0.0), violet)
-			_box(root, Vector3(0.16, 1.75, 0.20), Vector3(-1.02, 0.93, 0.0), metal)
-			_box(root, Vector3(0.16, 1.75, 0.20), Vector3(1.02, 0.93, 0.0), metal)
-			_box(root, Vector3(2.38, 0.12, 0.5), Vector3(0.0, 1.91, 0.0), gold)
 		"wall":
 			_box(root, Vector3(2.18, 1.88, 0.82), Vector3(0.0, 0.94, 0.0), brick)
 			_box(root, Vector3(2.28, 0.18, 0.90), Vector3(0.0, 1.92, 0.0), metal)
@@ -1956,6 +1951,7 @@ func _add_obstacle(parent: Node3D, lane: int, z: float, kind: String) -> void:
 		last_social_spawn_distance = distance_travelled
 	else:
 		_add_static_obstacle_collision(root, kind in ["ramp", "rail"])
+	root.set_meta("runner_previous_z", root.global_position.z)
 	obstacle_records.append({"node": root, "chunk": parent.get_parent(), "lane": record_lane, "kind": kind})
 
 
