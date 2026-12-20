@@ -37,3 +37,10 @@ Build output is produced by the Android APK workflow after the scene, gameplay, 
 - Regression checks cover the no-acceleration swing phase, planted push acceleration, and distinct kickflip/heelflip front-foot actions.
 
 Android package version: 0.7.3 (version code 20).
+
+## NEON PUSH 0.7.4 — contact-driven runner propulsion
+
+- Runner speed no longer increases as a function of accumulated distance. Propulsion is generated only during the rear-foot planted drive window; swing and recovery produce zero forward force, while rolling drag acts between pushes.
+- Added a separate 360 Ollie trick entry. It rotates the board/body around the vertical axis without reusing the Tre Flip input.
+- Added regression coverage for swing/drive/recovery propulsion gating and a full 360 Ollie board rotation.
+- Android package version: 0.7.4 (version code 21).
