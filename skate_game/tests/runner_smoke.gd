@@ -688,6 +688,20 @@ func _run_runner_smoke() -> void:
 		push_error("RUNNER_SMOKE_FAILED: super-jump staircase is not descending")
 		quit(1)
 		return
+	var stair_physics := staircase.get_node_or_null("StairPhysicsCollision") as StaticBody3D
+	var stair_physics_shapes := stair_physics.find_children("*", "CollisionShape3D", true, false) if stair_physics != null else []
+	if stair_physics == null or str(stair_physics.get_meta("collision_mode", "")) != "per_step_boxes" or stair_physics_shapes.size() < 15 or int(stair_physics.get_meta("shape_count", 0)) != stair_physics_shapes.size():
+		push_error("RUNNER_SMOKE_FAILED: descending staircase has no individual tread/riser/retaining-wall collision shapes")
+		quit(1)
+		return
+	var first_visible_tread := staircase.find_child("StairTread_00", true, false) as MeshInstance3D
+	var first_tread_collision := stair_physics.get_node_or_null("CollisionShape3D_Tread_00") as CollisionShape3D
+	var first_tread_box := first_visible_tread.mesh as BoxMesh if first_visible_tread != null else null
+	var first_collision_box := first_tread_collision.shape as BoxShape3D if first_tread_collision != null else null
+	if first_tread_box == null or first_collision_box == null or first_tread_collision.position.distance_to(first_visible_tread.position) > 0.001 or first_collision_box.size.distance_to(first_tread_box.size) > 0.001:
+		push_error("RUNNER_SMOKE_FAILED: first stair tread collision does not exactly match its visible mesh")
+		quit(1)
+		return
 	var entry_height := float(staircase.get_meta("stair_entry_height"))
 	var exit_height := float(staircase.get_meta("stair_exit_height"))
 	var entry_edge_z := float(staircase.get_meta("stair_entry_edge_z"))

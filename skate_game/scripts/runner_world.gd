@@ -308,6 +308,8 @@ func spawn_super_jump(alternative_lane: int = -1, alternative_kind: String = "")
 		_box(root, Vector3(0.24, 1.92, wall_length), Vector3(side * 5.43, -0.96, wall_center_z), retaining)
 		_box(root, Vector3(0.32, 0.08, wall_length), Vector3(side * 5.43, 0.02, wall_center_z), rail)
 
+	_build_super_jump_stair_collision(root)
+
 	var marker := Node3D.new()
 	marker.name = "SuperJumpTrigger"
 	# Start the stair-height profile at the first tread's lip. The damage
@@ -326,6 +328,71 @@ func spawn_super_jump(alternative_lane: int = -1, alternative_kind: String = "")
 	_lower_downstream_chunk_content(content, root_local_z + STAIR_ENTRY_EDGE_Z - STAIR_RUN_LENGTH)
 	next_traversal_kind = "stairs"
 	return true
+
+
+func _add_stair_box_collision(
+	parent: StaticBody3D,
+	shape_name: String,
+	size_value: Vector3,
+	position_value: Vector3
+) -> CollisionShape3D:
+	var collision := CollisionShape3D.new()
+	collision.name = "CollisionShape3D_" + shape_name
+	var shape := BoxShape3D.new()
+	shape.size = size_value
+	collision.shape = shape
+	collision.position = position_value
+	parent.add_child(collision)
+	return collision
+
+
+func _build_super_jump_stair_collision(root: Node3D) -> void:
+	var collision_body := StaticBody3D.new()
+	collision_body.name = "StairPhysicsCollision"
+	collision_body.collision_layer = 1
+	collision_body.collision_mask = 0
+	collision_body.set_meta("collision_mode", "per_step_boxes")
+	root.add_child(collision_body)
+	var shape_count := 0
+	# Match the visible riser/tread dimensions exactly. Keep each step as an
+	# independent box so the sides of the flight do not become a single wall.
+	for step in range(STAIR_STEP_COUNT):
+		var top_y := -STAIR_STEP_HEIGHT * float(step + 1)
+		var z := STAIR_ENTRY_EDGE_Z - STAIR_STEP_DEPTH * 0.5 - float(step) * STAIR_STEP_DEPTH
+		var body_height := maxf(top_y + STAIR_DROP_HEIGHT - 0.09, 0.0)
+		if body_height > 0.01:
+			_add_stair_box_collision(
+				collision_body,
+				"Riser_%02d" % step,
+				Vector3(STAIR_PIT_WIDTH - 0.25, body_height, STAIR_STEP_DEPTH),
+				Vector3(0.0, -STAIR_DROP_HEIGHT + 0.03 + body_height * 0.5, z)
+			)
+			shape_count += 1
+		_add_stair_box_collision(
+			collision_body,
+			"Tread_%02d" % step,
+			Vector3(STAIR_PIT_WIDTH - 0.18, 0.06, STAIR_STEP_DEPTH),
+			Vector3(0.0, top_y - 0.03, z)
+		)
+		shape_count += 1
+	var wall_length := STAIR_ENTRY_EDGE_Z - (STAIR_ENTRY_EDGE_Z - STAIR_RUN_LENGTH) + 11.0
+	var wall_center_z := (STAIR_ENTRY_EDGE_Z + (STAIR_ENTRY_EDGE_Z - STAIR_RUN_LENGTH - 11.0)) * 0.5
+	for side in [-1.0, 1.0]:
+		_add_stair_box_collision(
+			collision_body,
+			"RetainingWall_%s" % ("L" if side < 0.0 else "R"),
+			Vector3(0.24, 1.92, wall_length),
+			Vector3(side * 5.43, -0.96, wall_center_z)
+		)
+		shape_count += 1
+		_add_stair_box_collision(
+			collision_body,
+			"WallCap_%s" % ("L" if side < 0.0 else "R"),
+			Vector3(0.32, 0.08, wall_length),
+			Vector3(side * 5.43, 0.02, wall_center_z)
+		)
+		shape_count += 1
+	collision_body.set_meta("shape_count", shape_count)
 
 
 func _add_stair_alternative(root: Node3D, marker: Node3D, carrier: Node3D, lane_index: int, kind: String) -> void:
