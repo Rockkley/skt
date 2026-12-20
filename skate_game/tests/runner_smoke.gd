@@ -77,6 +77,19 @@ func _run_runner_smoke() -> void:
 		push_error("RUNNER_SMOKE_FAILED: propulsion is not gated to planted push contact")
 		quit(1)
 		return
+	# The push cycle must pause through airtime/grinds and resume from the same
+	# contact phase; it must not drift while the board is not on the ground.
+	instance.set("push_clock", 0.42)
+	instance.call("_advance_push_clock", 0.25, false)
+	if absf(float(instance.get("push_clock")) - 0.42) > 0.0001:
+		push_error("RUNNER_SMOKE_FAILED: push cycle advanced without ground contact")
+		quit(1)
+		return
+	instance.call("_advance_push_clock", 0.25, true)
+	if absf(float(instance.get("push_clock")) - fposmod(0.42 + 0.25 * 0.78, 1.0)) > 0.0001:
+		push_error("RUNNER_SMOKE_FAILED: grounded push clock did not advance at the authored cadence")
+		quit(1)
+		return
 	var hud := instance.get("hud_root") as Control
 	var main_menu := instance.get("main_menu") as Control
 	if main_menu == null or not main_menu.has_signal("new_game_requested") or not main_menu.has_signal("leaderboard_requested") or not main_menu.has_signal("customization_requested") or not main_menu.has_signal("exit_requested") or main_menu.find_children("*", "Button", true, false).size() != 4:
