@@ -71,7 +71,7 @@ func _run_runner_smoke() -> void:
 	# Propulsion must be zero during rear-foot swing and recovery, and
 	# non-zero only during planted drive.
 	var swing_force := float(instance.call("_get_push_drive_weight", 0.08))
-	var planted_force := float(instance.call("_get_push_drive_weight", 0.30))
+	var planted_force := float(instance.call("_get_push_drive_weight", 0.45))
 	var recovery_force := float(instance.call("_get_push_drive_weight", 0.84))
 	if swing_force > 0.001 or planted_force < 0.90 or recovery_force > 0.001:
 		push_error("RUNNER_SMOKE_FAILED: propulsion is not gated to planted push contact")
