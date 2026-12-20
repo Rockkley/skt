@@ -44,3 +44,10 @@ Android package version: 0.7.3 (version code 20).
 - Added a separate 360 Ollie trick entry. It rotates the board/body around the vertical axis without reusing the Tre Flip input.
 - Added regression coverage for swing/drive/recovery propulsion gating and a full 360 Ollie board rotation.
 - Android package version: 0.7.4 (version code 21).
+
+
+## 0.7.5 — synchronized contact-phase propulsion
+- Unified the runner's propulsion and procedural push animation on one phase clock.
+- Paused the push phase while airborne or grinding, preventing mid-air phase drift and accidental acceleration immediately after landing.
+- Added regression coverage for phase pause/resume and grounded cadence.
+- Android package version: 0.7.5 (build 22).
