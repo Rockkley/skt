@@ -688,8 +688,9 @@ func _update_skater_animation(delta: float) -> void:
 	push_clock += delta * 0.78
 	var push_phase := fposmod(push_clock, 1.0)
 	var push_amount := smoothstep(0.10, 0.15, push_phase) * (1.0 - smoothstep(0.30, 0.38, push_phase))
-	# Regular stance: right foot stays planted around the deck centre; left foot performs every push.
-	var push_side := -1.0
+	# Regular: left/front foot remains on the deck; right/rear foot performs the push.
+	# The skater rig mirrors the paired limbs after posing for goofy stance.
+	var push_side := 1.0
 	skater.set("longitudinal_speed", scroll_speed)
 	skater.set("anim_clock", float(skater.get("anim_clock")) + delta)
 	skater.set("push_cycle", push_phase)
