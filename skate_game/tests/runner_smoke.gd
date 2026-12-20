@@ -1297,7 +1297,60 @@ func _run_runner_smoke() -> void:
 		push_error("RUNNER_SMOKE_FAILED: imported rider rig is unavailable for runner animation validation")
 		quit(1)
 		return
+	var authored_player := skater.get("authored_animation_player") as AnimationPlayer
+	if authored_player == null or not bool(skater.get("authored_animation_ready")):
+		push_error("RUNNER_SMOKE_FAILED: runner has no connected authored skate AnimationPlayer")
+		quit(1)
+		return
+	# Runner states select real source clips instead of leaving the AnimationPlayer
+	# parked on skate-stand while procedural rotations own the entire skeleton.
 	skater.set("runner_mode_active", true)
+	skater.set("runner_grounded", true)
+	skater.set("runner_jump_preload", 0.0)
+	skater.set("runner_crouch", 0.0)
+	skater.set("runner_trick_catch_locked", false)
+	skater.set("trick_active", false)
+	skater.set("grinding", false)
+	skater.set("pushing_requested", true)
+	skater.call("_update_runner_authored_animation_clip")
+	if authored_player.current_animation != "drive":
+		push_error("RUNNER_SMOKE_FAILED: grounded push state did not select the authored drive clip")
+		quit(1)
+		return
+	skater.set("pushing_requested", false)
+	skater.set("runner_jump_preload", 0.65)
+	skater.set("runner_crouch", 0.80)
+	skater.call("_update_runner_authored_animation_clip")
+	if authored_player.current_animation != "crouch":
+		push_error("RUNNER_SMOKE_FAILED: grounded Ollie preload did not select the authored crouch clip")
+		quit(1)
+		return
+	skater.set("runner_jump_preload", 0.0)
+	skater.set("runner_crouch", 0.0)
+	skater.set("runner_grounded", false)
+	skater.set("air_time", 0.08)
+	skater.set("air_duration_estimate", 0.68)
+	skater.call("_update_runner_authored_animation_clip")
+	if authored_player.current_animation != "jump":
+		push_error("RUNNER_SMOKE_FAILED: early airborne state did not select the authored jump clip")
+		quit(1)
+		return
+	skater.set("air_time", 0.38)
+	skater.call("_update_runner_authored_animation_clip")
+	if authored_player.current_animation != "skate-air":
+		push_error("RUNNER_SMOKE_FAILED: sustained airtime did not select the authored skate-air clip")
+		quit(1)
+		return
+	skater.set("trick_active", true)
+	skater.call("_update_runner_authored_animation_clip")
+	if authored_player.current_animation != "skate-grab":
+		push_error("RUNNER_SMOKE_FAILED: active air trick did not select the authored skate-grab clip")
+		quit(1)
+		return
+	skater.set("trick_active", false)
+	skater.set("runner_grounded", true)
+	skater.set("runner_jump_preload", 1.0)
+	skater.set("runner_crouch", 0.48)
 	skater.set("runner_grounded", true)
 	skater.set("runner_jump_preload", 1.0)
 	skater.set("runner_crouch", 0.48)

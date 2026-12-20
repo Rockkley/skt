@@ -350,7 +350,7 @@ func _setup_authored_skate_animation_source() -> void:
 			visual.visible = false
 			visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			visual.layers = 0
-	for clip_name in ["drive", "skate", "skate-air", "skate-grab", "skate-stand", "idle"]:
+	for clip_name in ["drive", "skate", "skate-air", "skate-grab", "skate-stand", "idle", "crouch"]:
 		if authored_animation_player.has_animation(clip_name):
 			var clip := authored_animation_player.get_animation(clip_name)
 			clip.loop_mode = Animation.LOOP_LINEAR
@@ -400,6 +400,73 @@ func _retarget_authored_bone(source_name: String, target_name: String, weight: f
 	var extracted_basis := pre_basis * authored_animation_skeleton.get_bone_pose(source_index).basis * post_basis
 	var pose_rotation := Quaternion.IDENTITY.slerp(extracted_basis.get_rotation_quaternion(), clampf(weight, 0.0, 1.0))
 	hero_skeleton.set_bone_pose_rotation(target_index, pose_rotation)
+
+func _blend_authored_bone_pose(source_name: String, target_name: String, weight: float) -> void:
+	if not is_instance_valid(authored_animation_skeleton) or not is_instance_valid(hero_skeleton):
+		return
+	if not hero_bones.has(target_name):
+		return
+	var source_index := authored_animation_skeleton.find_bone(source_name)
+	if source_index < 0:
+		return
+	var target_index := int(hero_bones[target_name])
+	var source_parent := authored_animation_skeleton.get_bone_parent(source_index)
+	var target_parent := hero_skeleton.get_bone_parent(target_index)
+	var source_parent_rest := Transform3D.IDENTITY
+	var target_parent_rest := Transform3D.IDENTITY
+	if source_parent >= 0:
+		source_parent_rest = authored_animation_skeleton.get_bone_global_rest(source_parent)
+	if target_parent >= 0:
+		target_parent_rest = hero_skeleton.get_bone_global_rest(target_parent)
+	var source_rest := authored_animation_skeleton.get_bone_rest(source_index)
+	var target_rest := hero_skeleton.get_bone_rest(target_index)
+	var pre_basis := target_parent_rest.basis.inverse() * source_parent_rest.basis
+	var post_basis := source_rest.basis.inverse() * source_parent_rest.basis.inverse() * target_parent_rest.basis * target_rest.basis
+	var extracted_basis := pre_basis * authored_animation_skeleton.get_bone_pose(source_index).basis * post_basis
+	var authored_rotation := extracted_basis.get_rotation_quaternion()
+	var current_rotation := hero_skeleton.get_bone_pose_rotation(target_index)
+	hero_skeleton.set_bone_pose_rotation(target_index, current_rotation.slerp(authored_rotation, clampf(weight, 0.0, 1.0)))
+
+
+func _update_runner_authored_animation_clip() -> void:
+	if not authored_animation_ready or not is_instance_valid(authored_animation_player):
+		return
+	var clip_name := "skate-stand"
+	var clip_speed := 1.0
+	if grinding or trick_active or runner_trick_catch_locked:
+		clip_name = "skate-grab"
+	elif not runner_grounded:
+		var airtime_progress := clampf(air_time / maxf(air_duration_estimate, 0.01), 0.0, 1.0)
+		clip_name = "jump" if airtime_progress < 0.30 else "skate-air"
+	elif runner_jump_preload > 0.12 or runner_crouch > 0.72:
+		clip_name = "crouch"
+	elif pushing_requested:
+		clip_name = "drive"
+		clip_speed = 0.88
+	elif absf(longitudinal_speed) > 0.5:
+		clip_name = "skate"
+	else:
+		clip_name = "skate-stand"
+	_play_authored_skate_animation(clip_name, 0.14, clip_speed)
+
+
+func _apply_runner_authored_animation_pose() -> void:
+	if not runner_mode_active or not authored_animation_ready or not is_instance_valid(authored_animation_player) or not authored_animation_player.is_playing() or not is_instance_valid(hero_skeleton):
+		return
+	# The authored Kenney cycle is a low-weight motion layer. The detailed
+	# runner pose remains authoritative for foot placement, crouch depth,
+	# trick flicks and grind alignment. These upper-body transfers add the
+	# source clip's shoulder/torso/head timing without flattening those mechanics.
+	var blend_weight := 0.14
+	if trick_active or runner_trick_catch_locked or grinding:
+		blend_weight = 0.08
+	_blend_authored_bone_pose("root", "hips", blend_weight * 0.55)
+	_blend_authored_bone_pose("torso", "spine1", blend_weight)
+	_blend_authored_bone_pose("torso", "spine2", blend_weight * 0.45)
+	_blend_authored_bone_pose("head", "head", blend_weight * 0.72)
+	_blend_authored_bone_pose("arm-left", "leftarm", blend_weight * 0.32)
+	_blend_authored_bone_pose("arm-right", "rightarm", blend_weight * 0.32)
+
 
 func _get_recovery_node_transform_to_root(root_node: Node3D, target_node: Node3D) -> Transform3D:
 	var accumulated := Transform3D.IDENTITY
@@ -578,7 +645,9 @@ func _process(delta: float) -> void:
 	if recovery_active:
 		_apply_ground_getup_animation_pose()
 	elif runner_mode_active:
+		_update_runner_authored_animation_clip()
 		_apply_runner_animation_pose(delta)
+		_apply_runner_authored_animation_pose()
 		if trick_active or runner_trick_catch_locked:
 			_apply_air_trick_pose()
 		_apply_goofy_stance_mirror()
