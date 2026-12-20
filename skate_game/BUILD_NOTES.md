@@ -66,3 +66,10 @@ Android package version: 0.7.3 (version code 20).
 - Free flips disable deck IK so the shoes are not glued to the rotating board; goofy swaps support/push anchors.
 - Added smoke checks for rig setup, push ground contact, toe-off release, inertia replant and free-flip release.
 - Android package version: 0.7.7 (build 24).
+
+
+## 0.7.8 — propulsion requires planted-foot load
+- Runner acceleration now multiplies the planted-drive envelope by the rear-foot IK contact load.
+- Swing, toe-off, recovery, airtime and grind phases contribute no propulsion; losing ground IK contact removes the force even if a pose is still visible.
+- Added regression checks for non-zero contact load during the plant and zero load after toe-off.
+- Android package version: 0.7.8 (build 25).
