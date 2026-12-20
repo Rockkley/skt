@@ -1078,7 +1078,8 @@ func _apply_air_trick_pose() -> void:
 	if (not trick_active and not runner_trick_catch_locked) or not using_imported_hero or not is_instance_valid(hero_skeleton):
 		return
 
-	# Phase timing is normalized by the actual jump airtime supplied by the runner.
+	# All tricks share real event timing, but front-foot flick and rear-foot scoop
+	# are independent actions. No body segment inherits the board's spin.
 	var phase := 1.0 if runner_trick_catch_locked and not trick_active else clampf(trick_clock / maxf(trick_duration, 0.01), 0.0, 1.0)
 	var preload_phase := 1.0 - smoothstep(0.0, 0.25, phase)
 	var pop := smoothstep(0.04, 0.14, phase) * (1.0 - smoothstep(0.22, 0.30, phase))
@@ -1096,7 +1097,8 @@ func _apply_air_trick_pose() -> void:
 	var arm_counter := counter * 0.24 * air
 	var tuck := air
 
-	# Preload lowers the COM; pop extends the tail leg before the flick/scoop.
+	# The pelvis leads with the pop; the chest and head counter the board
+	# instead of copying its flip or shove rotation.
 	_set_hero_bone_position_offset("hips", Vector3(
 		-shove_direction * (air * 0.02 + scoop * 0.015),
 		-0.075 * preload_phase + 0.035 * pop + 0.025 * landing,
@@ -1115,53 +1117,83 @@ func _apply_air_trick_pose() -> void:
 	_set_hero_bone_pose("spine1", Vector3(deg_to_rad(5.0) + tuck * 0.10, -arm_counter * spin_direction * 0.30, 0.0), 0.78)
 	_set_hero_bone_pose("head", Vector3(-0.04, -arm_counter * spin_direction * 0.78, -shove_direction * air * 0.055), 0.84)
 
-	# Compact but separated arms counterbalance the board. Elbows remain flexed.
+	# Arms counterbalance the board; elbows remain flexed.
 	_set_hero_bone_pose("leftarm", Vector3(-0.10 - flick_scoop * 0.05, arm_counter, -0.30 - air * deg_to_rad(20.0) - preload_phase * 0.06), 0.84)
 	_set_hero_bone_pose("rightarm", Vector3(-0.08 - flick_scoop * 0.05, -arm_counter, 0.30 + air * deg_to_rad(20.0) + preload_phase * 0.06), 0.84)
 	_set_hero_bone_pose("leftforearm", Vector3(-0.12 - air * 0.12, 0.0, -0.26 - air * 0.08), 0.80)
 	_set_hero_bone_pose("rightforearm", Vector3(-0.12 - air * 0.12, 0.0, 0.26 + air * 0.08), 0.80)
 
-	# The rear foot extends at pop. Kickflip/heelflip choose opposite flick legs;
-	# shove-only tricks use a scoop rotation without accidentally flipping.
-	var left_thigh := -0.24 - preload_phase * 0.12 - pop * 0.20 - tuck * deg_to_rad(45.0) + landing * 0.10
-	var right_thigh := -0.22 - preload_phase * 0.10 - tuck * deg_to_rad(45.0) + landing * 0.10
-	var left_thigh_y := -0.20 - shove_direction * (air * 0.18 + scoop * 0.18)
-	var right_thigh_y := 0.16 + shove_direction * (air * 0.18 + scoop * 0.18)
+	# In regular stance the front foot is LEFT for BOTH kickflip and heelflip.
+	# Their difference is the toe/heel action, not a different flicking leg.
+	# The rear RIGHT foot drives the tail and performs the scoop.
+	var left_thigh := -0.24 - preload_phase * 0.12 - pop * 0.08 - tuck * deg_to_rad(38.0) + landing * 0.08
+	var right_thigh := -0.22 - preload_phase * 0.10 - pop * 0.12 - tuck * deg_to_rad(38.0) + landing * 0.08
+	var left_thigh_y := -0.20 - shove_direction * (air * 0.10 + scoop * 0.12)
+	var right_thigh_y := 0.16 + shove_direction * (air * 0.12 + scoop * 0.16)
 	var left_foot_y := 0.16
 	var right_foot_y := -0.12
-	var left_foot_pitch := -0.14 - air * 0.10 + landing * 0.10
-	var right_foot_pitch := -0.14 - air * 0.10 + landing * 0.10
-	var left_knee := 0.34 + tuck * deg_to_rad(70.0) + catch_phase * 0.18 + landing * 0.10
-	var right_knee := 0.34 + tuck * deg_to_rad(70.0) + catch_phase * 0.18 + landing * 0.10
+	var left_foot_pitch := -0.14 - air * 0.10 + landing * 0.12
+	var right_foot_pitch := -0.14 - air * 0.10 + landing * 0.12
+	var left_foot_roll := 0.025
+	var right_foot_roll := -0.025
+	var left_toe_pitch := 0.02
+	var right_toe_pitch := 0.02
+	var left_knee := 0.34 + tuck * deg_to_rad(70.0) + catch_phase * 0.18 + landing * 0.16
+	var right_knee := 0.34 + tuck * deg_to_rad(70.0) + catch_phase * 0.18 + landing * 0.16
+
+	# Tail pop extends the rear hip while retaining a safe amount of knee flexion.
+	right_thigh += pop * 0.14
+	right_knee = lerpf(right_knee, 0.14, pop)
+	right_foot_pitch += pop * 0.12
 
 	if flip_direction > 0.0:
-		left_thigh -= flick * 0.36
-		left_knee += flick * 0.42
-		left_foot_pitch += flick * 0.28
-		left_foot_y += flick * 0.20
-		right_thigh += flick * 0.10
+		# Kickflip: front shoe flicks from the toe-side edge.
+		left_thigh -= flick * 0.16
+		left_knee += flick * 0.20
+		left_thigh_y -= flick * 0.16
+		left_foot_pitch += flick * 0.34
+		left_foot_y += flick * 0.14
+		left_foot_roll -= flick * 0.16
+		left_toe_pitch += flick * 0.30
+		right_thigh += flick * 0.06
+		right_knee += flick * 0.12
 	elif flip_direction < 0.0:
-		right_thigh -= flick * 0.36
-		right_knee += flick * 0.42
-		right_foot_pitch += flick * 0.28
-		right_foot_y -= flick * 0.20
-		left_thigh += flick * 0.10
+		# Heelflip: same front leg, heel leads with opposite ankle dorsiflexion
+		# and shoe roll; this is not merely a negative kickflip board rotation.
+		left_thigh -= flick * 0.10
+		left_knee += flick * 0.14
+		left_thigh_y += flick * 0.13
+		left_foot_pitch -= flick * 0.31
+		left_foot_y -= flick * 0.12
+		left_foot_roll += flick * 0.17
+		left_toe_pitch -= flick * 0.24
+		right_thigh += flick * 0.04
+		right_knee += flick * 0.10
 
-	# Flick is a 25-degree foot inversion/eversion; scoop is a 20-degree
-	# upper-leg yaw. Values are radians because Quaternion.from_euler expects radians.
-	var flick_yaw := deg_to_rad(25.0) * trick_flip * flick
-	var scoop_yaw := deg_to_rad(20.0) * shove_direction * flick_scoop
-	left_thigh_y -= shove_direction * scoop * 0.10
-	right_thigh_y += shove_direction * scoop * 0.10
-	left_foot_y += shove_direction * (air * 0.06 + scoop * 0.08)
-	right_foot_y -= shove_direction * (air * 0.06 + scoop * 0.08)
+	# Shove-only and Tre Flip use the rear foot for scoop; the front foot flicks
+	# only when trick_flip is non-zero.
+	right_thigh_y += shove_direction * scoop * 0.18
+	right_knee += scoop * 0.14
+	right_foot_y -= shove_direction * scoop * 0.20
+	right_foot_pitch += scoop * 0.10
+	right_foot_roll += shove_direction * scoop * 0.08
+
+	# Clear the rotating deck and return both feet over it for catch.
+	left_thigh = lerpf(left_thigh, -0.16, catch_phase * 0.32)
+	right_thigh = lerpf(right_thigh, -0.14, catch_phase * 0.32)
+	left_knee = lerpf(left_knee, 0.42, catch_phase * 0.42)
+	right_knee = lerpf(right_knee, 0.40, catch_phase * 0.42)
+	left_foot_pitch = lerpf(left_foot_pitch, -0.18, catch_phase * 0.35)
+	right_foot_pitch = lerpf(right_foot_pitch, -0.18, catch_phase * 0.35)
 
 	_set_hero_bone_pose("leftupleg", Vector3(left_thigh, left_thigh_y, -0.025 - air * 0.035), 0.86)
-	_set_hero_bone_pose("rightupleg", Vector3(right_thigh, right_thigh_y + scoop_yaw, 0.025 + air * 0.035), 0.86)
+	_set_hero_bone_pose("rightupleg", Vector3(right_thigh, right_thigh_y, 0.025 + air * 0.035), 0.86)
 	_set_hero_bone_pose("leftleg", Vector3(left_knee, 0.0, 0.0), 0.86)
 	_set_hero_bone_pose("rightleg", Vector3(right_knee, 0.0, 0.0), 0.86)
-	_set_hero_bone_pose("leftfoot", Vector3(left_foot_pitch, left_foot_y + flick_yaw, 0.0), 0.84)
-	_set_hero_bone_pose("rightfoot", Vector3(right_foot_pitch, right_foot_y - flick_yaw, 0.0), 0.84)
+	_set_hero_bone_pose("leftfoot", Vector3(left_foot_pitch, left_foot_y, left_foot_roll), 0.84)
+	_set_hero_bone_pose("rightfoot", Vector3(right_foot_pitch, right_foot_y, right_foot_roll), 0.84)
+	_set_hero_bone_pose("lefttoebase", Vector3(left_toe_pitch, 0.0, 0.0), 0.72)
+	_set_hero_bone_pose("righttoebase", Vector3(right_toe_pitch, 0.0, 0.0), 0.72)
 
 
 func apply_runner_customization(hoodie_color: Color, hair_color: Color, pants_color: Color, goofy: bool) -> void:
