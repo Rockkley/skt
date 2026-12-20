@@ -77,6 +77,10 @@ func _run_runner_smoke() -> void:
 		push_error("RUNNER_SMOKE_FAILED: propulsion is not gated to planted push contact")
 		quit(1)
 		return
+	if not bool(instance.call("_is_trick_catch_ready", true, true)) or bool(instance.call("_is_trick_catch_ready", true, false)) or bool(instance.call("_is_trick_catch_ready", false, true)):
+		push_error("RUNNER_SMOKE_FAILED: trick completion can occur without both duration and landing events")
+		quit(1)
+		return
 	# The push cycle must pause through airtime/grinds and resume from the same
 	# contact phase; it must not drift while the board is not on the ground.
 	instance.set("push_clock", 0.42)
