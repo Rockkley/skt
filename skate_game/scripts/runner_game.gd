@@ -265,6 +265,14 @@ func _get_push_drive_weight(phase: float) -> float:
 	return smoothstep(0.24, 0.38, normalized_phase) * (1.0 - smoothstep(0.56, 0.70, normalized_phase))
 
 
+func _advance_push_clock(delta: float, can_cycle: bool) -> void:
+	# Keep the animation phase and the propulsion phase on one clock. Pausing
+	# in the air or on a rail prevents a landing from inheriting a mid-drive
+	# phase and receiving acceleration before the rear foot has planted.
+	if can_cycle and delta > 0.0:
+		push_clock = fposmod(push_clock + delta * 0.78, 1.0)
+
+
 func _process(delta: float) -> void:
 	if is_instance_valid(skater) and skater.global_position.y < -5.0:
 		_recover_runner_skater_from_void()
@@ -275,6 +283,8 @@ func _process(delta: float) -> void:
 	# The runner advances only from planted rear-foot force. The airborne
 	# swing/recovery portions produce no propulsion; rolling drag acts between
 	# pushes. Distance itself never manufactures acceleration.
+	var push_can_cycle := not jump_active and grind_timer <= 0.0 and grind_exit_timer <= 0.0
+	_advance_push_clock(delta, push_can_cycle)
 	var push_phase_now := fposmod(push_clock, 1.0)
 	push_drive_weight = _get_push_drive_weight(push_phase_now)
 	var can_drive := not jump_active and grind_timer <= 0.0 and grind_exit_timer <= 0.0
@@ -702,7 +712,6 @@ func _update_trick(delta: float) -> void:
 		_set_message("%s  +%d" % [trick_name, trick_points], 0.75)
 
 func _update_skater_animation(delta: float) -> void:
-	push_clock += delta * 0.78
 	var push_phase := fposmod(push_clock, 1.0)
 	var push_amount := smoothstep(0.10, 0.15, push_phase) * (1.0 - smoothstep(0.30, 0.38, push_phase))
 	# Regular: left/front foot remains on the deck; right/rear foot performs the push.
