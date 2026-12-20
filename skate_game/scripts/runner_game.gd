@@ -11,6 +11,8 @@ const RAMP_APPROACH_DURATION := 0.78
 const GAME_OVER_PRESENT_DELAY := 2.0
 const BASE_SPEED := 8.8
 const MAX_SPEED := 13.6
+const PUSH_ACCELERATION := 1.85
+const ROLLING_DRAG := 0.075
 const JUMP_DURATION := 0.72
 const JUMP_HEIGHT := 0.94
 const SUPER_JUMP_DURATION := JUMP_DURATION
@@ -48,6 +50,7 @@ var lane_turn_yaw := 0.0
 var active_ramp_yaw := 0.0
 var ramp_approach_clock := 0.0
 var scroll_speed := BASE_SPEED
+var push_drive_weight := 0.0
 var run_clock := 0.0
 var distance_m := 0.0
 var score := 0
@@ -130,6 +133,7 @@ const TRICKS := [
 	{"name":"HEELFLIP", "points":290, "flip":-1.0, "shove":0.0, "spin":0.0},
 	{"name":"360 FLIP", "points":430, "flip":1.0, "shove":1.0, "spin":0.0},
 	{"name":"BACKSIDE 180", "points":350, "flip":0.0, "shove":0.0, "spin":0.5},
+	{"name":"360 OLLIE", "points":410, "flip":0.0, "shove":0.0, "spin":2.0},
 	{"name":"HARDFLIP", "points":390, "flip":1.0, "shove":-0.5, "spin":0.0}
 ]
 
@@ -263,7 +267,15 @@ func _process(delta: float) -> void:
 		return
 
 	run_clock += delta
-	scroll_speed = minf(MAX_SPEED, BASE_SPEED + distance_m * 0.0085)
+	# The runner advances only from planted rear-foot force. The airborne
+	# swing/recovery portions produce no propulsion; rolling drag acts between
+	# pushes. Distance itself never manufactures acceleration.
+	var push_phase_now := fposmod(push_clock, 1.0)
+	push_drive_weight = smoothstep(0.24, 0.38, push_phase_now) * (1.0 - smoothstep(0.56, 0.70, push_phase_now))
+	var can_drive := not jump_active and grind_timer <= 0.0 and grind_exit_timer <= 0.0
+	var drive_force := push_drive_weight * PUSH_ACCELERATION if can_drive else 0.0
+	var drag_force := ROLLING_DRAG if not jump_active and grind_timer <= 0.0 else 0.0
+	scroll_speed = clampf(scroll_speed + (drive_force - drag_force) * delta, BASE_SPEED, MAX_SPEED)
 	distance_m += scroll_speed * delta
 	score += int(scroll_speed * delta * 5.0)
 	invulnerability_timer = maxf(0.0, invulnerability_timer - delta)
