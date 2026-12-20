@@ -17,8 +17,8 @@ const SCRIPTS := [
 
 func _initialize() -> void:
 	var app_version := str(ProjectSettings.get_setting("application/config/version", ""))
-	if app_version != "0.7.8":
-		push_error("SCRIPT_PARSE_SMOKE_FAILED: project version is not 0.7.8: " + app_version)
+	if app_version != "0.7.9":
+		push_error("SCRIPT_PARSE_SMOKE_FAILED: project version is not 0.7.9: " + app_version)
 		quit(1)
 		return
 	var export_config := ConfigFile.new()
@@ -29,7 +29,7 @@ func _initialize() -> void:
 		return
 	var android_version := str(export_config.get_value("preset.0.options", "version/name", ""))
 	var android_code := int(export_config.get_value("preset.0.options", "version/code", 0))
-	if android_version != app_version or android_code != 25:
+	if android_version != app_version or android_code != 26:
 		push_error("SCRIPT_PARSE_SMOKE_FAILED: Android package version mismatch: %s (%d)" % [android_version, android_code])
 		quit(1)
 		return
