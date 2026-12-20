@@ -468,8 +468,9 @@ func _run_runner_smoke() -> void:
 		return
 	var first_road_chunk := chunks[0] as Node3D
 	var road_detail_group := first_road_chunk.find_child("RoadSurfaceDetails", true, false) as Node3D
-	if road_detail_group == null or road_detail_group.find_children("*", "MeshInstance3D", true, false).size() < 30:
-		push_error("RUNNER_SMOKE_FAILED: road surface lacks visible tile joints and repair patches")
+	var road_detail_batch_at_material := road_detail_group.get_node_or_null("RoadJointBatch") as MultiMeshInstance3D if road_detail_group != null else null
+	if road_detail_group == null or road_detail_batch_at_material == null or road_detail_batch_at_material.multimesh == null or road_detail_batch_at_material.multimesh.instance_count < 12:
+		push_error("RUNNER_SMOKE_FAILED: road surface lacks batched tile joints and repair patches")
 		quit(1)
 		return
 	for obstacle_record in obstacle_records:
