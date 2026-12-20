@@ -51,3 +51,10 @@ Android package version: 0.7.3 (version code 20).
 - Paused the push phase while airborne or grinding, preventing mid-air phase drift and accidental acceleration immediately after landing.
 - Added regression coverage for phase pause/resume and grounded cadence.
 - Android package version: 0.7.5 (build 22).
+
+
+## 0.7.6 — eight-phase push animation
+- Replaced the compressed push gesture with eight explicit phases: weight shift, unload, backswing, planted drive, toe-off, return, deck replant and rolling inertia.
+- Kept the support foot pose stable through the rear-foot stroke and added a regression assertion.
+- Synchronized propulsion with the planted-drive window; push cadence now scales with runner speed and pauses during airtime/grinds.
+- Android package version: 0.7.6 (build 23).
