@@ -47,8 +47,8 @@ func _run_runner_smoke() -> void:
 		quit(1)
 		return
 	var fps_display := instance.get("fps_label") as Label
-	if fps_display == null or not fps_display.text.begins_with("FPS:"):
-		push_error("RUNNER_SMOKE_FAILED: FPS counter is missing from the HUD")
+	if fps_display == null or not fps_display.text.begins_with("FPS:") or not fps_display.text.contains("DC:") or not fps_display.text.contains("OBJ:") or not fps_display.text.contains("PRIM:"):
+		push_error("RUNNER_SMOKE_FAILED: render diagnostics HUD is missing FPS, draw calls, visible objects or primitives")
 		quit(1)
 		return
 	if hud == null or hud.find_children("*", "Button", true, false).size() != 1:

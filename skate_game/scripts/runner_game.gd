@@ -1065,7 +1065,7 @@ func _build_ui() -> void:
 	message_label.add_theme_color_override("font_shadow_color", Color(0.1, 0.04, 0.02, 0.8))
 	message_label.add_theme_constant_override("shadow_offset_x", 2)
 	message_label.add_theme_constant_override("shadow_offset_y", 3)
-	fps_label = _label(hud_root, "FPS: 60", Vector2(viewport.x - 150.0, viewport.y - 48.0), Vector2(126.0, 32.0), 16, Color("#c3d6cf"), HORIZONTAL_ALIGNMENT_RIGHT)
+	fps_label = _label(hud_root, "FPS: 60 | DC: 0 | OBJ: 0 | PRIM: 0", Vector2(maxf(12.0, viewport.x - 344.0), viewport.y - 48.0), Vector2(minf(332.0, viewport.x - 24.0), 32.0), 12, Color("#c3d6cf"), HORIZONTAL_ALIGNMENT_RIGHT)
 
 	main_menu = MainMenuScene.instantiate() as Control
 	if main_menu == null:
@@ -1700,7 +1700,16 @@ func _update_hud() -> void:
 	if game_state == "RUNNING" and is_instance_valid(state_label):
 		state_label.text = "SPEED  %d KM/H" % int(scroll_speed * 3.6)
 	if is_instance_valid(fps_label):
-		fps_label.text = "FPS: %d" % Engine.get_frames_per_second()
+		var frame_rate := Engine.get_frames_per_second()
+		var draw_calls := int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+		var render_objects := int(Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME))
+		var render_primitives := int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
+		fps_label.text = "FPS: %d | DC: %d | OBJ: %d | PRIM: %d" % [
+			frame_rate,
+			draw_calls,
+			render_objects,
+			render_primitives
+		]
 
 func _set_message(value: String, duration: float) -> void:
 	message_text = value
