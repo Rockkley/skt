@@ -1679,43 +1679,41 @@ func _update_hero_bones(delta: float, grounded: bool, crouch: float, stride: flo
 		else:
 			right_thigh -= pop * 0.16
 			left_thigh -= pop * 0.04
+	var left_flick_ankle := 0.0
+	var right_scoop_ankle := 0.0
+	var left_toe_pitch := 0.02
 	if trick_active:
 		var flip_strength := trick_peak * clampf(absf(trick_flip), 0.0, 1.0)
-		# Lead foot flick, rear-foot clearance and a compact catch are visible
-		# on the imported rig instead of tiny rotations hidden by the mesh.
+		# Both flip tricks use the front-left foot in regular stance. Only
+		# the toe/heel ankle action changes; the rear/right foot clears the deck.
 		if flip_strength > 0.0:
-			if trick_flip >= 0.0:
-				left_thigh -= flip_strength * 0.40
-				left_knee += flip_strength * 0.58
-				left_thigh_y -= flip_strength * 0.30
-				left_foot_y += flip_strength * 0.22
-				right_thigh += flip_strength * 0.16
-				right_knee += flip_strength * 0.34
-				right_thigh_y += flip_strength * 0.14
-			else:
-				right_thigh -= flip_strength * 0.40
-				right_knee += flip_strength * 0.58
-				right_thigh_y += flip_strength * 0.30
-				right_foot_y -= flip_strength * 0.22
-				left_thigh += flip_strength * 0.16
-				left_knee += flip_strength * 0.34
-				left_thigh_y -= flip_strength * 0.14
+			left_thigh -= flip_strength * (0.16 if trick_flip >= 0.0 else 0.10)
+			left_knee += flip_strength * (0.22 if trick_flip >= 0.0 else 0.16)
+			left_thigh_y += flip_strength * (-0.14 if trick_flip >= 0.0 else 0.13)
+			left_flick_ankle += flip_strength * (0.34 if trick_flip >= 0.0 else -0.30)
+			left_foot_y += flip_strength * (0.14 if trick_flip >= 0.0 else -0.12)
+			left_toe_pitch += flip_strength * (0.30 if trick_flip >= 0.0 else -0.24)
+			right_thigh += flip_strength * 0.06
+			right_knee += flip_strength * 0.12
 		var shove_strength := trick_peak * clampf(absf(trick_shove), 0.0, 1.0)
 		if shove_strength > 0.0:
-			left_thigh -= shove_strength * 0.10
-			right_thigh += shove_strength * 0.10
-			left_knee += shove_strength * 0.24
-			right_knee += shove_strength * 0.24
-			left_thigh_y -= shove_strength * 0.26
-			right_thigh_y += shove_strength * 0.26
-			left_foot_y += shove_strength * 0.18
-			right_foot_y -= shove_strength * 0.18
+			# Rear-foot scoop remains independent from the front-foot flick.
+			right_thigh_y += shove_strength * 0.18
+			right_knee += shove_strength * 0.14
+			right_foot_y -= shove_strength * 0.20
+			right_scoop_ankle += shove_strength * 0.10
+			left_thigh_y -= shove_strength * 0.08
+			left_foot_y += shove_strength * 0.06
+		if absf(trick_spin) > 0.0:
+			var spin_load := trick_peak * signf(trick_spin)
+			left_thigh_y -= spin_load * 0.05
+			right_thigh_y -= spin_load * 0.05
 	if landing > 0.0:
 		left_knee += landing * 0.28
 		right_knee += landing * 0.28
 	# Keep shoes aligned to the deck: local joint rotations add along the leg chain.
-	left_ankle = -left_thigh - left_knee + left_push * (push_drive * 0.30 + push_recover * 0.10)
-	right_ankle = -right_thigh - right_knee + right_push * (push_drive * 0.30 + push_recover * 0.10)
+	left_ankle = -left_thigh - left_knee + left_push * (push_drive * 0.30 + push_recover * 0.10) + left_flick_ankle
+	right_ankle = -right_thigh - right_knee + right_push * (push_drive * 0.30 + push_recover * 0.10) + right_scoop_ankle
 
 	_set_hero_bone_pose("leftupleg", Vector3(left_thigh, left_thigh_y, left_thigh_z), blend)
 	_set_hero_bone_pose("rightupleg", Vector3(right_thigh, right_thigh_y, right_thigh_z), blend)
@@ -1723,7 +1721,7 @@ func _update_hero_bones(delta: float, grounded: bool, crouch: float, stride: flo
 	_set_hero_bone_pose("rightleg", Vector3(right_knee, 0.0, 0.0), blend)
 	_set_hero_bone_pose("leftfoot", Vector3(left_ankle, left_foot_y, 0.025), blend)
 	_set_hero_bone_pose("rightfoot", Vector3(right_ankle, right_foot_y, -0.025), blend)
-	_set_hero_bone_pose("lefttoebase", Vector3(0.02, 0.0, 0.0), blend)
+	_set_hero_bone_pose("lefttoebase", Vector3(left_toe_pitch, 0.0, 0.0), blend)
 	_set_hero_bone_pose("righttoebase", Vector3(0.02, 0.0, 0.0), blend)
 
 func _collect_wheels(root_node: Node) -> void:
@@ -1831,8 +1829,8 @@ func _get_authored_skate_clip(grounded: bool, accelerating: bool, grinding_now: 
 		return "skate-stand"
 	return "skate" if accelerating else "skate-stand"
 
-func _get_push_contact_weight() -> float:
-	if not pushing_requested or not is_on_floor() or grinding:
+func _get_push_contact_weight(grounded: bool) -> float:
+	if not pushing_requested or not grounded or grinding:
 		return 0.0
 	var phase := fposmod(push_cycle, 1.0)
 	# Acceleration is delivered only while the rear shoe is planted and driving
@@ -1841,7 +1839,7 @@ func _get_push_contact_weight() -> float:
 
 
 func _update_longitudinal_speed(delta: float, throttle: float, brake: float, grounded: bool) -> void:
-	var effective_throttle := throttle * _get_push_contact_weight() if grounded else 0.0
+	var effective_throttle := throttle * _get_push_contact_weight(grounded) if grounded else 0.0
 	var target_acceleration := 0.0
 	if effective_throttle > 0.02:
 		target_acceleration = 7.2 * effective_throttle
