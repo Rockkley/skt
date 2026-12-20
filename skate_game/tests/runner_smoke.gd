@@ -1659,7 +1659,7 @@ func _run_runner_smoke() -> void:
 		var expected_tint := test_pants if mesh_name == "skateboarder_shorts" else test_hair
 		for surface_index in range(clothing_mesh.mesh.get_surface_count()):
 			var tint_material := clothing_mesh.get_surface_override_material(surface_index) as StandardMaterial3D
-			if tint_material == null or tint_material.albedo_color.distance_to(expected_tint) > 0.02:
+			if tint_material == null or absf(tint_material.albedo_color.r - expected_tint.r) > 0.02 or absf(tint_material.albedo_color.g - expected_tint.g) > 0.02 or absf(tint_material.albedo_color.b - expected_tint.b) > 0.02:
 				push_error("RUNNER_SMOKE_FAILED: colour customisation did not reach " + mesh_name)
 				quit(1)
 				return
