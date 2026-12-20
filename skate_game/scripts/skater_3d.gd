@@ -1625,6 +1625,15 @@ func _set_runner_foot_ik_influence(ik: SkeletonIK3D, amount: float) -> void:
 			ik.magnet = hero_skeleton.get_bone_global_pose(int(hero_bones[knee_name])).origin
 
 
+func get_runner_push_contact_load() -> float:
+	if not runner_mode_active or not runner_grounded or not pushing_requested or grinding or trick_active or not push_ground_anchor_valid:
+		return 0.0
+	var push_ik := left_foot_ik if stance_goofy else right_foot_ik
+	if not is_instance_valid(push_ik):
+		return 0.0
+	return clampf(push_ik.influence, 0.0, 1.0)
+
+
 func _update_runner_foot_ik() -> void:
 	if not runner_mode_active or not is_instance_valid(hero_skeleton) or not is_instance_valid(board):
 		_set_runner_foot_ik_influence(left_foot_ik, 0.0)
