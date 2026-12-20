@@ -731,7 +731,7 @@ func finish_runner_trick() -> void:
 	board.position.y = 0.18
 	if absf(trick_spin) > 0.001 and is_instance_valid(skater_visual):
 		if runner_mode_active:
-			skater_visual.rotation.y = _get_visual_stance_yaw() + steering_yaw * 0.45
+			skater_visual.rotation.y = _get_visual_stance_yaw(SKATE_STANCE_YAW + steering_yaw * 0.45)
 		else:
 			skater_visual.rotation.y = _get_visual_stance_yaw(SKATE_STANCE_YAW + PI * trick_spin + steering_yaw * 0.45)
 	runner_trick_catch_locked = true
@@ -1166,6 +1166,8 @@ func _apply_goofy_stance_mirror() -> void:
 		var head_euler := local_head_pose.get_euler()
 		head_euler.y = wrapf(head_euler.y + GOOFY_HEAD_LOOK_YAW, -PI, PI)
 		hero_skeleton.set_bone_pose_rotation(head_index, head_rest * Quaternion.from_euler(head_euler))
+
+
 func _get_visual_bounds(root_node: Node3D) -> AABB:
 	var combined := AABB()
 	var has_bounds := false
@@ -2378,9 +2380,9 @@ func _update_pose(delta: float, grounded: bool) -> void:
 		if absf(trick_spin) > 0.0:
 			if runner_mode_active:
 				# The deck completes the 360; the rider only counterbalances.
-				skater_visual.rotation.y = _get_visual_stance_yaw() + sin(phase * TAU) * 0.10 * signf(trick_spin) + steering_yaw * 0.45
+				skater_visual.rotation.y = _get_visual_stance_yaw(SKATE_STANCE_YAW + sin(phase * TAU) * 0.10 * signf(trick_spin) + steering_yaw * 0.45)
 			else:
-				skater_visual.rotation.y = _get_visual_stance_yaw() + phase * PI * trick_spin + steering_yaw * 0.45
+				skater_visual.rotation.y = _get_visual_stance_yaw(SKATE_STANCE_YAW + phase * PI * trick_spin + steering_yaw * 0.45)
 	elif runner_trick_catch_locked and not grounded:
 		# Hold the caught deck orientation through the jump. The idle blend must
 		# not animate a completed 360-degree deck spin backwards.
