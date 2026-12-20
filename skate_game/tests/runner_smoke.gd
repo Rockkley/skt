@@ -710,18 +710,9 @@ func _run_runner_smoke() -> void:
 		quit(1)
 		return
 	var hips_index := int(hero_bones["hips"])
-	var hips_rest_y := hero_skeleton.get_bone_rest(hips_index).origin.y
 	skater.set("runner_grounded", true)
-	skater.set("runner_crouch", 1.0)
-	skater.set("pushing_requested", false)
-	for pose_frame in range(18):
-		skater.call("_apply_runner_skate_overlays")
-	var crouched_hips_y := hero_skeleton.get_bone_pose_position(hips_index).y
-	if crouched_hips_y > hips_rest_y - 0.12:
-		push_error("RUNNER_SMOKE_FAILED: crouch did not physically lower the pelvis")
-		quit(1)
-		return
 	skater.set("runner_crouch", 0.0)
+	skater.set("pushing_requested", false)
 	skater.set("pushing_requested", true)
 	skater.set("push_cycle", 0.42)
 	for pose_frame in range(6):
@@ -913,8 +904,8 @@ func _run_runner_smoke() -> void:
 		quit(1)
 		return
 	instance.call("_request_jump")
-	if not bool(instance.get("jump_active")) or str(instance.get("active_traversal_kind")) != "stairs" or absf(float(instance.get("active_jump_duration")) - 1.38) > 0.001 or absf(float(instance.get("active_jump_height")) - 0.94) > 0.001:
-		push_error("RUNNER_SMOKE_FAILED: stair Ollie did not use its extended 1.38s, normal-height arc")
+	if not bool(instance.get("jump_active")) or str(instance.get("active_traversal_kind")) != "stairs" or absf(float(instance.get("active_jump_duration")) - 0.72) > 0.001 or absf(float(instance.get("active_jump_height")) - 0.94) > 0.001:
+		push_error("RUNNER_SMOKE_FAILED: stair Ollie must use the same compact 0.72s flight as a regular Ollie")
 		quit(1)
 		return
 	if not bool(staircase_world.call("begin_super_jump_descent", stair_trigger)):
@@ -936,10 +927,9 @@ func _run_runner_smoke() -> void:
 	instance.set("lane_index", 0)
 	instance.set("grind_timer", 0.0)
 	instance.set("grind_exit_timer", 0.0)
-	instance.set("slide_pose", 0.0)
 	instance.call("_check_obstacles")
-	if not bool(instance.get("jump_active")) or str(instance.get("active_traversal_kind")) != "stairs" or absf(float(instance.get("active_jump_height")) - 0.94) > 0.001 or absf(float(instance.get("active_jump_duration")) - 1.38) > 0.001:
-		push_error("RUNNER_SMOKE_FAILED: staircase kicker did not launch the regular-height stair Ollie")
+	if not bool(instance.get("jump_active")) or str(instance.get("active_traversal_kind")) != "stairs" or absf(float(instance.get("active_jump_height")) - 0.94) > 0.001 or absf(float(instance.get("active_jump_duration")) - 0.72) > 0.001:
+		push_error("RUNNER_SMOKE_FAILED: staircase kicker did not launch the compact regular-height Ollie")
 		quit(1)
 		return
 	# Force a landing mid-flight and verify exactly one hit on the actual treads.
@@ -1106,14 +1096,8 @@ func _run_runner_smoke() -> void:
 		push_error("RUNNER_SMOKE_FAILED: rightward lane transition did not ease in with the opposite lean")
 		quit(1)
 		return
-	instance.call("_request_slide")
-	if not bool(instance.get("slide_held")):
-		push_error("RUNNER_SMOKE_FAILED: downward gesture did not hold crouch")
-		quit(1)
-		return
-	instance.call("_release_slide")
-	if bool(instance.get("slide_held")):
-		push_error("RUNNER_SMOKE_FAILED: crouch did not release with the gesture")
+	if instance.has_method("_request_slide") or instance.has_method("_release_slide"):
+		push_error("RUNNER_SMOKE_FAILED: removed crouch/LOW SIGN controls are still available")
 		quit(1)
 		return
 	instance.call("_request_jump")
@@ -1341,15 +1325,17 @@ func _run_runner_smoke() -> void:
 		var old_obstacle := obstacle_record.get("node") as Node3D
 		if is_instance_valid(old_obstacle) and old_obstacle != ramp_test_node:
 			old_obstacle.set_meta("resolved", true)
-	instance.set("slide_pose", 0.42)
-	instance.set("slide_held", true)
+	# Simulate a long frame that jumps completely over the normal trigger window.
+	# The swept-Z check must still start the ramp Ollie instead of passing through.
+	ramp_test_node.set_meta("runner_previous_z", -3.2)
+	ramp_test_node.global_position.z = 3.0
 	instance.call("_check_obstacles")
 	var tested_ramp_height := float(ramp_test_node.get_meta("ramp_height", 0.0))
 	var expected_ramp_apex := 0.94 + tested_ramp_height
 	var expected_runner_gravity := (8.0 * 0.94) / (0.72 * 0.72)
 	var expected_ramp_speed := sqrt(2.0 * expected_runner_gravity * expected_ramp_apex)
 	var expected_ramp_duration := 2.0 * expected_ramp_speed / expected_runner_gravity
-	if not bool(instance.get("jump_active")) or not bool(instance.get("jump_ballistic")) or absf(float(instance.get("active_jump_duration")) - expected_ramp_duration) > 0.001 or absf(float(instance.get("active_jump_height")) - expected_ramp_apex) > 0.001 or tested_ramp_height <= 0.0 or float(instance.get("ramp_approach_clock")) <= 0.0 or absf(float(instance.get("active_ramp_yaw"))) < deg_to_rad(10.0) or float(instance.get("slide_pose")) > 0.01 or bool(instance.get("slide_held")):
+	if not bool(instance.get("jump_active")) or not bool(instance.get("jump_ballistic")) or absf(float(instance.get("active_jump_duration")) - expected_ramp_duration) > 0.001 or absf(float(instance.get("active_jump_height")) - expected_ramp_apex) > 0.001 or tested_ramp_height <= 0.0 or float(instance.get("ramp_approach_clock")) <= 0.0 or absf(float(instance.get("active_ramp_yaw"))) < deg_to_rad(10.0):
 		push_error("RUNNER_SMOKE_FAILED: approaching ramp did not initiate a diagonal Ollie before passing through it")
 		quit(1)
 		return
@@ -1464,8 +1450,8 @@ func _run_runner_smoke() -> void:
 	skater.set("runner_jump_preload", 0.65)
 	skater.set("runner_crouch", 0.80)
 	skater.call("_update_runner_authored_animation_clip")
-	if authored_player.current_animation != "crouch":
-		push_error("RUNNER_SMOKE_FAILED: grounded Ollie preload did not select the authored crouch clip")
+	if authored_player.current_animation == "crouch":
+		push_error("RUNNER_SMOKE_FAILED: runner Ollie preload still selects a crouch animation")
 		quit(1)
 		return
 	skater.set("runner_jump_preload", 0.0)
@@ -1507,8 +1493,10 @@ func _run_runner_smoke() -> void:
 	var ollie_preload_hips_rest_y := runner_skeleton.get_bone_rest(preload_hips_index).origin.y
 	var ollie_preload_knee := runner_skeleton.get_bone_pose_rotation(preload_knee_index)
 	var ollie_preload_knee_rest := runner_skeleton.get_bone_rest(preload_knee_index).basis.get_rotation_quaternion()
-	if ollie_preload_hips_rest_y - ollie_preload_pelvis.y < 0.22 or ollie_preload_knee_rest.angle_to(ollie_preload_knee) < 0.58:
-		push_error("RUNNER_SMOKE_FAILED: Ollie anticipation did not visibly squat the pelvis and bend the knees")
+	var preload_drop := ollie_preload_hips_rest_y - ollie_preload_pelvis.y
+	var preload_knee_angle := ollie_preload_knee_rest.angle_to(ollie_preload_knee)
+	if preload_drop < 0.015 or preload_drop > 0.10 or preload_knee_angle < 0.15 or preload_knee_angle > 0.52:
+		push_error("RUNNER_SMOKE_FAILED: Ollie preload is still a deep squat instead of a subtle tail load")
 		quit(1)
 		return
 	skater.set("runner_jump_preload", 0.0)
@@ -1639,6 +1627,42 @@ func _run_runner_smoke() -> void:
 		quit(1)
 		return
 	skater.call("apply_runner_customization", Color("#bd704d"), Color("#373b43"), Color("#263440"), false)
+
+	# The world generator no longer emits the removed low-sign obstacle.
+	for sample_index in range(96):
+		if str(world.call("_random_obstacle_kind")) == "slide":
+			push_error("RUNNER_SMOKE_FAILED: removed LOW SIGN obstacle is still in the spawn pool")
+			quit(1)
+			return
+	for record in world.call("get_obstacle_records"):
+		if str(record.get("kind", "")) == "slide":
+			push_error("RUNNER_SMOKE_FAILED: an existing wave still contains a LOW SIGN obstacle")
+			quit(1)
+			return
+
+	# Colour customisation must update every imported clothing/hair part.
+	var color_skater_visual := skater.get("skater_visual") as Node3D
+	if color_skater_visual == null:
+		push_error("RUNNER_SMOKE_FAILED: skater visual missing for material customisation validation")
+		quit(1)
+		return
+	var test_hoodie := Color("#c45e45")
+	var test_hair := Color("#243f77")
+	var test_pants := Color("#2f8b64")
+	skater.call("apply_runner_customization", test_hoodie, test_hair, test_pants, false)
+	for mesh_name in ["skateboarder_shorts", "skateboarder_hair", "skateboarder_beanie"]:
+		var clothing_mesh := color_skater_visual.find_child(mesh_name, true, false) as MeshInstance3D
+		if clothing_mesh == null or clothing_mesh.mesh == null or clothing_mesh.mesh.get_surface_count() == 0:
+			push_error("RUNNER_SMOKE_FAILED: missing colourable imported mesh " + mesh_name)
+			quit(1)
+			return
+		var expected_tint := test_pants if mesh_name == "skateboarder_shorts" else test_hair
+		for surface_index in range(clothing_mesh.mesh.get_surface_count()):
+			var tint_material := clothing_mesh.get_surface_override_material(surface_index) as StandardMaterial3D
+			if tint_material == null or tint_material.albedo_color.distance_to(expected_tint) > 0.02:
+				push_error("RUNNER_SMOKE_FAILED: colour customisation did not reach " + mesh_name)
+				quit(1)
+				return
 
 	# Force a recycle and verify the segment stays hidden until staged preparation completes.
 	var recycle_probe := chunks[0] as Node3D
