@@ -1878,11 +1878,15 @@ func _run_runner_smoke() -> void:
 		return
 	var goofy_head_index := int(bone_indices["head"])
 	var head_rest_rotation := skeleton.get_bone_rest(goofy_head_index).basis.get_rotation_quaternion()
+	skater.call("apply_runner_customization", Color("#bd704d"), Color("#373b43"), Color("#263440"), false)
+	skater.call("_apply_runner_animation_pose", 0.12)
+	var regular_head_local := head_rest_rotation.inverse() * skeleton.get_bone_pose_rotation(goofy_head_index)
+	skater.call("apply_runner_customization", Color("#bd704d"), Color("#373b43"), Color("#263440"), true)
 	skater.call("_apply_runner_animation_pose", 0.12)
 	var head_after_local := head_rest_rotation.inverse() * skeleton.get_bone_pose_rotation(goofy_head_index)
-	var head_after_yaw := wrapf(head_after_local.get_euler().y, -PI, PI)
-	if absf(absf(head_after_yaw) - PI) > 0.08:
-		push_error("RUNNER_SMOKE_FAILED: goofy head pose was not aimed back along the travel axis")
+	var expected_goofy_head := regular_head_local * Quaternion(Vector3.UP, PI)
+	if expected_goofy_head.angle_to(head_after_local) > 0.08:
+		push_error("RUNNER_SMOKE_FAILED: goofy head did not counter-turn by 180 degrees relative to regular stance")
 		quit(1)
 		return
 	var goofy_left_arm_index := int(bone_indices["leftarm"])

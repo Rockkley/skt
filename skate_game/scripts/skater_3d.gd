@@ -1303,9 +1303,9 @@ func _apply_goofy_head_look(bone_name: String, pose_rotation: Quaternion, bone_i
 		return pose_rotation
 	var rest_rotation := hero_skeleton.get_bone_rest(bone_index).basis.get_rotation_quaternion()
 	var local_pose := rest_rotation.inverse() * pose_rotation
-	var euler := local_pose.get_euler()
-	euler.y = wrapf(euler.y + PI, -PI, PI)
-	return rest_rotation * Quaternion.from_euler(euler)
+	# Compose a true local-space half-turn. Euler decomposition at PI can
+	# represent the same quaternion through an X/Z flip and a zero Y angle.
+	return rest_rotation * (local_pose * Quaternion(Vector3.UP, PI))
 
 
 func _apply_goofy_stance_mirror() -> void:
@@ -1712,10 +1712,9 @@ func _set_hero_bone_pose(bone_name: String, euler: Vector3, blend: float) -> voi
 	var index := int(hero_bones[mapped_bone_name])
 	var current := hero_skeleton.get_bone_pose_rotation(index)
 	var rest_rotation := hero_skeleton.get_bone_rest(index).basis.get_rotation_quaternion()
-	var target_euler := euler
+	var target := rest_rotation * Quaternion.from_euler(euler)
 	if stance_goofy and bone_name == "head":
-		target_euler.y = wrapf(target_euler.y + PI, -PI, PI)
-	var target := rest_rotation * Quaternion.from_euler(target_euler)
+		target = target * Quaternion(Vector3.UP, PI)
 	hero_skeleton.set_bone_pose_rotation(index, current.slerp(target, blend))
 
 func _set_hero_bone_position_offset(bone_name: String, offset: Vector3, blend: float) -> void:
