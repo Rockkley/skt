@@ -735,7 +735,7 @@ func _update_trick(delta: float) -> void:
 		# by letting its timer continue after the board has touched down.
 		trick_active = false
 		skater.set("trick_active", false)
-		skater.set("runner_trick_catch_locked", false)
+		skater.call("cancel_runner_trick_pose")
 		trick_clock = 0.0
 		_set_message("TRICK NOT CAUGHT", 0.8)
 		_hit_obstacle("FAILED TRICK CATCH")
