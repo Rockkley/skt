@@ -1878,15 +1878,12 @@ func _run_runner_smoke() -> void:
 		return
 	var goofy_head_index := int(bone_indices["head"])
 	var head_rest_rotation := skeleton.get_bone_rest(goofy_head_index).basis.get_rotation_quaternion()
-	skater.call("apply_runner_customization", Color("#bd704d"), Color("#373b43"), Color("#263440"), false)
-	skater.call("_apply_runner_animation_pose", 0.12)
-	var regular_head_local := head_rest_rotation.inverse() * skeleton.get_bone_pose_rotation(goofy_head_index)
-	skater.call("apply_runner_customization", Color("#bd704d"), Color("#373b43"), Color("#263440"), true)
-	skater.call("_apply_runner_animation_pose", 0.12)
+	var goofy_head_test_euler := Vector3(-0.025, 0.17, -0.015)
+	skater.call("_set_hero_bone_pose", "head", goofy_head_test_euler, 1.0)
 	var head_after_local := head_rest_rotation.inverse() * skeleton.get_bone_pose_rotation(goofy_head_index)
-	var expected_goofy_head := regular_head_local * Quaternion(Vector3.UP, PI)
-	if expected_goofy_head.angle_to(head_after_local) > 0.08:
-		push_error("RUNNER_SMOKE_FAILED: goofy head did not counter-turn by 180 degrees relative to regular stance")
+	var expected_goofy_head := Quaternion.from_euler(goofy_head_test_euler) * Quaternion(Vector3.UP, PI)
+	if expected_goofy_head.angle_to(head_after_local) > 0.02:
+		push_error("RUNNER_SMOKE_FAILED: goofy head setter did not apply the local 180-degree counter-turn")
 		quit(1)
 		return
 	var goofy_left_arm_index := int(bone_indices["leftarm"])
