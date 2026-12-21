@@ -5,7 +5,6 @@ signal leaderboard_requested
 signal customization_requested
 signal exit_requested
 
-const ART_PATH := "res://assets/menu/neon_push_menu_art.webp.b64"
 const INK := Color("#080d19")
 const WHITE := Color("#fff8f2")
 const PINK := Color("#ff3f83")
@@ -23,56 +22,23 @@ func _ready() -> void:
 
 
 func _build_background() -> void:
-	var fallback := ColorRect.new()
-	fallback.name = "FallbackBackground"
-	fallback.color = INK
-	fallback.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	fallback.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(fallback)
+	# Keep the live 3D skatepark and skater visible behind the menu.
+	var scene_tint := ColorRect.new()
+	scene_tint.name = "SceneTint"
+	scene_tint.color = Color(0.018, 0.025, 0.055, 0.23)
+	scene_tint.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	scene_tint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(scene_tint)
 
-	var texture := _load_menu_art()
-	if texture == null:
-		return
-
-	var artwork := TextureRect.new()
-	artwork.name = "MenuArtwork"
-	artwork.texture = texture
-	artwork.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	artwork.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	artwork.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	artwork.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	artwork.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(artwork)
-
-	var tint := ColorRect.new()
-	tint.name = "ArtworkTint"
-	tint.color = Color(0.025, 0.018, 0.045, 0.12)
-	tint.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	tint.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(tint)
-
-
-func _load_menu_art() -> Texture2D:
-	if not FileAccess.file_exists(ART_PATH):
-		push_error("NEON PUSH menu artwork is missing: " + ART_PATH)
-		return null
-
-	var encoded := FileAccess.get_file_as_string(ART_PATH).strip_edges()
-	var bytes := Marshalls.base64_to_raw(encoded)
-	if bytes.is_empty():
-		push_error("NEON PUSH menu artwork could not be decoded from Base64")
-		return null
-
-	var image := Image.new()
-	var image_error := image.load_webp_from_buffer(bytes)
-	if image_error != OK:
-		push_error("NEON PUSH menu artwork WebP decode failed: " + str(image_error))
-		return null
-	if image.get_width() < 700 or image.get_height() < 1200:
-		push_error("NEON PUSH menu artwork has an unexpected resolution")
-		return null
-
-	return ImageTexture.create_from_image(image)
+	var bottom_shade := ColorRect.new()
+	bottom_shade.name = "BottomShade"
+	bottom_shade.anchor_left = 0.0
+	bottom_shade.anchor_right = 1.0
+	bottom_shade.anchor_top = 0.58
+	bottom_shade.anchor_bottom = 1.0
+	bottom_shade.color = Color(0.012, 0.018, 0.035, 0.38)
+	bottom_shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(bottom_shade)
 
 
 func _build_brand() -> void:
