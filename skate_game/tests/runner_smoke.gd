@@ -610,7 +610,7 @@ func _run_runner_smoke() -> void:
 			push_error("RUNNER_SMOKE_FAILED: fixed obstacle lacks a fitted collision shape: " + probe_kind)
 			quit(1)
 			return
-		if probe_kind in ["ramp", "rail"]:
+		if probe_kind == "rail":
 			var exact_collision_body := probe_root.get_node_or_null("VisualBoundsCollision") as StaticBody3D
 			var exact_shapes := exact_collision_body.find_children("*", "CollisionShape3D", true, false) if exact_collision_body != null else []
 			if exact_collision_body == null or str(exact_collision_body.get_meta("collision_mode", "")) != "per_mesh_convex" or exact_shapes.size() < 3:
@@ -622,6 +622,12 @@ func _run_runner_smoke() -> void:
 					push_error("RUNNER_SMOKE_FAILED: ramp/rail component is not using its transformed convex collision: " + probe_kind)
 					quit(1)
 					return
+		if probe_kind == "ramp":
+			var ramp_visual := probe_root.get_node_or_null("RideableRampSurface") as MeshInstance3D
+			if ramp_visual == null or probe_root.get_node_or_null("VisualBoundsCollision") != null:
+				push_error("RUNNER_SMOKE_FAILED: rideable ramp has no true low-profile surface or still has a wall collider")
+				quit(1)
+				return
 		for probe_mesh in probe_holder.find_children("*", "MeshInstance3D", true, false):
 			if (probe_mesh as MeshInstance3D).cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
 				push_error("RUNNER_SMOKE_FAILED: obstacle mesh lost real shadow casting: " + probe_kind)
@@ -715,9 +721,9 @@ func _run_runner_smoke() -> void:
 		return
 	instance.call("_start_run")
 
-	# If a ramp launch is blocked by a grind-exit lock, the runner must not
-	# ghost through the physical ramp assembly. The visible bounds must resolve
-	# as a collision once the skater actually overlaps the ramp.
+	# A ramp is a rideable low-profile roller, not a raised AABB obstacle.
+	# Even during the short post-grind lock, touching its approach cannot remove
+	# a life; the runner follows the mesh's 0.36 m crown and flush entry edge.
 	var ramp_contact_parent := Node3D.new()
 	world.add_child(ramp_contact_parent)
 	world.call("_add_obstacle", ramp_contact_parent, 1, 0.0, "ramp")
@@ -729,14 +735,49 @@ func _run_runner_smoke() -> void:
 	instance.set("grind_exit_timer", 0.20)
 	instance.set("jump_active", false)
 	instance.set("invulnerability_timer", 0.0)
-	var lives_before_blocked_ramp := int(instance.get("lives"))
+	var lives_before_ramp_ride := int(instance.get("lives"))
 	instance.call("_check_obstacles")
-	if int(instance.get("lives")) != lives_before_blocked_ramp - 1 or not bool(ramp_contact.get_meta("resolved", false)):
-		push_error("RUNNER_SMOKE_FAILED: blocked ramp launch passed through the ramp without a collision")
+	if int(instance.get("lives")) != lives_before_ramp_ride or instance.get("active_ramp") != ramp_contact or bool(ramp_contact.get_meta("resolved", false)):
+		push_error("RUNNER_SMOKE_FAILED: rideable ramp was incorrectly treated as a collision")
+		quit(1)
+		return
+	var ramp_rise := float(ramp_contact.get_meta("ramp_rise", 0.0))
+	var ramp_crown_height := float(instance.call("_get_active_ramp_ground_height", 0.0))
+	if absf(ramp_crown_height - ramp_rise) > 0.02 or ramp_rise > 0.40:
+		push_error("RUNNER_SMOKE_FAILED: ramp crown is too high or the skater is not following its ride surface")
+		quit(1)
+		return
+	var saved_skater_position := skater.global_position
+	skater.global_position = ramp_contact.to_global(Vector3(0.0, 0.0, float(ramp_contact.get_meta("ramp_half_run", 1.85))))
+	var ramp_entry_height := float(instance.call("_get_active_ramp_ground_height", 0.0))
+	if absf(ramp_entry_height) > 0.02:
+		push_error("RUNNER_SMOKE_FAILED: ramp entry edge is not flush with the road")
+		quit(1)
+		return
+	skater.global_position = saved_skater_position
+	instance.call("_start_run")
+	ramp_contact_parent.queue_free()
+
+	# A completed air trick must release the landing gate and restore lane input.
+	instance.call("_request_jump")
+	instance.call("_request_trick")
+	for landing_frame in range(90):
+		instance.call("_update_jump_motion", 1.0 / 60.0)
+		instance.call("_update_trick", 1.0 / 60.0)
+		if not bool(instance.get("jump_active")) and not bool(instance.get("trick_active")):
+			break
+	instance.call("_update_skater_animation", 1.0 / 60.0)
+	if bool(instance.get("jump_active")) or bool(instance.get("trick_active")) or bool(skater.get("runner_trick_catch_locked")):
+		push_error("RUNNER_SMOKE_FAILED: trick landing left the skater or controls locked")
+		quit(1)
+		return
+	var lane_before_post_trick_input := int(instance.get("lane_index"))
+	instance.call("_move_lane", 1)
+	if int(instance.get("lane_index")) == lane_before_post_trick_input:
+		push_error("RUNNER_SMOKE_FAILED: lane input was not accepted after a completed trick landing")
 		quit(1)
 		return
 	instance.call("_start_run")
-	ramp_contact_parent.queue_free()
 
 	# Full-frame regression for the original ordinary Ollie. Run the actual
 	# runner update order so jump height, skater root, and visible rig all move.
