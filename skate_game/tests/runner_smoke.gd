@@ -1885,14 +1885,14 @@ func _run_runner_smoke() -> void:
 		push_error("RUNNER_SMOKE_FAILED: goofy head pose was not aimed back along the travel axis")
 		quit(1)
 		return
-	var left_arm_index := int(bone_indices["leftarm"])
-	var right_arm_index := int(bone_indices["rightarm"])
+	var goofy_left_arm_index := int(bone_indices["leftarm"])
+	var goofy_right_arm_index := int(bone_indices["rightarm"])
 	for stable_pose_frame in range(6):
 		skater.call("_apply_runner_animation_pose", 0.12)
-	var left_arm_before_stable := skeleton.get_bone_pose_rotation(left_arm_index)
-	var right_arm_before_stable := skeleton.get_bone_pose_rotation(right_arm_index)
+	var left_arm_before_stable := skeleton.get_bone_pose_rotation(goofy_left_arm_index)
+	var right_arm_before_stable := skeleton.get_bone_pose_rotation(goofy_right_arm_index)
 	skater.call("_apply_runner_animation_pose", 0.12)
-	if left_arm_before_stable.angle_to(skeleton.get_bone_pose_rotation(left_arm_index)) > 0.02 or right_arm_before_stable.angle_to(skeleton.get_bone_pose_rotation(right_arm_index)) > 0.02:
+	if left_arm_before_stable.angle_to(skeleton.get_bone_pose_rotation(goofy_left_arm_index)) > 0.02 or right_arm_before_stable.angle_to(skeleton.get_bone_pose_rotation(goofy_right_arm_index)) > 0.02:
 		push_error("RUNNER_SMOKE_FAILED: goofy arm targets oscillate instead of settling to stable mirrored poses")
 		quit(1)
 		return
