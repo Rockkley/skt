@@ -882,6 +882,11 @@ func _check_obstacles() -> void:
 				continue
 			if z < -trigger_range and not swept_ramp_entry:
 				continue
+			if swept_ramp_entry:
+				obstacle.set_meta("resolved", true)
+				if active_ramp == obstacle:
+					active_ramp = null
+				continue
 			if int(record.get("lane", 1)) != lane_index:
 				if active_ramp == obstacle:
 					active_ramp = null
