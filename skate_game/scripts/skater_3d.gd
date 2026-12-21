@@ -1248,7 +1248,7 @@ func apply_runner_customization(hoodie_color: Color, hair_color: Color, pants_co
 			continue
 		for surface_index in range(mesh_instance.mesh.get_surface_count()):
 			var cache_key := "runner_custom_source_material_%d" % surface_index
-			var source_material := mesh_instance.get_meta(cache_key, null) as StandardMaterial3D
+			var source_material: StandardMaterial3D = mesh_instance.get_meta(cache_key) as StandardMaterial3D if mesh_instance.has_meta(cache_key) else null
 			if source_material == null:
 				source_material = mesh_instance.get_active_material(surface_index) as StandardMaterial3D
 				if source_material == null:
