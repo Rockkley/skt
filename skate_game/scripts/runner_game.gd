@@ -503,6 +503,7 @@ func _request_trick(swipe_direction: int = 0) -> void:
 	if trick_active:
 		return
 
+	skater.call("begin_runner_trick_pose")
 	var trick: Dictionary
 	match swipe_direction:
 		-1:
