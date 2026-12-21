@@ -113,7 +113,6 @@ func _run_runner_smoke() -> void:
 		return
 	# Customization must safely handle meshes with no cached material metadata,
 	# and must apply all three requested tints to the imported modular outfit.
-	var skater_script := skater.get_script()
 	var tint_hoodie := Color(0.12, 0.72, 0.92, 1.0)
 	var tint_hair := Color(0.86, 0.24, 0.32, 1.0)
 	var tint_pants := Color(0.20, 0.82, 0.36, 1.0)
