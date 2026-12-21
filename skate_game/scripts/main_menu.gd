@@ -6,6 +6,7 @@ signal customization_requested
 signal exit_requested
 
 const INK := Color("#080d19")
+const ART_PATH := "res://assets/menu/neon_menu_art.webp"
 const WHITE := Color("#fff8f2")
 const PINK := Color("#ff3f83")
 const CYAN := Color("#38ead6")
@@ -22,38 +23,38 @@ func _ready() -> void:
 
 
 func _build_background() -> void:
-	# Keep the live 3D skatepark and skater visible behind the menu.
-	var scene_tint := ColorRect.new()
-	scene_tint.name = "SceneTint"
-	scene_tint.color = Color(0.018, 0.025, 0.055, 0.23)
-	scene_tint.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	scene_tint.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(scene_tint)
+	var artwork := TextureRect.new()
+	artwork.name = "MenuArtwork"
+	artwork.texture = load(ART_PATH) as Texture2D
+	if artwork.texture == null:
+		push_error("MAIN_MENU_FAILED: missing or unreadable artwork at " + ART_PATH)
+	artwork.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	artwork.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	artwork.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	artwork.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	artwork.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(artwork)
 
-	var bottom_shade := ColorRect.new()
-	bottom_shade.name = "BottomShade"
-	bottom_shade.anchor_left = 0.0
-	bottom_shade.anchor_right = 1.0
-	bottom_shade.anchor_top = 0.58
-	bottom_shade.anchor_bottom = 1.0
-	bottom_shade.color = Color(0.012, 0.018, 0.035, 0.38)
-	bottom_shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(bottom_shade)
-
+	var tint := ColorRect.new()
+	tint.name = "ArtworkTint"
+	tint.color = Color(0.012, 0.018, 0.04, 0.12)
+	tint.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	tint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(tint)
 
 func _build_brand() -> void:
 	var view := get_viewport_rect().size
 	var width := view.x
 	var height := view.y
-	var small_size := clampi(roundi(width * 0.018), 12, 17)
-	var logo_size := clampi(roundi(width * 0.115), 68, 106)
+	var logo_x := width * 0.535
+	var logo_w := width * 0.405
 
 	var overline := _make_label(
 		"BrandOverline",
-		"BUENOS AIRES   /   ARGENTINA       •       STREET CULTURE",
-		Vector2(width * 0.075, height * 0.028),
-		Vector2(width * 0.86, height * 0.032),
-		small_size,
+		"BUENOS AIRES   /   ARGENTINA",
+		Vector2(logo_x, height * 0.035),
+		Vector2(logo_w, height * 0.025),
+		clampi(roundi(width * 0.016), 12, 15),
 		CYAN
 	)
 	add_child(overline)
@@ -61,51 +62,50 @@ func _build_brand() -> void:
 	var neon := _make_label(
 		"NeonWord",
 		"NEON",
-		Vector2(width * 0.065, height * 0.060),
-		Vector2(width * 0.80, height * 0.095),
-		logo_size,
+		Vector2(logo_x - width * 0.012, height * 0.068),
+		Vector2(logo_w + width * 0.012, height * 0.062),
+		clampi(roundi(width * 0.087), 54, 78),
 		WHITE,
 		5
 	)
-	neon.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.58))
+	neon.add_theme_color_override("font_shadow_color", Color(0.015, 0.01, 0.035, 0.85))
 	neon.add_theme_constant_override("shadow_offset_x", 3)
-	neon.add_theme_constant_override("shadow_offset_y", 5)
+	neon.add_theme_constant_override("shadow_offset_y", 4)
 	add_child(neon)
 
 	var push := _make_label(
 		"PushWord",
 		"PUSH",
-		Vector2(width * 0.075, height * 0.137),
-		Vector2(width * 0.84, height * 0.103),
-		clampi(roundi(logo_size * 1.05), 72, 112),
+		Vector2(logo_x + width * 0.018, height * 0.135),
+		Vector2(logo_w, height * 0.068),
+		clampi(roundi(width * 0.093), 58, 84),
 		PINK,
 		5
 	)
-	push.rotation = -0.025
-	push.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.64))
+	push.rotation = -0.035
+	push.add_theme_color_override("font_shadow_color", Color(0.015, 0.01, 0.035, 0.9))
 	push.add_theme_constant_override("shadow_offset_x", 4)
-	push.add_theme_constant_override("shadow_offset_y", 6)
+	push.add_theme_constant_override("shadow_offset_y", 5)
 	add_child(push)
 
 	var tagline := _make_label(
 		"BrandTagline",
-		"SKATE ARCADE     •     OWN THE LINE. OWN THE CITY.",
-		Vector2(width * 0.082, height * 0.252),
-		Vector2(width * 0.82, height * 0.035),
-		clampi(roundi(width * 0.019), 13, 18),
+		"SKATE ARCADE   /   OWN THE LINE.",
+		Vector2(logo_x + width * 0.018, height * 0.215),
+		Vector2(logo_w, height * 0.032),
+		clampi(roundi(width * 0.016), 11, 15),
 		WHITE
 	)
 	add_child(tagline)
 
 	var slash := ColorRect.new()
 	slash.name = "BrandAccent"
-	slash.position = Vector2(width * 0.082, height * 0.291)
-	slash.size = Vector2(width * 0.22, maxf(4.0, height * 0.004))
+	slash.position = Vector2(logo_x + width * 0.018, height * 0.251)
+	slash.size = Vector2(logo_w * 0.65, maxf(4.0, height * 0.004))
 	slash.color = PINK
-	slash.rotation = -0.035
+	slash.rotation = -0.025
 	slash.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(slash)
-
 
 func _make_label(
 	node_name: String,
@@ -136,33 +136,33 @@ func _build_menu() -> void:
 	panel.name = "MenuPanel"
 	panel.anchor_left = 0.045
 	panel.anchor_right = 0.955
-	panel.anchor_top = 0.655
-	panel.anchor_bottom = 0.975
+	panel.anchor_top = 0.675
+	panel.anchor_bottom = 0.985
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 
 	var panel_style := StyleBoxFlat.new()
-	panel_style.bg_color = PANEL
-	panel_style.border_color = Color(1.0, 0.30, 0.53, 0.88)
+	panel_style.bg_color = Color(0.018, 0.027, 0.058, 0.93)
+	panel_style.border_color = Color(1.0, 0.25, 0.50, 0.94)
 	panel_style.set_border_width_all(2)
 	panel_style.set_corner_radius_all(20)
-	panel_style.shadow_color = Color(0.0, 0.0, 0.0, 0.48)
-	panel_style.shadow_size = 22
+	panel_style.shadow_color = Color(0.0, 0.0, 0.0, 0.52)
+	panel_style.shadow_size = 24
 	panel_style.shadow_offset = Vector2(0.0, 8.0)
-	panel_style.content_margin_left = clampf(view.x * 0.036, 20.0, 34.0)
-	panel_style.content_margin_right = clampf(view.x * 0.036, 20.0, 34.0)
-	panel_style.content_margin_top = clampf(view.y * 0.016, 18.0, 28.0)
-	panel_style.content_margin_bottom = clampf(view.y * 0.014, 16.0, 24.0)
+	panel_style.content_margin_left = clampf(view.x * 0.034, 20.0, 32.0)
+	panel_style.content_margin_right = clampf(view.x * 0.034, 20.0, 32.0)
+	panel_style.content_margin_top = clampf(view.y * 0.012, 16.0, 24.0)
+	panel_style.content_margin_bottom = clampf(view.y * 0.010, 14.0, 20.0)
 	panel.add_theme_stylebox_override("panel", panel_style)
 	add_child(panel)
 
 	var content := VBoxContainer.new()
 	content.name = "MenuContent"
-	content.add_theme_constant_override("separation", clampi(roundi(view.y * 0.009), 10, 15))
+	content.add_theme_constant_override("separation", clampi(roundi(view.y * 0.006), 7, 10))
 	panel.add_child(content)
 
 	var header := HBoxContainer.new()
 	header.name = "MenuHeader"
-	header.custom_minimum_size.y = 25.0
+	header.custom_minimum_size.y = 24.0
 	content.add_child(header)
 
 	var section := Label.new()
@@ -174,8 +174,8 @@ func _build_menu() -> void:
 	header.add_child(section)
 
 	var location := Label.new()
-	location.text = "BUENOS AIRES"
-	location.add_theme_font_size_override("font_size", clampi(roundi(view.x * 0.015), 10, 13))
+	location.text = "STREET MODE"
+	location.add_theme_font_size_override("font_size", clampi(roundi(view.x * 0.014), 10, 13))
 	location.add_theme_color_override("font_color", MUTED)
 	location.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	header.add_child(location)
@@ -186,31 +186,34 @@ func _build_menu() -> void:
 		"▶    START SESSION",
 		PINK,
 		WHITE,
-		clampf(view.y * 0.061, 84.0, 104.0),
-		clampi(roundi(view.x * 0.027), 20, 26),
+		clampf(view.y * 0.050, 74.0, 86.0),
+		clampi(roundi(view.x * 0.027), 20, 25),
 		func(): new_game_requested.emit(),
 		true
 	)
 
+	var secondary := HBoxContainer.new()
+	secondary.name = "SecondaryActions"
+	secondary.add_theme_constant_override("separation", 10)
+	content.add_child(secondary)
 	_make_button(
-		content,
+		secondary,
 		"LeaderboardButton",
 		"LEADERBOARD",
-		Color("#4b6078"),
+		Color("#ff4d91"),
 		WHITE,
-		clampf(view.y * 0.047, 64.0, 78.0),
-		clampi(roundi(view.x * 0.021), 16, 20),
+		clampf(view.y * 0.043, 60.0, 70.0),
+		clampi(roundi(view.x * 0.018), 13, 17),
 		func(): leaderboard_requested.emit()
 	)
-
 	_make_button(
-		content,
+		secondary,
 		"CustomizationButton",
 		"CUSTOMIZATION",
-		Color("#4b6078"),
+		Color("#62728e"),
 		WHITE,
-		clampf(view.y * 0.047, 64.0, 78.0),
-		clampi(roundi(view.x * 0.021), 16, 20),
+		clampf(view.y * 0.043, 60.0, 70.0),
+		clampi(roundi(view.x * 0.018), 13, 17),
 		func(): customization_requested.emit()
 	)
 
@@ -218,10 +221,10 @@ func _build_menu() -> void:
 		content,
 		"ExitButton",
 		"EXIT",
-		Color("#8d4968"),
+		Color("#7b5572"),
 		MUTED,
-		clampf(view.y * 0.034, 48.0, 58.0),
-		clampi(roundi(view.x * 0.019), 14, 18),
+		clampf(view.y * 0.033, 46.0, 54.0),
+		clampi(roundi(view.x * 0.017), 12, 15),
 		func(): exit_requested.emit()
 	)
 
@@ -229,14 +232,13 @@ func _build_menu() -> void:
 	footer.name = "MenuFooter"
 	footer.text = "OLLIE     /     FLIP     /     GRIND"
 	footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	footer.custom_minimum_size.y = 18.0
-	footer.add_theme_font_size_override("font_size", clampi(roundi(view.x * 0.014), 10, 12))
-	footer.add_theme_color_override("font_color", Color("#8e9baa"))
+	footer.custom_minimum_size.y = 15.0
+	footer.add_theme_font_size_override("font_size", clampi(roundi(view.x * 0.013), 9, 11))
+	footer.add_theme_color_override("font_color", Color("#9ba8bc"))
 	content.add_child(footer)
 
-
 func _make_button(
-	parent: VBoxContainer,
+	parent: Container,
 	node_name: String,
 	caption: String,
 	accent: Color,
