@@ -29,7 +29,7 @@ func _initialize() -> void:
 		return
 	var android_version := str(export_config.get_value("preset.0.options", "version/name", ""))
 	var android_code := int(export_config.get_value("preset.0.options", "version/code", 0))
-	if android_version != app_version or android_code != 28:
+	if android_version != app_version or android_code != 29:
 		push_error("SCRIPT_PARSE_SMOKE_FAILED: Android package version mismatch: %s (%d)" % [android_version, android_code])
 		quit(1)
 		return
