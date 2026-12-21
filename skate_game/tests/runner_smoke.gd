@@ -1252,6 +1252,7 @@ func _run_runner_smoke() -> void:
 		push_error("RUNNER_SMOKE_FAILED: skater visual missing for body-spin validation")
 		quit(1)
 		return
+	skater.call("begin_runner_trick_pose")
 	skater.set("trick_active", true)
 	skater.set("trick_duration", 1.0)
 	skater.set("trick_clock", 0.40)
@@ -1263,26 +1264,32 @@ func _run_runner_smoke() -> void:
 		quit(1)
 		return
 	skater.set("trick_clock", 1.0)
-	skater.call("_apply_air_trick_pose")	skater.call("finish_runner_trick")	
+	skater.call("_apply_air_trick_pose")
+	skater.call("finish_runner_trick")
 	var backside_end_yaw := wrapf(base_stance_yaw + PI, -PI, PI)
 	if absf(wrapf(trick_visual.rotation.y - backside_end_yaw, -PI, PI)) > 0.04:
 		push_error("RUNNER_SMOKE_FAILED: backside 180 rider body did not finish at the completed half-turn")
 		quit(1)
 		return
+	# Start the next trick from the current fakie-facing orientation.
+	skater.call("begin_runner_trick_pose")
 	skater.set("trick_spin", 2.0)
 	skater.set("trick_clock", 0.40)
-	skater.call("_apply_air_trick_pose")	
-	if absf(wrapf(trick_visual.rotation.y - backside_end_yaw, -PI, PI)) > 0.04:
-		push_error("RUNNER_SMOKE_FAILED: 360 Ollie rider body did not reach the half-turn at mid-flight")
+	skater.call("_apply_air_trick_pose")
+	if absf(wrapf(trick_visual.rotation.y - base_stance_yaw, -PI, PI)) > 0.04:
+		push_error("RUNNER_SMOKE_FAILED: chained 360 Ollie did not rotate from the current fakie orientation")
 		quit(1)
 		return
 	skater.set("trick_clock", 1.0)
-	skater.call("_apply_air_trick_pose")	skater.call("finish_runner_trick")
-	if absf(wrapf(trick_visual.rotation.y - base_stance_yaw, -PI, PI)) > 0.04:
-		push_error("RUNNER_SMOKE_FAILED: 360 Ollie rider body did not return to its starting orientation")
+	skater.call("_apply_air_trick_pose")
+	skater.call("finish_runner_trick")
+	if absf(wrapf(trick_visual.rotation.y - backside_end_yaw, -PI, PI)) > 0.04:
+		push_error("RUNNER_SMOKE_FAILED: chained 360 Ollie did not return to its fakie starting orientation")
 		quit(1)
 		return
-	skater.call("cancel_runner_trick_pose")	skater.set("trick_active", false)	skater.set("trick_spin", 0.0)
+	skater.call("cancel_runner_trick_pose")
+	skater.set("trick_active", false)
+	skater.set("trick_spin", 0.0)
 
 	var directions := [
 		{"delta": Vector2(-80.0, 0.0), "name": "POP SHOVE-IT"},
