@@ -404,16 +404,17 @@ func _add_stair_alternative(root: Node3D, marker: Node3D, carrier: Node3D, lane_
 	if kind == "ramp":
 		var ramp := Node3D.new()
 		ramp.name = "StairAssistRamp"
-		# The kicker sits immediately before the stair lip in one lane.
-		ramp.position = Vector3(lane_x, 0.16, STAIR_ENTRY_EDGE_Z + 0.80)
+		# The stair alternative starts flush with the upper street and rises
+		# gently to a low 0.24 m kicker instead of a raised rectangular block.
+		ramp.position = Vector3(lane_x, 0.0, STAIR_ENTRY_EDGE_Z + 0.80)
 		root.add_child(ramp)
 		var ramp_surface := _mat(Color("#2d8e91"), 0.62, 0.04)
 		var ramp_edge := _mat(Color("#e6b25d"), 0.52, 0.06)
-		_box(ramp, Vector3(2.18, 0.34, 1.78), Vector3.ZERO, ramp_surface, Vector3(0.22, 0.0, 0.0))
-		_box(ramp, Vector3(2.22, 0.055, 0.10), Vector3(0.0, 0.17, -0.78), ramp_edge, Vector3(0.22, 0.0, 0.0))
-		for stripe in range(4):
-			_box(ramp, Vector3(2.00, 0.018, 0.035), Vector3(0.0, 0.19, -0.54 + float(stripe) * 0.34), metal)
-		_add_static_obstacle_collision(ramp, true)
+		_build_rideable_ramp_mesh(ramp, 1.03, 0.89, 0.24, ramp_surface)
+		_box(ramp, Vector3(1.90, 0.025, 0.075), Vector3(0.0, 0.255, 0.0), ramp_edge)
+		ramp.set_meta("ramp_rise", 0.24)
+		ramp.set_meta("ramp_half_run", 0.89)
+		ramp.set_meta("ramp_half_width", 1.03)
 		ramp.set_meta("resolved", false)
 		ramp.set_meta("lane", lane_index)
 		obstacle_records.append({"node": ramp, "chunk": carrier, "lane": lane_index, "kind": "stair_ramp"})
@@ -1770,6 +1771,54 @@ func _build_wave_set(parent: Node3D, challenge: float, seed_index: int) -> void:
 	for wave in range(3):
 		_build_wave_entry(parent, challenge, wave, used_lanes)
 
+func _build_rideable_ramp_mesh(
+	parent: Node3D,
+	half_width: float,
+	half_run: float,
+	rise: float,
+	material: Material
+) -> MeshInstance3D:
+	# A low, symmetric roller: both ends meet the road at y=0, with a
+	# gradual rise to a 0.36 m crown and a matching downslope.
+	var a := Vector3(-half_width, 0.0, half_run)
+	var b := Vector3(half_width, 0.0, half_run)
+	var c := Vector3(-half_width, rise, 0.0)
+	var d := Vector3(half_width, rise, 0.0)
+	var e := Vector3(-half_width, 0.0, -half_run)
+	var f := Vector3(half_width, 0.0, -half_run)
+	var a0 := Vector3(-half_width, -0.12, half_run)
+	var b0 := Vector3(half_width, -0.12, half_run)
+	var e0 := Vector3(-half_width, -0.12, -half_run)
+	var f0 := Vector3(half_width, -0.12, -half_run)
+
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var triangles: Array[Vector3] = [
+		# Ride surface: uphill and downhill planes.
+		a, b, d, a, d, c,
+		c, d, f, c, f, e,
+		# Left and right solid sides.
+		a, c, e, a, e, e0, a, e0, a0,
+		b, f, d, b, f0, f, b, b0, f0,
+		# Entry and exit end caps.
+		a, a0, b0, a, b0, b,
+		e, f, f0, e, f0, e0,
+		# Flat underside, slightly below road level.
+		a0, e0, f0, a0, f0, b0
+	]
+	for vertex in triangles:
+		surface.add_vertex(vertex)
+	surface.generate_normals()
+	var ramp_mesh := surface.commit()
+	ramp_mesh.surface_set_material(0, material)
+	var ramp_visual := MeshInstance3D.new()
+	ramp_visual.name = "RideableRampSurface"
+	ramp_visual.mesh = ramp_mesh
+	ramp_visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	parent.add_child(ramp_visual)
+	return ramp_visual
+
+
 func _build_wave_entry(parent: Node3D, challenge: float, wave: int, used_lanes: Array[int]) -> void:
 	var lane := rng.randi_range(0, 2)
 	var attempts := 0
@@ -1865,34 +1914,23 @@ func _add_obstacle(parent: Node3D, lane: int, z: float, kind: String) -> void:
 		"bench":
 			_build_bench_model(root, 1.92)
 		"ramp":
-			var approach_yaw := deg_to_rad(rng.randf_range(13.0, 18.0)) * (-1.0 if rng.randf() < 0.5 else 1.0)
+			var approach_yaw := deg_to_rad(rng.randf_range(5.0, 8.0)) * (-1.0 if rng.randf() < 0.5 else 1.0)
 			root.rotation.y = approach_yaw
 			root.set_meta("ramp_approach_yaw", approach_yaw)
-			root.set_meta("approach_trigger_range", 2.35)
-			var variant := rng.randi_range(0, 2)
-			var ramp_height: float = [0.72, 0.84, 0.42][variant]
-			root.set_meta("ramp_height", ramp_height)
-			var ramp_color: Material = [teal, coral, violet][variant]
-			match variant:
-				0:
-					_box(root, Vector3(2.85, 0.72, 2.8), Vector3(0.0, 0.34, -0.22), ramp_color, Vector3(0.28, 0.0, 0.0))
-					_box(root, Vector3(2.78, 0.08, 2.55), Vector3(0.0, 0.70, -0.42), gold, Vector3(0.28, 0.0, 0.0))
-					for side in [-1.0, 1.0]:
-						_box(root, Vector3(0.15, 0.78, 2.65), Vector3(side * 1.40, 0.33, -0.22), metal, Vector3(0.28, 0.0, 0.0))
-					_cylinder(root, 0.07, 2.52, Vector3(0.0, 0.79, -1.55), metal, Vector3(PI * 0.5, 0.0, 0.0))
-				1:
-					# DIY plywood plank laid over two fallen waste bins.
-					_cylinder(root, 0.34, 0.84, Vector3(-0.48, 0.42, 0.22), metal)
-					_cylinder(root, 0.34, 0.84, Vector3(0.48, 0.42, 0.22), metal)
-					_box(root, Vector3(2.65, 0.16, 2.85), Vector3(0.0, 0.74, -0.12), brick, Vector3(0.20, 0.0, 0.0))
-					_box(root, Vector3(2.50, 0.025, 2.62), Vector3(0.0, 0.84, -0.22), gold, Vector3(0.20, 0.0, 0.0))
-					for stripe in range(6):
-						_box(root, Vector3(2.30, 0.016, 0.035), Vector3(0.0, 0.86, -1.20 + float(stripe) * 0.39), metal)
-				_:
-					_box(root, Vector3(2.85, 0.42, 1.85), Vector3(0.0, 0.20, -0.10), ramp_color, Vector3(0.34, 0.0, 0.0))
-					_box(root, Vector3(2.78, 0.08, 1.56), Vector3(0.0, 0.43, -0.28), gold, Vector3(0.34, 0.0, 0.0))
-					for rib_index in range(5):
-						_box(root, Vector3(2.10, 0.025, 0.035), Vector3(0.0, 0.49, -0.85 + float(rib_index) * 0.32), metal)
+			root.set_meta("approach_trigger_range", 2.45)
+			# A rideable roller with flush entry/exit edges and a 0.36 m crown.
+			# The previous rotated boxes had elevated leading edges (0.3–0.8 m)
+			# and behaved like walls rather than skateable transitions.
+			var ramp_rise := 0.36
+			var ramp_half_run := 1.85
+			var ramp_half_width := 1.30
+			root.set_meta("ramp_rise", ramp_rise)
+			root.set_meta("ramp_half_run", ramp_half_run)
+			root.set_meta("ramp_half_width", ramp_half_width)
+			var ramp_variant := rng.randi_range(0, 2)
+			var ramp_color: Material = [teal, coral, violet][ramp_variant]
+			_build_rideable_ramp_mesh(root, ramp_half_width, ramp_half_run, ramp_rise, ramp_color)
+			_box(root, Vector3(2.22, 0.025, 0.055), Vector3(0.0, ramp_rise + 0.012, 0.0), gold)
 		"pedestrian", "rolling_stroller":
 			record_lane = -1
 			# Both props enter from one randomly selected edge and travel straight
@@ -1949,8 +1987,8 @@ func _add_obstacle(parent: Node3D, lane: int, z: float, kind: String) -> void:
 	root.set_meta("resolved", false)
 	if kind in ["pedestrian", "rolling_stroller"]:
 		last_social_spawn_distance = distance_travelled
-	else:
-		_add_static_obstacle_collision(root, kind in ["ramp", "rail"])
+	elif kind != "ramp":
+		_add_static_obstacle_collision(root, kind == "rail")
 	root.set_meta("runner_previous_z", root.global_position.z)
 	obstacle_records.append({"node": root, "chunk": parent.get_parent(), "lane": record_lane, "kind": kind})
 
