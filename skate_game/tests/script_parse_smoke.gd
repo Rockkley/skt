@@ -17,7 +17,7 @@ const SCRIPTS := [
 
 func _initialize() -> void:
 	var app_version := str(ProjectSettings.get_setting("application/config/version", ""))
-	if app_version != "0.8.1":
+	if app_version != "0.8.2":
 		push_error("SCRIPT_PARSE_SMOKE_FAILED: project version is not 0.7.9: " + app_version)
 		quit(1)
 		return
