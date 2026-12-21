@@ -111,6 +111,33 @@ func _run_runner_smoke() -> void:
 		push_error("RUNNER_SMOKE_FAILED: grounded push clock did not advance at the authored cadence")
 		quit(1)
 		return
+	# Customization must safely handle meshes with no cached material metadata,
+	# and must apply all three requested tints to the imported modular outfit.
+	var skater_script := skater.get_script()
+	var tint_hoodie := Color(0.12, 0.72, 0.92, 1.0)
+	var tint_hair := Color(0.86, 0.24, 0.32, 1.0)
+	var tint_pants := Color(0.20, 0.82, 0.36, 1.0)
+	skater.call("apply_runner_customization", tint_hoodie, tint_hair, tint_pants, false)
+	for expected in [
+		{"node":"skateboarder_tee","tint":tint_hoodie},
+		{"node":"skateboarder_hair","tint":tint_hair},
+		{"node":"skateboarder_beanie","tint":tint_hair},
+		{"node":"skateboarder_shorts","tint":tint_pants}
+	]:
+		var tint_mesh := skater.find_child(str(expected["node"]), true, false) as MeshInstance3D
+		if tint_mesh == null:
+			push_error("RUNNER_SMOKE_FAILED: customization mesh is missing: " + str(expected["node"]))
+			quit(1)
+			return
+		var tint_applied := false
+		for surface_index in range(tint_mesh.mesh.get_surface_count()):
+			var override_material := tint_mesh.get_surface_override_material(surface_index) as StandardMaterial3D
+			if override_material != null and override_material.albedo_color.is_equal_approx(expected["tint"]):
+				tint_applied = true
+		if not tint_applied:
+			push_error("RUNNER_SMOKE_FAILED: requested customization tint was not applied to " + str(expected["node"]))
+			quit(1)
+			return
 	var hud := instance.get("hud_root") as Control
 	var main_menu := instance.get("main_menu") as Control
 	if main_menu == null or not main_menu.has_signal("new_game_requested") or not main_menu.has_signal("leaderboard_requested") or not main_menu.has_signal("customization_requested") or not main_menu.has_signal("exit_requested") or main_menu.find_children("*", "Button", true, false).size() != 4:
