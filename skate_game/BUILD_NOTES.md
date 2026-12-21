@@ -96,3 +96,13 @@ Android package version: 0.7.3 (version code 20).
 - Regression coverage includes blocked ramp contact, speed-dependent stair travel, and continuous/chained rider body yaw.
 
 Android package version: 0.8.1 (version code 28).
+
+
+## NEON PUSH 0.8.2 — trick landing recovery and rideable ramps
+- Fixed the trick-landing state cycle: reaching the jump endpoint now counts as the catch event, the trick commits, and the next grounded update releases the catch pose and restores controls.
+- Added a regression test that completes an air trick, verifies jump/trick/catch locks are cleared, then confirms lane input is accepted immediately after landing.
+- Rebuilt standard ramps as low symmetrical rideable rollers with flush road-level entry/exit edges, 0.36 m maximum rise, and 3.70 m total run. The skater's ground height follows the ramp profile; ordinary contact no longer triggers obstacle damage or an automatic jump.
+- Rebuilt the stair-assist kicker as a 0.24 m low-profile ramp and removed its raised block collider; preserving stair descent height handling.
+- Added regression checks for ramp mesh/collider setup, riding during post-grind lock, ramp crown/entry height, and swept-window handling.
+
+Android package version: 0.8.2 (version code 29).
