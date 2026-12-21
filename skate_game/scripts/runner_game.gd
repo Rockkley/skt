@@ -15,9 +15,8 @@ const PUSH_ACCELERATION := 1.85
 const ROLLING_DRAG := 0.075
 const JUMP_DURATION := 0.72
 const JUMP_HEIGHT := 0.94
-const SUPER_JUMP_TRAVERSE_DISTANCE := 5.76
 const SUPER_JUMP_MIN_FLIGHT_DURATION := 0.30
-const SUPER_JUMP_MAX_FLIGHT_DURATION := 0.54
+const SUPER_JUMP_MAX_FLIGHT_DURATION := 0.74
 const GRIND_RAIL_HALF_LENGTH := 2.0
 const GRIND_TRIGGER_RANGE := 1.90
 const GRIND_ENTRY_MIN_HEIGHT := 0.16
@@ -449,8 +448,9 @@ func _move_lane(direction: int) -> void:
 		_set_message("NICE LINE", 0.35)
 
 func _get_super_jump_flight_duration() -> float:
-	# Keep the airborne arc within the 5.76 m staircase run, including preload travel.
-	var total_traverse_time := SUPER_JUMP_TRAVERSE_DISTANCE / maxf(scroll_speed, BASE_SPEED)
+	# Flight includes the treads and a short run-out on the lower road.
+	var traverse_distance := float(world.call("get_stair_jump_traverse_distance"))
+	var total_traverse_time := traverse_distance / maxf(scroll_speed, BASE_SPEED)
 	return clampf(total_traverse_time - OLLIE_PRELOAD_DURATION, SUPER_JUMP_MIN_FLIGHT_DURATION, SUPER_JUMP_MAX_FLIGHT_DURATION)
 
 
@@ -606,7 +606,8 @@ func _update_jump_motion(delta: float) -> void:
 	else:
 		jump_height = 0.0
 
-	ground_height_offset = float(world.call("get_super_jump_ground_height"))
+	var airborne_stair_ollie := jump_active and active_traversal_kind == "stairs"
+	ground_height_offset = float(world.call("get_super_jump_ground_height", airborne_stair_ollie))
 	var total_skater_y := ground_height_offset + jump_height
 	var vertical_velocity := (total_skater_y - previous_skater_y) / maxf(delta, 0.001)
 	skater.position.y = total_skater_y
@@ -855,10 +856,11 @@ func _check_obstacles() -> void:
 			if z < -trigger_range or int(record.get("lane", 1)) != lane_index:
 				continue
 			obstacle.set_meta("resolved", true)
-			if not jump_active and grind_timer <= 0.0:
+			if not jump_active and grind_timer <= 0.0 and grind_exit_timer <= 0.0:
 				active_ramp_yaw = float(obstacle.get_meta("ramp_approach_yaw", 0.24))
 				ramp_approach_clock = RAMP_APPROACH_DURATION
-				_request_jump()
+				var ramp_launch_height := float(obstacle.get_meta("ramp_launch_height", 0.20))
+				_request_jump(false, ramp_launch_height)
 				if jump_active:
 					score += 80
 					_set_message("ANGLED RAMP OLLIE  +80", 0.9)
@@ -1110,7 +1112,7 @@ func _build_ui() -> void:
 
 	pause_overlay = _build_overlay(
 		"PAUSED", "Take a breath. Your run is waiting.", "RESUME",
-		Callable(self, "_resume_run"), viewport, "RESTART", Callable(self, "_start_run")
+		Callable(self, "_resume_run"), viewport, "RESTART LEVEL", Callable(self, "_start_run")
 	)
 	game_over_overlay = _build_overlay(
 		"SESSION WIPED", "Your score: 0", "RESTART",

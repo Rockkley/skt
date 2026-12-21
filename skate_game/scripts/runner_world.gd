@@ -23,6 +23,7 @@ const STAIR_CONTACT_AFTER_LIP := 0.30
 const STAIR_DROP_HEIGHT := STAIR_STEP_HEIGHT * float(STAIR_STEP_COUNT)
 const STAIR_ORIGIN_REBASE_INTERVAL := 2
 const STAIR_CLEARANCE_AFTER_LAST_STEP := 0.65
+const STAIR_JUMP_RUNOUT_DISTANCE := 1.35
 
 var chunks: Array[Node3D] = []
 var obstacle_records: Array[Dictionary] = []
@@ -576,7 +577,11 @@ func begin_super_jump_descent(marker: Node3D) -> bool:
 func get_player_ground_height() -> float:
 	return -float(current_terrain_level - terrain_origin_level) * STAIR_DROP_HEIGHT
 
-func get_super_jump_ground_height() -> float:
+func get_stair_jump_traverse_distance() -> float:
+	return STAIR_RUN_LENGTH + STAIR_JUMP_RUNOUT_DISTANCE
+
+
+func get_super_jump_ground_height(airborne_stair_ollie: bool = false) -> float:
 	var base_height := get_player_ground_height()
 	if super_jump_pending and is_instance_valid(super_jump_root) and str(super_jump_root.get_meta("feature_type", "stairs")) == "pit":
 		return base_height
@@ -589,6 +594,22 @@ func get_super_jump_ground_height() -> float:
 	var stair_length := float(super_jump_root.get_meta("stair_run_length", STAIR_RUN_LENGTH))
 	var lower_y := float(super_jump_root.get_meta("stair_exit_height", -STAIR_DROP_HEIGHT))
 	var bottom_z := float(super_jump_root.get_meta("stair_bottom_z", entry_z - stair_length))
+
+	if airborne_stair_ollie:
+		# Hold the upper-road plane while the board travels over the treads.
+		# Begin the descent only after the last tread, using a dedicated run-out.
+		var travelled := entry_z - local_player_z
+		if travelled <= stair_length:
+			return base_height
+		var runout_progress := clampf(
+			(travelled - stair_length) / maxf(STAIR_JUMP_RUNOUT_DISTANCE, 0.001),
+			0.0,
+			1.0
+		)
+		if runout_progress < 1.0:
+			return base_height + lower_y * smoothstep(0.0, 1.0, runout_progress)
+		_commit_stair_drop()
+		return get_player_ground_height()
 
 	if local_player_z >= entry_z:
 		return base_height
@@ -1770,6 +1791,53 @@ func _build_wave_set(parent: Node3D, challenge: float, seed_index: int) -> void:
 		_build_wave_entry(parent, challenge, wave, used_lanes)
 
 
+func _build_grounded_ramp_wedge(
+	parent: Node3D,
+	width: float,
+	length: float,
+	rise: float,
+	material: Material
+) -> MeshInstance3D:
+	var half_width := width * 0.5
+	var half_length := length * 0.5
+	# Entry is flush with the road. The far edge rises to the kicker crown.
+	# The underside is flat and slightly below the road to prevent z-fighting.
+	var a := Vector3(-half_width, 0.0, half_length)
+	var b := Vector3(half_width, 0.0, half_length)
+	var c := Vector3(-half_width, rise, -half_length)
+	var d := Vector3(half_width, rise, -half_length)
+	var a0 := Vector3(-half_width, -0.12, half_length)
+	var b0 := Vector3(half_width, -0.12, half_length)
+	var c0 := Vector3(-half_width, -0.12, -half_length)
+	var d0 := Vector3(half_width, -0.12, -half_length)
+
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var triangles: Array[Vector3] = [
+		# Continuous ride surface.
+		a, b, d, a, d, c,
+		# Left and right solid side walls.
+		a, c, c0, a, c0, a0,
+		b, d, d0, b, d0, b0,
+		# Entry and exit end caps.
+		a, a0, b0, a, b0, b,
+		c, d, d0, c, d0, c0,
+		# Flat underside.
+		a0, b0, d0, a0, d0, c0
+	]
+	for vertex in triangles:
+		surface.add_vertex(vertex)
+	surface.generate_normals()
+	var mesh_value := surface.commit()
+	mesh_value.surface_set_material(0, material)
+	var visual := MeshInstance3D.new()
+	visual.name = "GroundedRampWedge"
+	visual.mesh = mesh_value
+	visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	parent.add_child(visual)
+	return visual
+
+
 func _build_wave_entry(parent: Node3D, challenge: float, wave: int, used_lanes: Array[int]) -> void:
 	var lane := rng.randi_range(0, 2)
 	var attempts := 0
@@ -1868,29 +1936,54 @@ func _add_obstacle(parent: Node3D, lane: int, z: float, kind: String) -> void:
 			var approach_yaw := deg_to_rad(rng.randf_range(13.0, 18.0)) * (-1.0 if rng.randf() < 0.5 else 1.0)
 			root.rotation.y = approach_yaw
 			root.set_meta("ramp_approach_yaw", approach_yaw)
-			root.set_meta("approach_trigger_range", 2.35)
+			# Trigger early enough for the full Ollie preload before the entry lip.
+			root.set_meta("approach_trigger_range", 3.20)
+			root.set_meta("ramp_launch_height", 0.20)
+			root.set_meta("ramp_grounded", true)
 			var variant := rng.randi_range(0, 2)
+			root.set_meta("ramp_variant", variant)
 			var ramp_color: Material = [teal, coral, violet][variant]
+			var ramp_width := 2.85
+			var ramp_length := 2.80
+			var ramp_rise := 0.64
+			var ramp_material: Material = ramp_color
 			match variant:
 				0:
-					_box(root, Vector3(2.85, 0.72, 2.8), Vector3(0.0, 0.34, -0.22), ramp_color, Vector3(0.28, 0.0, 0.0))
-					_box(root, Vector3(2.78, 0.08, 2.55), Vector3(0.0, 0.70, -0.42), gold, Vector3(0.28, 0.0, 0.0))
+					# Street kicker with solid side walls and metal coping.
+					_build_grounded_ramp_wedge(root, ramp_width, ramp_length, ramp_rise, ramp_material)
+					var angle := atan2(ramp_rise, ramp_length)
 					for side in [-1.0, 1.0]:
-						_box(root, Vector3(0.15, 0.78, 2.65), Vector3(side * 1.40, 0.33, -0.22), metal, Vector3(0.28, 0.0, 0.0))
-					_cylinder(root, 0.07, 2.52, Vector3(0.0, 0.79, -1.55), metal, Vector3(PI * 0.5, 0.0, 0.0))
+						_box(root, Vector3(0.11, 0.12, ramp_length * 0.88), Vector3(side * 1.34, ramp_rise * 0.5 + 0.075, 0.0), metal, Vector3(angle, 0.0, 0.0))
+					_box(root, Vector3(2.55, 0.05, 0.09), Vector3(0.0, ramp_rise + 0.025, -ramp_length * 0.5 + 0.015), gold)
+					_cylinder(root, 0.065, 2.50, Vector3(0.0, ramp_rise + 0.07, -ramp_length * 0.5 + 0.08), metal, Vector3(PI * 0.5, 0.0, 0.0))
 				1:
-					# DIY plywood plank laid over two fallen waste bins.
-					_cylinder(root, 0.34, 0.84, Vector3(-0.48, 0.42, 0.22), metal)
-					_cylinder(root, 0.34, 0.84, Vector3(0.48, 0.42, 0.22), metal)
-					_box(root, Vector3(2.65, 0.16, 2.85), Vector3(0.0, 0.74, -0.12), brick, Vector3(0.20, 0.0, 0.0))
-					_box(root, Vector3(2.50, 0.025, 2.62), Vector3(0.0, 0.84, -0.22), gold, Vector3(0.20, 0.0, 0.0))
+					# DIY plywood kicker. Grip/metal ribs follow the actual wedge plane.
+					ramp_width = 2.65
+					ramp_length = 2.85
+					ramp_rise = 0.52
+					_build_grounded_ramp_wedge(root, ramp_width, ramp_length, ramp_rise, brick)
+					var wood_angle := atan2(ramp_rise, ramp_length)
 					for stripe in range(6):
-						_box(root, Vector3(2.30, 0.016, 0.035), Vector3(0.0, 0.86, -1.20 + float(stripe) * 0.39), metal)
+						var stripe_z := -1.15 + float(stripe) * 0.40
+						var surface_t := clampf((ramp_length * 0.5 - stripe_z) / ramp_length, 0.0, 1.0)
+						var stripe_y := ramp_rise * surface_t + 0.012
+						_box(root, Vector3(2.28, 0.018, 0.035), Vector3(0.0, stripe_y, stripe_z), metal, Vector3(wood_angle, 0.0, 0.0))
+					_box(root, Vector3(2.48, 0.035, 0.07), Vector3(0.0, ramp_rise + 0.018, -ramp_length * 0.5 + 0.015), gold)
 				_:
-					_box(root, Vector3(2.85, 0.42, 1.85), Vector3(0.0, 0.20, -0.10), ramp_color, Vector3(0.34, 0.0, 0.0))
-					_box(root, Vector3(2.78, 0.08, 1.56), Vector3(0.0, 0.43, -0.28), gold, Vector3(0.34, 0.0, 0.0))
+					# Compact steep kicker with a road-flush entry edge.
+					ramp_width = 2.85
+					ramp_length = 1.85
+					ramp_rise = 0.40
+					_build_grounded_ramp_wedge(root, ramp_width, ramp_length, ramp_rise, ramp_material)
+					var kicker_angle := atan2(ramp_rise, ramp_length)
+					_box(root, Vector3(2.54, 0.045, 0.075), Vector3(0.0, ramp_rise + 0.022, -ramp_length * 0.5 + 0.015), gold)
 					for rib_index in range(5):
-						_box(root, Vector3(2.10, 0.025, 0.035), Vector3(0.0, 0.49, -0.85 + float(rib_index) * 0.32), metal)
+						var rib_z := -0.72 + float(rib_index) * 0.34
+						var rib_t := clampf((ramp_length * 0.5 - rib_z) / ramp_length, 0.0, 1.0)
+						_box(root, Vector3(2.16, 0.014, 0.028), Vector3(0.0, ramp_rise * rib_t + 0.012, rib_z), metal, Vector3(kicker_angle, 0.0, 0.0))
+			root.set_meta("ramp_width", ramp_width)
+			root.set_meta("ramp_length", ramp_length)
+			root.set_meta("ramp_rise", ramp_rise)
 		"pedestrian", "rolling_stroller":
 			record_lane = -1
 			# Both props enter from one randomly selected edge and travel straight

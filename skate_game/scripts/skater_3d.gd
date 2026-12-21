@@ -399,7 +399,10 @@ func _retarget_authored_bone(source_name: String, target_name: String, weight: f
 	var source_index := authored_animation_skeleton.find_bone(source_name)
 	if source_index < 0 or not hero_bones.has(target_name):
 		return
-	var target_index := int(hero_bones[target_name])
+	var mapped_target_name := _get_stance_mapped_bone_name(target_name)
+	if not hero_bones.has(mapped_target_name):
+		return
+	var target_index := int(hero_bones[mapped_target_name])
 	var source_parent := authored_animation_skeleton.get_bone_parent(source_index)
 	var target_parent := hero_skeleton.get_bone_parent(target_index)
 	var source_parent_rest := Transform3D.IDENTITY
@@ -416,6 +419,7 @@ func _retarget_authored_bone(source_name: String, target_name: String, weight: f
 	var post_basis := source_rest.basis.inverse() * source_parent_rest.basis.inverse() * target_parent_rest.basis * target_rest.basis
 	var extracted_basis := pre_basis * authored_animation_skeleton.get_bone_pose(source_index).basis * post_basis
 	var pose_rotation := Quaternion.IDENTITY.slerp(extracted_basis.get_rotation_quaternion(), clampf(weight, 0.0, 1.0))
+	pose_rotation = _apply_goofy_head_look(target_name, pose_rotation, target_index)
 	hero_skeleton.set_bone_pose_rotation(target_index, pose_rotation)
 
 func _blend_authored_bone_pose(source_name: String, target_name: String, weight: float) -> void:
@@ -426,7 +430,10 @@ func _blend_authored_bone_pose(source_name: String, target_name: String, weight:
 	var source_index := authored_animation_skeleton.find_bone(source_name)
 	if source_index < 0:
 		return
-	var target_index := int(hero_bones[target_name])
+	var mapped_target_name := _get_stance_mapped_bone_name(target_name)
+	if not hero_bones.has(mapped_target_name):
+		return
+	var target_index := int(hero_bones[mapped_target_name])
 	var source_parent := authored_animation_skeleton.get_bone_parent(source_index)
 	var target_parent := hero_skeleton.get_bone_parent(target_index)
 	var source_parent_rest := Transform3D.IDENTITY
@@ -440,7 +447,7 @@ func _blend_authored_bone_pose(source_name: String, target_name: String, weight:
 	var pre_basis := target_parent_rest.basis.inverse() * source_parent_rest.basis
 	var post_basis := source_rest.basis.inverse() * source_parent_rest.basis.inverse() * target_parent_rest.basis * target_rest.basis
 	var extracted_basis := pre_basis * authored_animation_skeleton.get_bone_pose(source_index).basis * post_basis
-	var authored_rotation := extracted_basis.get_rotation_quaternion()
+	var authored_rotation := _apply_goofy_head_look(target_name, extracted_basis.get_rotation_quaternion(), target_index)
 	var current_rotation := hero_skeleton.get_bone_pose_rotation(target_index)
 	hero_skeleton.set_bone_pose_rotation(target_index, current_rotation.slerp(authored_rotation, clampf(weight, 0.0, 1.0)))
 
@@ -682,9 +689,10 @@ func _process(delta: float) -> void:
 
 
 func _add_hero_bone_pose_offset(bone_name: String, euler: Vector3, blend: float) -> void:
-	if not hero_bones.has(bone_name):
+	var mapped_bone_name := _get_stance_mapped_bone_name(bone_name)
+	if not hero_bones.has(mapped_bone_name):
 		return
-	var index := int(hero_bones[bone_name])
+	var index := int(hero_bones[mapped_bone_name])
 	var current := hero_skeleton.get_bone_pose_rotation(index)
 	var target := current * Quaternion.from_euler(euler)
 	hero_skeleton.set_bone_pose_rotation(index, current.slerp(target, clampf(blend, 0.0, 1.0)))
@@ -1280,41 +1288,30 @@ func apply_runner_customization(hoodie_color: Color, hair_color: Color, pants_co
 				mesh_instance.set_surface_override_material(surface_index, customized)
 
 
-func _apply_goofy_stance_mirror() -> void:
-	if not stance_goofy or not is_instance_valid(hero_skeleton):
-		return
-	# Goofy reverses the rider's whole-body facing. Swap every paired limb
-	# after the current animation has been evaluated so push, ollie, tricks,
-	# grind and recovery all use the opposite lead foot without mirroring the deck.
-	for pair in [
-		["leftupleg", "rightupleg"], ["leftleg", "rightleg"], ["leftfoot", "rightfoot"],
-		["lefttoebase", "righttoebase"], ["leftarm", "rightarm"], ["leftforearm", "rightforearm"],
-		["leftshoulder", "rightshoulder"], ["lefthand", "righthand"]
-	]:
-		var left_name := str(pair[0])
-		var right_name := str(pair[1])
-		if not hero_bones.has(left_name) or not hero_bones.has(right_name):
-			continue
-		var left_index := int(hero_bones[left_name])
-		var right_index := int(hero_bones[right_name])
-		var left_rotation := hero_skeleton.get_bone_pose_rotation(left_index)
-		var right_rotation := hero_skeleton.get_bone_pose_rotation(right_index)
-		var left_position := hero_skeleton.get_bone_pose_position(left_index)
-		var right_position := hero_skeleton.get_bone_pose_position(right_index)
-		hero_skeleton.set_bone_pose_rotation(left_index, right_rotation)
-		hero_skeleton.set_bone_pose_rotation(right_index, left_rotation)
-		hero_skeleton.set_bone_pose_position(left_index, right_position)
-		hero_skeleton.set_bone_pose_position(right_index, left_position)
+func _get_stance_mapped_bone_name(bone_name: String) -> String:
+	if not stance_goofy:
+		return bone_name
+	if bone_name.begins_with("left"):
+		return "right" + bone_name.substr(4)
+	if bone_name.begins_with("right"):
+		return "left" + bone_name.substr(5)
+	return bone_name
 
-	# The body now faces 180 degrees away from the regular stance. Counter-turn
-	# the head so the skater looks left, along the board's forward travel axis.
-	if hero_bones.has("head"):
-		var head_index := int(hero_bones["head"])
-		var head_rest := hero_skeleton.get_bone_rest(head_index).basis.get_rotation_quaternion()
-		var local_head_pose := head_rest.inverse() * hero_skeleton.get_bone_pose_rotation(head_index)
-		var head_euler := local_head_pose.get_euler()
-		head_euler.y = wrapf(head_euler.y + GOOFY_HEAD_LOOK_YAW, -PI, PI)
-		hero_skeleton.set_bone_pose_rotation(head_index, head_rest * Quaternion.from_euler(head_euler))
+
+func _apply_goofy_head_look(bone_name: String, pose_rotation: Quaternion, bone_index: int) -> Quaternion:
+	if not stance_goofy or bone_name != "head":
+		return pose_rotation
+	var rest_rotation := hero_skeleton.get_bone_rest(bone_index).basis.get_rotation_quaternion()
+	var local_pose := rest_rotation.inverse() * pose_rotation
+	var euler := local_pose.get_euler()
+	euler.y = wrapf(euler.y + PI, -PI, PI)
+	return rest_rotation * Quaternion.from_euler(euler)
+
+
+func _apply_goofy_stance_mirror() -> void:
+	# Left/right targets are mapped as each animation pose is written.
+	# Swapping already-smoothed quaternions here causes arm jitter.
+	return
 
 
 func _get_visual_bounds(root_node: Node3D) -> AABB:
@@ -1709,18 +1706,23 @@ func _update_runner_foot_ik() -> void:
 
 
 func _set_hero_bone_pose(bone_name: String, euler: Vector3, blend: float) -> void:
-	if not hero_bones.has(bone_name):
+	var mapped_bone_name := _get_stance_mapped_bone_name(bone_name)
+	if not hero_bones.has(mapped_bone_name):
 		return
-	var index := int(hero_bones[bone_name])
+	var index := int(hero_bones[mapped_bone_name])
 	var current := hero_skeleton.get_bone_pose_rotation(index)
 	var rest_rotation := hero_skeleton.get_bone_rest(index).basis.get_rotation_quaternion()
-	var target := rest_rotation * Quaternion.from_euler(euler)
+	var target_euler := euler
+	if stance_goofy and bone_name == "head":
+		target_euler.y = wrapf(target_euler.y + PI, -PI, PI)
+	var target := rest_rotation * Quaternion.from_euler(target_euler)
 	hero_skeleton.set_bone_pose_rotation(index, current.slerp(target, blend))
 
 func _set_hero_bone_position_offset(bone_name: String, offset: Vector3, blend: float) -> void:
-	if not hero_bones.has(bone_name):
+	var mapped_bone_name := _get_stance_mapped_bone_name(bone_name)
+	if not hero_bones.has(mapped_bone_name):
 		return
-	var index := int(hero_bones[bone_name])
+	var index := int(hero_bones[mapped_bone_name])
 	var rest_position := hero_skeleton.get_bone_rest(index).origin
 	var target := rest_position + offset
 	var current := hero_skeleton.get_bone_pose_position(index)
