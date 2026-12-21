@@ -715,6 +715,29 @@ func _run_runner_smoke() -> void:
 		return
 	instance.call("_start_run")
 
+	# If a ramp launch is blocked by a grind-exit lock, the runner must not
+	# ghost through the physical ramp assembly. The visible bounds must resolve
+	# as a collision once the skater actually overlaps the ramp.
+	var ramp_contact_parent := Node3D.new()
+	world.add_child(ramp_contact_parent)
+	world.call("_add_obstacle", ramp_contact_parent, 1, 0.0, "ramp")
+	var ramp_contact := ramp_contact_parent.get_child(0) as Node3D
+	instance.set("game_state", "RUNNING")
+	instance.set("lane_index", 1)
+	instance.set("lane_position", 0.0)
+	instance.set("grind_timer", 0.0)
+	instance.set("grind_exit_timer", 0.20)
+	instance.set("jump_active", false)
+	instance.set("invulnerability_timer", 0.0)
+	var lives_before_blocked_ramp := int(instance.get("lives"))
+	instance.call("_check_obstacles")
+	if int(instance.get("lives")) != lives_before_blocked_ramp - 1 or not bool(ramp_contact.get_meta("resolved", false)):
+		push_error("RUNNER_SMOKE_FAILED: blocked ramp launch passed through the ramp without a collision")
+		quit(1)
+		return
+	instance.call("_start_run")
+	ramp_contact_parent.queue_free()
+
 	# Full-frame regression for the original ordinary Ollie. Run the actual
 	# runner update order so jump height, skater root, and visible rig all move.
 	instance.call("_request_jump")
