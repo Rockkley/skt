@@ -90,6 +90,7 @@ var longitudinal_speed := 0.0
 var heading_yaw := 0.0
 var last_safe_checkpoint := Vector3(0.0, 0.0, 7.0)
 var stance_goofy := false
+var runner_trick_start_visual_yaw := SKATE_STANCE_YAW
 var skater_visual_home_transform := Transform3D.IDENTITY
 var ragdoll_simulator: PhysicalBoneSimulator3D
 var ragdoll_physical_bones: Array[PhysicalBone3D] = []
@@ -744,14 +745,21 @@ func finish_runner_trick() -> void:
 	board_spin.quaternion = _get_runner_trick_board_rotation(1.0)
 	board.position.y = 0.18
 	if absf(trick_spin) > 0.001 and is_instance_valid(skater_visual):
-		skater_visual.rotation.y = _get_visual_stance_yaw(SKATE_STANCE_YAW + PI * trick_spin + steering_yaw * 0.45)
+		skater_visual.rotation.y = runner_trick_start_visual_yaw + PI * trick_spin + steering_yaw * 0.45
 	runner_trick_catch_locked = true
+
+
+func begin_runner_trick_pose() -> void:
+	if is_instance_valid(skater_visual):
+		runner_trick_start_visual_yaw = skater_visual.rotation.y
+	else:
+		runner_trick_start_visual_yaw = _get_visual_stance_yaw()
 
 
 func cancel_runner_trick_pose() -> void:
 	runner_trick_catch_locked = false
 	if is_instance_valid(skater_visual):
-		skater_visual.rotation.y = _get_visual_stance_yaw()
+		skater_visual.rotation.y = runner_trick_start_visual_yaw
 
 func _get_runner_trick_board_rotation(phase: float) -> Quaternion:
 	var normalized_phase := clampf(phase, 0.0, 1.0)
@@ -1125,8 +1133,8 @@ func _apply_air_trick_pose() -> void:
 	# Rotate the character root continuously so the rider does not snap at catch.
 	if is_instance_valid(skater_visual) and absf(trick_spin) > 0.001:
 		var body_spin_progress := smoothstep(0.15, 0.65, phase)
-		var body_spin_yaw := SKATE_STANCE_YAW + PI * trick_spin * body_spin_progress + steering_yaw * 0.45 * body_spin_progress
-		skater_visual.rotation.y = _get_visual_stance_yaw(body_spin_yaw)
+		var body_spin_yaw := runner_trick_start_visual_yaw + PI * trick_spin * body_spin_progress + steering_yaw * 0.45 * body_spin_progress
+		skater_visual.rotation.y = body_spin_yaw
 
 	var flip_direction := signf(trick_flip)
 	var shove_direction := signf(trick_shove)
