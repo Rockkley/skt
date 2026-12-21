@@ -86,3 +86,13 @@ Android package version: 0.7.3 (version code 20).
 - Corrected BACKSIDE 180 to use one half-turn (180°) in the shared trick-spin convention; 360 OLLIE remains two half-turn units (360°).
 - Added runner smoke assertions for both catalogue mappings.
 - Android version code: 27.
+
+
+## NEON PUSH 0.8.1 — traversal and spin animation corrections
+- Customization material caching now checks metadata existence before reading it; regression coverage verifies hoodie, hair/beanie and shorts tints across the imported modular rig.
+- Ramp launches now fall back to visual-bounds collision when a jump is blocked or the skater reaches a ramp without enough clearance, preventing the runner from ghosting through ramp assemblies.
+- Stair-jump airtime is calibrated against the 5.76 m staircase run and current scroll speed, including preload travel; ordinary Ollie timing remains unchanged.
+- Backside 180 and 360 Ollie now rotate the rider root continuously with the deck. Chained spin tricks preserve the rider's current facing, and failed catches restore the pre-trick facing.
+- Regression coverage includes blocked ramp contact, speed-dependent stair travel, and continuous/chained rider body yaw.
+
+Android package version: 0.8.1 (version code 28).
