@@ -817,13 +817,27 @@ func _check_obstacles() -> void:
 				if z > 0.82 or swept_stair_ramp_entry:
 					obstacle.set_meta("resolved", true)
 				continue
-			obstacle.set_meta("resolved", true)
-			if not jump_active and grind_timer <= 0.0:
-				_request_jump(true)
-				if jump_active:
-					stair_drop_bonus_pending = true
-					stair_jump_landing_armed = true
-					_set_message("RAMP OLLIE!", 0.8)
+			if jump_active:
+				if jump_height > 0.34:
+					obstacle.set_meta("resolved", true)
+				elif _obstacle_visually_contacts_skater(obstacle):
+					obstacle.set_meta("resolved", true)
+					_hit_obstacle("STAIR RAMP")
+				continue
+			if grind_timer > 0.0 or grind_exit_timer > 0.0:
+				if _obstacle_visually_contacts_skater(obstacle):
+					obstacle.set_meta("resolved", true)
+					_hit_obstacle("STAIR RAMP")
+				continue
+			_request_jump(true)
+			if jump_active:
+				obstacle.set_meta("resolved", true)
+				stair_drop_bonus_pending = true
+				stair_jump_landing_armed = true
+				_set_message("RAMP OLLIE!", 0.8)
+			elif _obstacle_visually_contacts_skater(obstacle):
+				obstacle.set_meta("resolved", true)
+				_hit_obstacle("STAIR RAMP")
 			continue
 
 		if kind == "ramp":
@@ -842,6 +856,9 @@ func _check_obstacles() -> void:
 			if jump_active or grind_timer > 0.0:
 				if jump_active and jump_height > 0.34:
 					obstacle.set_meta("resolved", true)
+				elif _obstacle_visually_contacts_skater(obstacle):
+					obstacle.set_meta("resolved", true)
+					_hit_obstacle("RAMP")
 				continue
 			if grind_exit_timer <= 0.0:
 				active_ramp_yaw = float(obstacle.get_meta("ramp_approach_yaw", 0.24))
@@ -851,6 +868,9 @@ func _check_obstacles() -> void:
 				obstacle.set_meta("resolved", true)
 				score += 80
 				_set_message("ANGLED RAMP OLLIE  +80", 0.9)
+			elif _obstacle_visually_contacts_skater(obstacle):
+				obstacle.set_meta("resolved", true)
+				_hit_obstacle("RAMP")
 			continue
 
 		if kind in ["pedestrian", "rolling_stroller"]:
