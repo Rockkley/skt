@@ -622,13 +622,7 @@ func _run_runner_smoke() -> void:
 					push_error("RUNNER_SMOKE_FAILED: ramp/rail component is not using its transformed convex collision: " + probe_kind)
 					quit(1)
 					return
-		if probe_kind == "ramp":
-			var ramp_visual := probe_root.get_node_or_null("RideableRampSurface") as MeshInstance3D
-			if ramp_visual == null or probe_root.get_node_or_null("VisualBoundsCollision") != null:
-				push_error("RUNNER_SMOKE_FAILED: rideable ramp has no true low-profile surface or still has a wall collider")
-				quit(1)
-				return
-		for probe_mesh in probe_holder.find_children("*", "MeshInstance3D", true, false):
+		for probe_mesh in probe_holder.find_children("*", "MeshInstance3D", true, false):		for probe_mesh in probe_holder.find_children("*", "MeshInstance3D", true, false):
 			if (probe_mesh as MeshInstance3D).cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
 				push_error("RUNNER_SMOKE_FAILED: obstacle mesh lost real shadow casting: " + probe_kind)
 				quit(1)
@@ -721,42 +715,6 @@ func _run_runner_smoke() -> void:
 		return
 	instance.call("_start_run")
 
-	# A ramp is a rideable low-profile roller, not a raised AABB obstacle.
-	# Even during the short post-grind lock, touching its approach cannot remove
-	# a life; the runner follows the mesh's 0.36 m crown and flush entry edge.
-	var ramp_contact_parent := Node3D.new()
-	world.add_child(ramp_contact_parent)
-	world.call("_add_obstacle", ramp_contact_parent, 1, 0.0, "ramp")
-	var ramp_contact := ramp_contact_parent.get_child(0) as Node3D
-	instance.set("game_state", "RUNNING")
-	instance.set("lane_index", 1)
-	instance.set("lane_position", 0.0)
-	instance.set("grind_timer", 0.0)
-	instance.set("grind_exit_timer", 0.20)
-	instance.set("jump_active", false)
-	instance.set("invulnerability_timer", 0.0)
-	var lives_before_ramp_ride := int(instance.get("lives"))
-	instance.call("_check_obstacles")
-	if int(instance.get("lives")) != lives_before_ramp_ride or instance.get("active_ramp") != ramp_contact or bool(ramp_contact.get_meta("resolved", false)):
-		push_error("RUNNER_SMOKE_FAILED: rideable ramp was incorrectly treated as a collision")
-		quit(1)
-		return
-	var ramp_rise := float(ramp_contact.get_meta("ramp_rise", 0.0))
-	var ramp_crown_height := float(instance.call("_get_active_ramp_ground_height", 0.0))
-	if absf(ramp_crown_height - ramp_rise) > 0.02 or ramp_rise > 0.40:
-		push_error("RUNNER_SMOKE_FAILED: ramp crown is too high or the skater is not following its ride surface")
-		quit(1)
-		return
-	var saved_skater_position := skater.global_position
-	skater.global_position = ramp_contact.to_global(Vector3(0.0, 0.0, float(ramp_contact.get_meta("ramp_half_run", 1.85))))
-	var ramp_entry_height := float(instance.call("_get_active_ramp_ground_height", 0.0))
-	if absf(ramp_entry_height) > 0.02:
-		push_error("RUNNER_SMOKE_FAILED: ramp entry edge is not flush with the road")
-		quit(1)
-		return
-	skater.global_position = saved_skater_position
-	instance.call("_start_run")
-	ramp_contact_parent.queue_free()
 
 	# A completed air trick must release the landing gate and restore lane input.
 	instance.call("_request_jump")
@@ -910,9 +868,9 @@ func _run_runner_smoke() -> void:
 		quit(1)
 		return
 	var stair_assist := staircase.get_node_or_null("StairAssistRamp") as Node3D
-	var stair_assist_body := stair_assist.get_node_or_null("VisualBoundsCollision") as StaticBody3D if stair_assist != null else null
-	if stair_assist == null or stair_assist.get_node_or_null("RideableRampSurface") == null or stair_assist_body != null or float(stair_assist.get_meta("ramp_rise", 1.0)) > 0.25:
-		push_error("RUNNER_SMOKE_FAILED: stair assist ramp is raised above its flush entry or still has a wall collider")
+	var stair_assist_meshes := stair_assist.find_children("*", "MeshInstance3D", true, false) if stair_assist != null else []
+	if stair_assist == null or stair_assist.get_node_or_null("RideableRampSurface") != null or stair_assist_meshes.size() < 6:
+		push_error("RUNNER_SMOKE_FAILED: stair assist ramp no longer uses the original raised kicker geometry")
 		quit(1)
 		return
 	if stair_trigger == null:
@@ -1511,46 +1469,23 @@ func _run_runner_smoke() -> void:
 		push_error("RUNNER_SMOKE_FAILED: restart did not restore the board on the ground and the rider's normal stance")
 		quit(1)
 		return
-	# A normal ramp is a diagonal, low-profile rideable roller. It must not
-	# auto-pop the skater or resolve contact as a fatal collision.
+	# A ramp should be angled, wide enough to ride onto, and trigger the
+	# approach Ollie while the obstacle is still in front of the rider.
 	var ramp_test_parent := Node3D.new()
 	world.add_child(ramp_test_parent)
 	world.call("_add_obstacle", ramp_test_parent, 1, -1.5, "ramp")
 	var ramp_test_node := ramp_test_parent.get_child(0) as Node3D
-	var tested_ramp_rise := float(ramp_test_node.get_meta("ramp_rise", 0.0))
-	if absf(ramp_test_node.rotation.y) < deg_to_rad(4.0) or absf(ramp_test_node.rotation.y) > deg_to_rad(9.0) or float(ramp_test_node.get_meta("approach_trigger_range", 0.0)) < 2.0 or tested_ramp_rise <= 0.0 or tested_ramp_rise > 0.40:
-		push_error("RUNNER_SMOKE_FAILED: ramp is too steep/high or lacks its diagonal approach alignment")
+	if absf(ramp_test_node.rotation.y) < deg_to_rad(10.0) or float(ramp_test_node.get_meta("approach_trigger_range", 0.0)) < 2.0:
+		push_error("RUNNER_SMOKE_FAILED: ramp lacks a diagonal approach lane or early trigger zone")
 		quit(1)
 		return
 	for obstacle_record in world.call("get_obstacle_records"):
 		var old_obstacle := obstacle_record.get("node") as Node3D
 		if is_instance_valid(old_obstacle) and old_obstacle != ramp_test_node:
 			old_obstacle.set_meta("resolved", true)
-	instance.set("jump_active", false)
-	instance.set("grind_timer", 0.0)
-	instance.set("grind_exit_timer", 0.0)
-	instance.set("lane_index", 1)
-	instance.set("lane_position", 0.0)
 	instance.call("_check_obstacles")
-	if instance.get("active_ramp") != ramp_test_node or bool(instance.get("jump_active")) or bool(ramp_test_node.get_meta("resolved", false)):
-		push_error("RUNNER_SMOKE_FAILED: normal ramp did not enter rideable ground mode")
-		quit(1)
-		return
-	var saved_ramp_skater_position := skater.global_position
-	skater.global_position = ramp_test_node.to_global(Vector3.ZERO)
-	var ramp_ground_sample := float(instance.call("_get_active_ramp_ground_height", 0.0))
-	skater.global_position = saved_ramp_skater_position
-	if absf(ramp_ground_sample - tested_ramp_rise) > 0.02:
-		push_error("RUNNER_SMOKE_FAILED: skater ground height did not follow the ramp crown")
-		quit(1)
-		return
-	# A frame hitch that skips the whole ramp window must resolve it cleanly,
-	# never manufacture an invisible collision or leave a stale active surface.
-	ramp_test_node.set_meta("runner_previous_z", -3.2)
-	ramp_test_node.global_position.z = 3.0
-	instance.call("_check_obstacles")
-	if not bool(ramp_test_node.get_meta("resolved", false)) or bool(instance.get("jump_active")):
-		push_error("RUNNER_SMOKE_FAILED: swept ramp entry created a collision or stale jump")
+	if not bool(instance.get("jump_active")) or float(instance.get("ramp_approach_clock")) <= 0.0 or absf(float(instance.get("active_ramp_yaw"))) < deg_to_rad(10.0):
+		push_error("RUNNER_SMOKE_FAILED: approaching ramp did not initiate a diagonal Ollie before passing through it")
 		quit(1)
 		return
 	ramp_test_parent.queue_free()
