@@ -855,7 +855,7 @@ func _check_obstacles() -> void:
 			if z < -trigger_range or int(record.get("lane", 1)) != lane_index:
 				continue
 			obstacle.set_meta("resolved", true)
-			if not jump_active and grind_timer <= 0.0 and slide_pose < 0.25:
+			if not jump_active and grind_timer <= 0.0:
 				active_ramp_yaw = float(obstacle.get_meta("ramp_approach_yaw", 0.24))
 				ramp_approach_clock = RAMP_APPROACH_DURATION
 				_request_jump()
