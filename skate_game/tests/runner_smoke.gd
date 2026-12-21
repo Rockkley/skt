@@ -606,7 +606,7 @@ func _run_runner_smoke() -> void:
 				push_error("RUNNER_SMOKE_FAILED: stroller has no player-contact Area3D")
 				quit(1)
 				return
-		elif probe_kind not in ["pedestrian"] and probe_root.get_node_or_null("VisualBoundsCollision/CollisionShape3D") == null:
+		elif probe_kind not in ["pedestrian", "ramp"] and probe_root.get_node_or_null("VisualBoundsCollision/CollisionShape3D") == null:
 			push_error("RUNNER_SMOKE_FAILED: fixed obstacle lacks a fitted collision shape: " + probe_kind)
 			quit(1)
 			return
@@ -911,8 +911,8 @@ func _run_runner_smoke() -> void:
 		return
 	var stair_assist := staircase.get_node_or_null("StairAssistRamp") as Node3D
 	var stair_assist_body := stair_assist.get_node_or_null("VisualBoundsCollision") as StaticBody3D if stair_assist != null else null
-	if stair_assist_body == null or str(stair_assist_body.get_meta("collision_mode", "")) != "per_mesh_convex" or stair_assist_body.find_children("*", "CollisionShape3D", true, false).size() < 2:
-		push_error("RUNNER_SMOKE_FAILED: stair assist ramp is not using independent transformed solid-part colliders")
+	if stair_assist == null or stair_assist.get_node_or_null("RideableRampSurface") == null or stair_assist_body != null or float(stair_assist.get_meta("ramp_rise", 1.0)) > 0.25:
+		push_error("RUNNER_SMOKE_FAILED: stair assist ramp is raised above its flush entry or still has a wall collider")
 		quit(1)
 		return
 	if stair_trigger == null:
@@ -1511,32 +1511,43 @@ func _run_runner_smoke() -> void:
 		push_error("RUNNER_SMOKE_FAILED: restart did not restore the board on the ground and the rider's normal stance")
 		quit(1)
 		return
-	# A ramp should be angled, wide enough to ride onto, and trigger the
-	# approach Ollie while the obstacle is still in front of the rider.
+	# A normal ramp is a diagonal, low-profile rideable roller. It must not
+	# auto-pop the skater or resolve contact as a fatal collision.
 	var ramp_test_parent := Node3D.new()
 	world.add_child(ramp_test_parent)
 	world.call("_add_obstacle", ramp_test_parent, 1, -1.5, "ramp")
 	var ramp_test_node := ramp_test_parent.get_child(0) as Node3D
-	if absf(ramp_test_node.rotation.y) < deg_to_rad(10.0) or float(ramp_test_node.get_meta("approach_trigger_range", 0.0)) < 2.0:
-		push_error("RUNNER_SMOKE_FAILED: ramp lacks a diagonal approach lane or early trigger zone")
+	var tested_ramp_rise := float(ramp_test_node.get_meta("ramp_rise", 0.0))
+	if absf(ramp_test_node.rotation.y) < deg_to_rad(4.0) or absf(ramp_test_node.rotation.y) > deg_to_rad(9.0) or float(ramp_test_node.get_meta("approach_trigger_range", 0.0)) < 2.0 or tested_ramp_rise <= 0.0 or tested_ramp_rise > 0.40:
+		push_error("RUNNER_SMOKE_FAILED: ramp is too steep/high or lacks its diagonal approach alignment")
 		quit(1)
 		return
 	for obstacle_record in world.call("get_obstacle_records"):
 		var old_obstacle := obstacle_record.get("node") as Node3D
 		if is_instance_valid(old_obstacle) and old_obstacle != ramp_test_node:
 			old_obstacle.set_meta("resolved", true)
-	# Simulate a long frame that jumps completely over the normal trigger window.
-	# The swept-Z check must still start the ramp Ollie instead of passing through.
+	instance.set("jump_active", false)
+	instance.set("grind_timer", 0.0)
+	instance.set("grind_exit_timer", 0.0)
+	instance.set("lane_index", 1)
+	instance.set("lane_position", 0.0)
+	instance.call("_check_obstacles")
+	if instance.get("active_ramp") != ramp_test_node or bool(instance.get("jump_active")) or bool(ramp_test_node.get_meta("resolved", false)):
+		push_error("RUNNER_SMOKE_FAILED: normal ramp did not enter rideable ground mode")
+		quit(1)
+		return
+	var ramp_ground_sample := float(instance.call("_get_active_ramp_ground_height", 0.0))
+	if absf(ramp_ground_sample - tested_ramp_rise) > 0.02:
+		push_error("RUNNER_SMOKE_FAILED: skater ground height did not follow the ramp crown")
+		quit(1)
+		return
+	# A frame hitch that skips the whole ramp window must resolve it cleanly,
+	# never manufacture an invisible collision or leave a stale active surface.
 	ramp_test_node.set_meta("runner_previous_z", -3.2)
 	ramp_test_node.global_position.z = 3.0
 	instance.call("_check_obstacles")
-	var tested_ramp_height := float(ramp_test_node.get_meta("ramp_height", 0.0))
-	var expected_ramp_apex := 0.94 + tested_ramp_height
-	var expected_runner_gravity := (8.0 * 0.94) / (0.72 * 0.72)
-	var expected_ramp_speed := sqrt(2.0 * expected_runner_gravity * expected_ramp_apex)
-	var expected_ramp_duration := 2.0 * expected_ramp_speed / expected_runner_gravity
-	if not bool(instance.get("jump_active")) or not bool(instance.get("jump_ballistic")) or absf(float(instance.get("active_jump_duration")) - expected_ramp_duration) > 0.001 or absf(float(instance.get("active_jump_height")) - expected_ramp_apex) > 0.001 or tested_ramp_height <= 0.0 or float(instance.get("ramp_approach_clock")) <= 0.0 or absf(float(instance.get("active_ramp_yaw"))) < deg_to_rad(10.0):
-		push_error("RUNNER_SMOKE_FAILED: approaching ramp did not initiate a diagonal Ollie before passing through it")
+	if not bool(ramp_test_node.get_meta("resolved", false)) or bool(instance.get("jump_active")):
+		push_error("RUNNER_SMOKE_FAILED: swept ramp entry created a collision or stale jump")
 		quit(1)
 		return
 	ramp_test_parent.queue_free()
