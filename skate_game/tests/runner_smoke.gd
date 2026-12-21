@@ -1536,7 +1536,10 @@ func _run_runner_smoke() -> void:
 		push_error("RUNNER_SMOKE_FAILED: normal ramp did not enter rideable ground mode")
 		quit(1)
 		return
+	var saved_ramp_skater_position := skater.global_position
+	skater.global_position = ramp_test_node.to_global(Vector3.ZERO)
 	var ramp_ground_sample := float(instance.call("_get_active_ramp_ground_height", 0.0))
+	skater.global_position = saved_ramp_skater_position
 	if absf(ramp_ground_sample - tested_ramp_rise) > 0.02:
 		push_error("RUNNER_SMOKE_FAILED: skater ground height did not follow the ramp crown")
 		quit(1)
