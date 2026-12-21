@@ -15,8 +15,9 @@ const PUSH_ACCELERATION := 1.85
 const ROLLING_DRAG := 0.075
 const JUMP_DURATION := 0.72
 const JUMP_HEIGHT := 0.94
-const SUPER_JUMP_DURATION := JUMP_DURATION
-const SUPER_JUMP_HEIGHT := JUMP_HEIGHT
+const SUPER_JUMP_TRAVERSE_DISTANCE := 5.76
+const SUPER_JUMP_MIN_FLIGHT_DURATION := 0.30
+const SUPER_JUMP_MAX_FLIGHT_DURATION := 0.54
 const GRIND_RAIL_HALF_LENGTH := 2.0
 const GRIND_TRIGGER_RANGE := 1.90
 const GRIND_ENTRY_MIN_HEIGHT := 0.16
@@ -447,6 +448,12 @@ func _move_lane(direction: int) -> void:
 		lane_transition_initial_yaw = lane_turn_yaw
 		_set_message("NICE LINE", 0.35)
 
+func _get_super_jump_flight_duration() -> float:
+	# Keep the airborne arc within the 5.76 m staircase run, including preload travel.
+	var total_traverse_time := SUPER_JUMP_TRAVERSE_DISTANCE / maxf(scroll_speed, BASE_SPEED)
+	return clampf(total_traverse_time - OLLIE_PRELOAD_DURATION, SUPER_JUMP_MIN_FLIGHT_DURATION, SUPER_JUMP_MAX_FLIGHT_DURATION)
+
+
 func _request_jump(force_stairs: bool = false, ramp_height: float = 0.0) -> void:
 	# Preserve the original Ollie input path: an ordinary jump is not coupled
 	# to special-feature state. Only the approach to a stair drop or pit
@@ -464,7 +471,7 @@ func _request_jump(force_stairs: bool = false, ramp_height: float = 0.0) -> void
 	active_traversal_kind = "stairs" if stairs_approaching else ("ramp" if ramp_height > 0.0 else "")
 	super_jump_active = stairs_approaching
 	if stairs_approaching:
-		active_jump_duration = SUPER_JUMP_DURATION
+		active_jump_duration = _get_super_jump_flight_duration()
 		active_jump_height = JUMP_HEIGHT
 	elif ramp_height > 0.0:
 		# Preserve the standard Ollie as the base jump, then add the vertical
