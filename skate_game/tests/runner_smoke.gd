@@ -996,10 +996,19 @@ func _run_runner_smoke() -> void:
 		quit(1)
 		return
 	instance.call("_request_jump")
-	if not bool(instance.get("jump_active")) or str(instance.get("active_traversal_kind")) != "stairs" or absf(float(instance.get("active_jump_duration")) - 0.72) > 0.001 or absf(float(instance.get("active_jump_height")) - 0.94) > 0.001:
-		push_error("RUNNER_SMOKE_FAILED: stair Ollie must use the same compact 0.72s flight as a regular Ollie")
+	var expected_stair_flight := float(instance.call("_get_super_jump_flight_duration"))
+	if not bool(instance.get("jump_active")) or str(instance.get("active_traversal_kind")) != "stairs" or absf(float(instance.get("active_jump_duration")) - expected_stair_flight) > 0.001 or absf(float(instance.get("active_jump_height")) - 0.94) > 0.001:
+		push_error("RUNNER_SMOKE_FAILED: stair Ollie duration is not calibrated to the staircase run and current speed")
 		quit(1)
 		return
+	# At top speed, the flight plus grounded preload must cover only the stair run.
+	instance.set("scroll_speed", 13.6)
+	var fast_stair_flight := float(instance.call("_get_super_jump_flight_duration"))
+	if fast_stair_flight >= expected_stair_flight or absf((fast_stair_flight + 0.12) * 13.6 - 5.76) > 0.03:
+		push_error("RUNNER_SMOKE_FAILED: high-speed stair Ollie overshoots the staircase run")
+		quit(1)
+		return
+	instance.set("scroll_speed", 8.8)
 	if not bool(staircase_world.call("begin_super_jump_descent", stair_trigger)):
 		push_error("RUNNER_SMOKE_FAILED: valid super ollie did not enter the stair descent")
 		quit(1)
@@ -1020,8 +1029,8 @@ func _run_runner_smoke() -> void:
 	instance.set("grind_timer", 0.0)
 	instance.set("grind_exit_timer", 0.0)
 	instance.call("_check_obstacles")
-	if not bool(instance.get("jump_active")) or str(instance.get("active_traversal_kind")) != "stairs" or absf(float(instance.get("active_jump_height")) - 0.94) > 0.001 or absf(float(instance.get("active_jump_duration")) - 0.72) > 0.001:
-		push_error("RUNNER_SMOKE_FAILED: staircase kicker did not launch the compact regular-height Ollie")
+	if not bool(instance.get("jump_active")) or str(instance.get("active_traversal_kind")) != "stairs" or absf(float(instance.get("active_jump_height")) - 0.94) > 0.001 or absf(float(instance.get("active_jump_duration")) - expected_stair_flight) > 0.001:
+		push_error("RUNNER_SMOKE_FAILED: staircase kicker did not launch the speed-calibrated regular-height Ollie")
 		quit(1)
 		return
 	# Force a landing mid-flight and verify exactly one hit on the actual treads.
