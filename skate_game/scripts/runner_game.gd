@@ -608,7 +608,7 @@ func _update_jump_motion(delta: float) -> void:
 	else:
 		jump_height = 0.0
 
-	var base_ground_height := float(world.call("get_player_ground_height"))
+	var base_ground_height := float(world.call("get_super_jump_ground_height"))
 	if jump_active or grind_timer > 0.0 or grind_exit_timer > 0.0:
 		ground_height_offset = base_ground_height
 	else:
