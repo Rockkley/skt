@@ -82,6 +82,7 @@ var current_grind_rail: Node3D
 var active_grind_style := "50-50 GRIND"
 var stair_drop_bonus_pending := false
 var stair_jump_landing_armed := false
+var active_ramp: Node3D
 var push_clock := 0.0
 
 var trick_active := false
@@ -347,6 +348,7 @@ func _recover_runner_skater_from_void() -> void:
 	current_trick_duration = TRICK_DURATION
 	grind_timer = 0.0
 	grind_exit_timer = 0.0
+	active_ramp = null
 	if game_state == "RUNNING":
 		invulnerability_timer = maxf(invulnerability_timer, 1.5)
 		_set_message("BACK ON THE STREET", 1.0)
@@ -606,13 +608,35 @@ func _update_jump_motion(delta: float) -> void:
 	else:
 		jump_height = 0.0
 
-	ground_height_offset = float(world.call("get_super_jump_ground_height"))
+	var base_ground_height := float(world.call("get_player_ground_height"))
+	if jump_active or grind_timer > 0.0 or grind_exit_timer > 0.0:
+		ground_height_offset = base_ground_height
+	else:
+		ground_height_offset = _get_active_ramp_ground_height(base_ground_height)
 	var total_skater_y := ground_height_offset + jump_height
 	var vertical_velocity := (total_skater_y - previous_skater_y) / maxf(delta, 0.001)
 	skater.position.y = total_skater_y
 	if not jump_active and grind_timer <= 0.0 and total_skater_y > -4.5:
 		runner_checkpoint_position = Vector3(lane_position, ground_height_offset, 0.0)
 	skater.set("velocity", Vector3(0.0, vertical_velocity, -scroll_speed))
+
+
+func _get_active_ramp_ground_height(base_height: float) -> float:
+	if not is_instance_valid(active_ramp):
+		active_ramp = null
+		return base_height
+	if bool(active_ramp.get_meta("resolved", false)) or int(active_ramp.get_meta("lane", -1)) != lane_index:
+		active_ramp = null
+		return base_height
+	var local_player := active_ramp.to_local(skater.global_position)
+	var half_width := float(active_ramp.get_meta("ramp_half_width", 1.30))
+	var half_run := float(active_ramp.get_meta("ramp_half_run", 1.85))
+	if absf(local_player.x) > half_width or absf(local_player.z) >= half_run:
+		return base_height
+	var rise := float(active_ramp.get_meta("ramp_rise", 0.36))
+	var ramp_profile := 1.0 - absf(local_player.z) / maxf(half_run, 0.001)
+	return base_height + rise * clampf(ramp_profile, 0.0, 1.0)
+
 
 func _update_grind(delta: float) -> void:
 	if grind_timer > 0.0:
@@ -719,7 +743,11 @@ func _update_trick(delta: float) -> void:
 		trick_clock += delta
 	trick_clock = minf(trick_clock, current_trick_duration)
 	skater.set("trick_clock", trick_clock)
-	var landed := not jump_active and grind_timer <= 0.0 and grind_exit_timer <= 0.0
+	# The jump controller holds the final catch frame while a trick is active.
+	# Reaching the ballistic/arc endpoint is therefore the landing event even
+	# though jump_active is cleared on the following update tick.
+	var jump_reached_landing := not jump_active or jump_clock >= active_jump_duration - 0.0001
+	var landed := jump_reached_landing and grind_timer <= 0.0 and grind_exit_timer <= 0.0
 	if _is_trick_catch_ready(trick_clock >= current_trick_duration, landed):
 		# Commit only on ground contact. The timer controls the pose envelope;
 		# landing is the authoritative catch event.
@@ -828,14 +856,11 @@ func _check_obstacles() -> void:
 			if jump_active:
 				if jump_height > 0.34:
 					obstacle.set_meta("resolved", true)
-				elif _obstacle_visually_contacts_skater(obstacle):
-					obstacle.set_meta("resolved", true)
-					_hit_obstacle("STAIR RAMP")
+				# A low landing on the ramp is a surface contact, not a fatal wall.
 				continue
 			if grind_timer > 0.0 or grind_exit_timer > 0.0:
-				if _obstacle_visually_contacts_skater(obstacle):
-					obstacle.set_meta("resolved", true)
-					_hit_obstacle("STAIR RAMP")
+				# Let a rider finish the rail transition; never turn a ramp into
+				# a collision just because the short post-grind lock is active.
 				continue
 			_request_jump(true)
 			if jump_active:
@@ -843,42 +868,31 @@ func _check_obstacles() -> void:
 				stair_drop_bonus_pending = true
 				stair_jump_landing_armed = true
 				_set_message("RAMP OLLIE!", 0.8)
-			elif _obstacle_visually_contacts_skater(obstacle):
-				obstacle.set_meta("resolved", true)
-				_hit_obstacle("STAIR RAMP")
 			continue
 
 		if kind == "ramp":
 			var swept_ramp_entry := previous_z < -trigger_range and z > trigger_range
 			if z > trigger_range and not swept_ramp_entry:
+				if active_ramp == obstacle:
+					active_ramp = null
+					if bool(obstacle.get_meta("ramp_ride_started", false)):
+						score += 80
+						_set_message("RAMP RIDE  +80", 0.9)
 				obstacle.set_meta("resolved", true)
 				continue
 			if z < -trigger_range and not swept_ramp_entry:
 				continue
 			if int(record.get("lane", 1)) != lane_index:
+				if active_ramp == obstacle:
+					active_ramp = null
 				if z > trigger_range or swept_ramp_entry:
 					obstacle.set_meta("resolved", true)
 				continue
-			# If already airborne, the active Ollie owns this approach. A swept
-			# entry still triggers if a frame hitch skipped the entire window.
-			if jump_active or grind_timer > 0.0:
-				if jump_active and jump_height > 0.34:
-					obstacle.set_meta("resolved", true)
-				elif _obstacle_visually_contacts_skater(obstacle):
-					obstacle.set_meta("resolved", true)
-					_hit_obstacle("RAMP")
-				continue
-			if grind_exit_timer <= 0.0:
-				active_ramp_yaw = float(obstacle.get_meta("ramp_approach_yaw", 0.24))
-				ramp_approach_clock = RAMP_APPROACH_DURATION
-				_request_jump(false, float(obstacle.get_meta("ramp_height", 0.42)))
-			if jump_active:
-				obstacle.set_meta("resolved", true)
-				score += 80
-				_set_message("ANGLED RAMP OLLIE  +80", 0.9)
-			elif _obstacle_visually_contacts_skater(obstacle):
-				obstacle.set_meta("resolved", true)
-				_hit_obstacle("RAMP")
+			# Ramps are rideable ground geometry, not jump-trigger obstacles.
+			# The player follows the measured low profile as the ramp rolls under
+			# the fixed runner position. Jumping or grinding bypasses that profile.
+			active_ramp = obstacle
+			obstacle.set_meta("ramp_ride_started", true)
 			continue
 
 		if kind in ["pedestrian", "rolling_stroller"]:
@@ -1521,6 +1535,7 @@ func _start_run() -> void:
 	grind_timer = 0.0
 	grind_score_clock = 0.0
 	grind_exit_timer = 0.0
+	active_ramp = null
 	current_grind_rail = null
 	active_grind_style = "50-50 GRIND"
 	stair_drop_bonus_pending = false
