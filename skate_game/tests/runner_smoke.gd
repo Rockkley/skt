@@ -139,8 +139,17 @@ func _run_runner_smoke() -> void:
 			return
 	var hud := instance.get("hud_root") as Control
 	var main_menu := instance.get("main_menu") as Control
-	if main_menu == null or not main_menu.has_signal("new_game_requested") or not main_menu.has_signal("leaderboard_requested") or not main_menu.has_signal("customization_requested") or not main_menu.has_signal("exit_requested") or main_menu.find_children("*", "Button", true, false).size() != 4:
+	if main_menu == null or not main_menu.has_signal("new_game_requested") or not main_menu.has_signal("leaderboard_requested") or not main_menu.has_signal("customization_requested") or not main_menu.has_signal("exit_requested") or main_menu.find_children("*", "Button", true, false).size() != 4 or main_menu.get_node_or_null("MenuPanel") == null:
 		push_error("RUNNER_SMOKE_FAILED: dedicated MainMenu scene is missing one of its four actions")
+		quit(1)
+		return
+	var pause_overlay := instance.get("pause_overlay") as Control
+	var pause_restart_found := false
+	if is_instance_valid(pause_overlay):
+		for pause_button_value in pause_overlay.find_children("*", "Button", true, false):
+			pause_restart_found = pause_restart_found or (pause_button_value as Button).text == "RESTART LEVEL"
+	if not pause_restart_found:
+		push_error("RUNNER_SMOKE_FAILED: in-game pause menu has no RESTART LEVEL action")
 		quit(1)
 		return
 	if instance.get("leaderboard_overlay") == null or instance.get("customization_overlay") == null:
@@ -1003,7 +1012,8 @@ func _run_runner_smoke() -> void:
 	# At top speed, the flight plus grounded preload must cover only the stair run.
 	instance.set("scroll_speed", 13.6)
 	var fast_stair_flight := float(instance.call("_get_super_jump_flight_duration"))
-	if fast_stair_flight >= expected_stair_flight or absf((fast_stair_flight + 0.12) * 13.6 - 5.76) > 0.03:
+	var expected_stair_traverse := float(staircase_world.call("get_stair_jump_traverse_distance"))
+	if fast_stair_flight >= expected_stair_flight or absf((fast_stair_flight + 0.12) * 13.6 - expected_stair_traverse) > 0.03:
 		push_error("RUNNER_SMOKE_FAILED: high-speed stair Ollie overshoots the staircase run")
 		quit(1)
 		return
@@ -1012,6 +1022,28 @@ func _run_runner_smoke() -> void:
 		push_error("RUNNER_SMOKE_FAILED: valid super ollie did not enter the stair descent")
 		quit(1)
 		return
+	# Airborne stair Ollie holds the upper-road baseline until the last tread.
+	var saved_stair_root_position := staircase.global_position
+	var stair_sample_position := saved_stair_root_position
+	stair_sample_position.z = -(entry_edge_z - stair_run_length * 0.5)
+	staircase.global_position = stair_sample_position
+	var stair_upper_ground := float(staircase_world.call("get_player_ground_height"))
+	var stair_ground_mid := float(staircase_world.call("get_super_jump_ground_height", true))
+	var stair_ground_without_hold := float(staircase_world.call("get_super_jump_ground_height", false))
+	if absf(stair_ground_mid - stair_upper_ground) > 0.02 or stair_ground_without_hold > stair_upper_ground - 0.70:
+		push_error("RUNNER_SMOKE_FAILED: airborne stair Ollie was pulled down while still above the steps")
+		quit(1)
+		return
+	var stair_runout := expected_stair_traverse - stair_run_length
+	stair_sample_position = saved_stair_root_position
+	stair_sample_position.z = -(entry_edge_z - stair_run_length - stair_runout * 0.5)
+	staircase.global_position = stair_sample_position
+	var stair_ground_runout_mid := float(staircase_world.call("get_super_jump_ground_height", true))
+	if stair_ground_runout_mid > stair_upper_ground - 0.70 or stair_ground_runout_mid < stair_upper_ground - 1.08:
+		push_error("RUNNER_SMOKE_FAILED: stair landing height did not blend down after the final tread")
+		quit(1)
+		return
+	staircase.global_position = saved_stair_root_position
 
 	# The tread-contact region starts after the lip, not above the staircase.
 	root_global = staircase.global_position
@@ -1484,8 +1516,24 @@ func _run_runner_smoke() -> void:
 		if is_instance_valid(old_obstacle) and old_obstacle != ramp_test_node:
 			old_obstacle.set_meta("resolved", true)
 	instance.call("_check_obstacles")
-	if not bool(instance.get("jump_active")) or float(instance.get("ramp_approach_clock")) <= 0.0 or absf(float(instance.get("active_ramp_yaw"))) < deg_to_rad(10.0):
+	var ramp_wedge := ramp_test_node.get_node_or_null("GroundedRampWedge") as MeshInstance3D
+	if ramp_wedge == null or ramp_wedge.mesh == null or not bool(ramp_test_node.get_meta("ramp_grounded", false)) or absf(ramp_test_node.position.y) > 0.01 or float(ramp_test_node.get_meta("approach_trigger_range", 0.0)) < 3.0:
+		push_error("RUNNER_SMOKE_FAILED: ramp wedge is missing its road-flush grounded base or early trigger")
+		quit(1)
+		return
+	var ramp_bounds := ramp_wedge.mesh.get_aabb()
+	var ramp_rise := float(ramp_test_node.get_meta("ramp_rise", 0.0))
+	if absf(ramp_bounds.position.y + 0.12) > 0.02 or absf(ramp_bounds.end.y - ramp_rise) > 0.02:
+		push_error("RUNNER_SMOKE_FAILED: ramp wedge underside or crown does not match its grounded profile")
+		quit(1)
+		return
+	if not bool(instance.get("jump_active")) or not bool(instance.get("jump_ballistic")) or str(instance.get("active_traversal_kind")) != "ramp" or float(instance.get("ramp_approach_clock")) <= 0.0 or absf(float(instance.get("active_ramp_yaw")) ) < deg_to_rad(10.0):
 		push_error("RUNNER_SMOKE_FAILED: approaching ramp did not initiate a diagonal Ollie before passing through it")
+		quit(1)
+		return
+	instance.call("_request_trick", 1)
+	if not bool(instance.get("trick_active")) or str(instance.get("trick_name")).is_empty():
+		push_error("RUNNER_SMOKE_FAILED: ramp Ollie did not allow an air trick input")
 		quit(1)
 		return
 	ramp_test_parent.queue_free()
@@ -1830,13 +1878,22 @@ func _run_runner_smoke() -> void:
 		return
 	var goofy_head_index := int(bone_indices["head"])
 	var head_rest_rotation := skeleton.get_bone_rest(goofy_head_index).basis.get_rotation_quaternion()
-	var head_before_local := head_rest_rotation.inverse() * skeleton.get_bone_pose_rotation(goofy_head_index)
-	var head_before_yaw := head_before_local.get_euler().y
-	skater.call("_apply_goofy_stance_mirror")
+	skater.call("_apply_runner_animation_pose", 0.12)
 	var head_after_local := head_rest_rotation.inverse() * skeleton.get_bone_pose_rotation(goofy_head_index)
-	var head_yaw_delta := wrapf(head_after_local.get_euler().y - head_before_yaw, -PI, PI)
-	if absf(absf(head_yaw_delta) - PI) > 0.03:
-		push_error("RUNNER_SMOKE_FAILED: goofy stance did not turn the skater head back toward travel")
+	var head_after_yaw := wrapf(head_after_local.get_euler().y, -PI, PI)
+	if absf(absf(head_after_yaw) - PI) > 0.08:
+		push_error("RUNNER_SMOKE_FAILED: goofy head pose was not aimed back along the travel axis")
+		quit(1)
+		return
+	var left_arm_index := int(bone_indices["leftarm"])
+	var right_arm_index := int(bone_indices["rightarm"])
+	for stable_pose_frame in range(6):
+		skater.call("_apply_runner_animation_pose", 0.12)
+	var left_arm_before_stable := skeleton.get_bone_pose_rotation(left_arm_index)
+	var right_arm_before_stable := skeleton.get_bone_pose_rotation(right_arm_index)
+	skater.call("_apply_runner_animation_pose", 0.12)
+	if left_arm_before_stable.angle_to(skeleton.get_bone_pose_rotation(left_arm_index)) > 0.02 or right_arm_before_stable.angle_to(skeleton.get_bone_pose_rotation(right_arm_index)) > 0.02:
+		push_error("RUNNER_SMOKE_FAILED: goofy arm targets oscillate instead of settling to stable mirrored poses")
 		quit(1)
 		return
 	skater.call("apply_runner_customization", Color("#bd704d"), Color("#373b43"), Color("#263440"), false)
