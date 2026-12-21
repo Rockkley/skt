@@ -744,11 +744,14 @@ func finish_runner_trick() -> void:
 	board_spin.quaternion = _get_runner_trick_board_rotation(1.0)
 	board.position.y = 0.18
 	if absf(trick_spin) > 0.001 and is_instance_valid(skater_visual):
-		if runner_mode_active:
-			skater_visual.rotation.y = _get_visual_stance_yaw(SKATE_STANCE_YAW + steering_yaw * 0.45)
-		else:
-			skater_visual.rotation.y = _get_visual_stance_yaw(SKATE_STANCE_YAW + PI * trick_spin + steering_yaw * 0.45)
+		skater_visual.rotation.y = _get_visual_stance_yaw(SKATE_STANCE_YAW + PI * trick_spin + steering_yaw * 0.45)
 	runner_trick_catch_locked = true
+
+
+func cancel_runner_trick_pose() -> void:
+	runner_trick_catch_locked = false
+	if is_instance_valid(skater_visual):
+		skater_visual.rotation.y = _get_visual_stance_yaw()
 
 func _get_runner_trick_board_rotation(phase: float) -> Quaternion:
 	var normalized_phase := clampf(phase, 0.0, 1.0)
@@ -1118,6 +1121,12 @@ func _apply_air_trick_pose() -> void:
 	var air := smoothstep(0.44, 0.50, phase) * (1.0 - smoothstep(0.72, 0.78, phase))
 	var catch_phase := smoothstep(0.74, 0.86, phase)
 	var landing := smoothstep(0.90, 1.0, phase)
+	# Body yaw is a real part of backside 180 / 360 Ollie, not just a deck spin.
+	# Rotate the character root continuously so the rider does not snap at catch.
+	if is_instance_valid(skater_visual) and absf(trick_spin) > 0.001:
+		var body_spin_progress := smoothstep(0.15, 0.65, phase)
+		var body_spin_yaw := SKATE_STANCE_YAW + PI * trick_spin * body_spin_progress + steering_yaw * 0.45 * body_spin_progress
+		skater_visual.rotation.y = _get_visual_stance_yaw(body_spin_yaw)
 
 	var flip_direction := signf(trick_flip)
 	var shove_direction := signf(trick_shove)
