@@ -622,7 +622,7 @@ func _run_runner_smoke() -> void:
 					push_error("RUNNER_SMOKE_FAILED: ramp/rail component is not using its transformed convex collision: " + probe_kind)
 					quit(1)
 					return
-		for probe_mesh in probe_holder.find_children("*", "MeshInstance3D", true, false):		for probe_mesh in probe_holder.find_children("*", "MeshInstance3D", true, false):
+		for probe_mesh in probe_holder.find_children("*", "MeshInstance3D", true, false):
 			if (probe_mesh as MeshInstance3D).cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
 				push_error("RUNNER_SMOKE_FAILED: obstacle mesh lost real shadow casting: " + probe_kind)
 				quit(1)
