@@ -1,13 +1,5 @@
 extends SceneTree
 
-const BUTTONS := [
-	"MenuPanel/MenuContent/StartSessionButton",
-	"MenuPanel/MenuContent/SecondaryActions/LeaderboardButton",
-	"MenuPanel/MenuContent/SecondaryActions/CustomizationButton",
-	"MenuPanel/MenuContent/ExitButton"
-]
-
-
 func _initialize() -> void:
 	call_deferred("_run")
 
@@ -30,7 +22,7 @@ func _run() -> void:
 
 	var artwork := menu.get_node_or_null("MenuArtwork") as TextureRect
 	if artwork == null or artwork.texture == null:
-		push_error("MENU_SMOKE_FAILED: illustrated menu background did not load")
+		push_error("MENU_SMOKE_FAILED: committed skatepark artwork did not load")
 		quit(1)
 		return
 	if artwork.texture.get_width() < 300 or artwork.texture.get_height() < 500:
@@ -38,34 +30,53 @@ func _run() -> void:
 		quit(1)
 		return
 
-	var panel := menu.get_node_or_null("MenuPanel") as PanelContainer
-	if panel == null:
-		push_error("MENU_SMOKE_FAILED: styled menu panel is missing")
+	var categories: Array[String] = ["PLAY", "SKATER", "TRICKS", "PROGRESS", "OPTIONS"]
+	var buttons := menu.get("category_buttons") as Dictionary
+	if buttons.size() != categories.size():
+		push_error("MENU_SMOKE_FAILED: expected five menu categories")
 		quit(1)
 		return
-
-	for button_path in BUTTONS:
-		var button := menu.get_node_or_null(button_path) as Button
+	for category in categories:
+		var button := buttons.get(category) as Button
 		if button == null:
-			push_error("MENU_SMOKE_FAILED: missing menu button " + button_path)
+			push_error("MENU_SMOKE_FAILED: missing category button " + category)
 			quit(1)
 			return
 		if button.get_signal_connection_list("pressed").is_empty():
-			push_error("MENU_SMOKE_FAILED: button action is not connected: " + button_path)
+			push_error("MENU_SMOKE_FAILED: category action is not connected: " + category)
 			quit(1)
 			return
-		if button.custom_minimum_size.y < 45.0:
-			push_error("MENU_SMOKE_FAILED: button hit area is too small: " + button_path)
+		if button.custom_minimum_size.y < 60.0:
+			push_error("MENU_SMOKE_FAILED: category hit area is too small: " + category)
 			quit(1)
 			return
 
-	var start_button := menu.get_node("MenuPanel/MenuContent/StartSessionButton") as Button
-	if start_button.custom_minimum_size.y < 74.0:
-		push_error("MENU_SMOKE_FAILED: primary action is not large enough")
+	var panel := menu.get("detail_panel") as PanelContainer
+	var content := menu.get("detail_content") as VBoxContainer
+	if panel == null or content == null:
+		push_error("MENU_SMOKE_FAILED: category detail panel is missing")
 		quit(1)
 		return
 
-	print("MENU_SMOKE_OK: illustrated artwork loaded; all four large menu actions are connected")
+	for category in categories:
+		menu.call("_show_category", category, false)
+		await process_frame
+		if str(menu.get("selected_category")) != category:
+			push_error("MENU_SMOKE_FAILED: category selection did not update: " + category)
+			quit(1)
+			return
+		if content.get_child_count() == 0:
+			push_error("MENU_SMOKE_FAILED: category panel is empty: " + category)
+			quit(1)
+			return
+
+	var play_button := buttons.get("PLAY") as Button
+	if play_button.custom_minimum_size.y < 90.0:
+		push_error("MENU_SMOKE_FAILED: primary PLAY action is not prominent")
+		quit(1)
+		return
+
+	print("MENU_SMOKE_OK: illustrated background loaded; five categories, panel content and connected actions verified")
 	menu.queue_free()
 	await process_frame
 	quit(0)
