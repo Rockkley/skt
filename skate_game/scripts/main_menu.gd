@@ -39,6 +39,7 @@ var recent_scores: Array = []
 var sfx_enabled := true
 var master_volume := 0.8
 var selected_level := "RIVERSIDE PARK"
+var total_score_value: Label
 var hover_stream: AudioStreamWAV
 var click_stream: AudioStreamWAV
 var confirm_stream: AudioStreamWAV
@@ -716,6 +717,7 @@ func _build_score_panel() -> void:
 	var value := Label.new()
 	value.name = "TotalScoreValue"
 	value.text = "%08d" % best_score
+	total_score_value = value
 	value.add_theme_font_size_override("font_size", 33)
 	value.add_theme_color_override("font_color", WHITE)
 	column.add_child(value)
@@ -757,9 +759,8 @@ func set_progress_data(score_value: int, scores: Array = []) -> void:
 	recent_scores = scores.duplicate()
 	if is_instance_valid(detail_content) and selected_category == "PROGRESS":
 		_build_category_content("PROGRESS")
-	var value := get_node_or_null("TotalScorePanel/VBoxContainer/TotalScoreValue") as Label
-	if value != null:
-		value.text = "%08d" % best_score
+	if is_instance_valid(total_score_value):
+		total_score_value.text = "%08d" % best_score
 
 
 func _notification(what: int) -> void:
