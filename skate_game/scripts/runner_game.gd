@@ -1108,6 +1108,7 @@ func _build_ui() -> void:
 		main_menu.connect("leaderboard_requested", Callable(self, "_show_leaderboard"))
 		main_menu.connect("customization_requested", Callable(self, "_show_customization"))
 		main_menu.connect("exit_requested", Callable(self, "_exit_game"))
+		main_menu.call("set_progress_data", best_score, save_config.get_value("runner", "scores", []))
 	title_overlay = main_menu
 
 	pause_overlay = _build_overlay(
@@ -1124,6 +1125,8 @@ func _build_ui() -> void:
 	)
 	customization_overlay = _build_customization_overlay(viewport)
 
+	if is_instance_valid(main_menu) and main_menu.has_method("set_progress_data"):
+		main_menu.call("set_progress_data", best_score, save_config.get_value("runner", "scores", []))
 	if is_instance_valid(title_overlay):
 		title_overlay.visible = true
 	pause_overlay.visible = false
