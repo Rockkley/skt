@@ -1759,7 +1759,8 @@ func _build_grind_bench(parent: Node3D, length: float) -> void:
 	# becomes the sliding surface; metal end frames keep the deck readable.
 	var model := Node3D.new()
 	model.name = "BluntSlideBench"
-	model.rotation.y = PI * 0.5
+	# Slat sequence advances along local +Z, the same direction as the road.
+	model.rotation.y = 0.0
 	parent.add_child(model)
 	var half_length := length * 0.5
 	for slat_index in range(5):
@@ -1986,7 +1987,7 @@ func _add_obstacle(parent: Node3D, lane: int, z: float, kind: String) -> void:
 			_build_grind_bench(root, 3.55)
 			root.set_meta("grind_half_length", 1.72)
 			root.set_meta("grind_trigger_range", 2.35)
-			root.set_meta("grind_deck_height", 0.54)
+			root.set_meta("grind_deck_height", 0.42)
 			root.set_meta("grind_style", "BLUNTSLIDE")
 			root.set_meta("is_bench_grind", true)
 		"ramp":
