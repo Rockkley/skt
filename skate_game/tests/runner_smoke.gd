@@ -1615,9 +1615,14 @@ func _run_runner_smoke() -> void:
 		quit(1)
 		return
 	var ramp_bounds := ramp_wedge.mesh.get_aabb()
+	var ramp_body := ramp_test_node.get_node_or_null("RampWedgeBody") as MeshInstance3D
+	var body_bounds := ramp_body.mesh.get_aabb() if ramp_body != null and ramp_body.mesh != null else AABB()
 	var ramp_rise := float(ramp_test_node.get_meta("ramp_rise", 0.0))
-	if absf(ramp_bounds.position.y + 0.12) > 0.02 or absf(ramp_bounds.end.y - ramp_rise) > 0.02:
-		push_error("RUNNER_SMOKE_FAILED: ramp wedge underside or crown does not match its grounded profile")
+	var ramp_deck_material := ramp_wedge.mesh.surface_get_material(0) as StandardMaterial3D
+	var ramp_deck_arrays := ramp_wedge.mesh.surface_get_arrays(0)
+	var ramp_deck_uvs: PackedVector2Array = ramp_deck_arrays[Mesh.ARRAY_TEX_UV] if not ramp_deck_arrays.is_empty() else PackedVector2Array()
+	if ramp_body == null or absf(body_bounds.position.y + 0.12) > 0.02 or absf(body_bounds.end.y - ramp_rise) > 0.02 or absf(ramp_bounds.position.y) > 0.02 or absf(ramp_bounds.end.y - ramp_rise) > 0.02 or ramp_deck_material == null or ramp_deck_material.albedo_texture == null or ramp_deck_uvs.size() < 6:
+		push_error("RUNNER_SMOKE_FAILED: ramp's textured ride deck or solid wedge body does not match its grounded profile")
 		quit(1)
 		return
 	if not bool(instance.get("jump_active")) or not bool(instance.get("jump_ballistic")) or str(instance.get("active_traversal_kind")) != "ramp" or float(instance.get("ramp_approach_clock")) <= 0.0 or absf(float(instance.get("active_ramp_yaw")) ) < deg_to_rad(10.0):
