@@ -724,6 +724,14 @@ func _apply_runner_compact_arm_pose() -> void:
 	# rotate both upper arms down, close to the torso, instead of lifting them.
 	var airborne := not runner_grounded
 	var crouch := clampf(maxf(runner_crouch, runner_jump_preload * 0.48), 0.0, 1.0)
+	if grinding and current_grind_style == "BLUNTSLIDE":
+		# One arm opens over the nose while the other checks behind the hips,
+		# matching the tail-heavy, off-axis balance of a blunt slide.
+		_set_hero_bone_pose("leftarm", Vector3(-0.16, -0.12, -0.58), 0.94)
+		_set_hero_bone_pose("rightarm", Vector3(-0.06, 0.22, 0.42), 0.94)
+		_set_hero_bone_pose("leftforearm", Vector3(-0.20, 0.0, -0.22), 0.90)
+		_set_hero_bone_pose("rightforearm", Vector3(-0.14, 0.0, 0.18), 0.90)
+		return
 	if grinding and current_grind_style == "BOARDSLIDE":
 		# Arms stay low and asymmetrical: lead arm checks rotation, trailing
 		# arm opens just enough to balance. Elbows remain flexed.
@@ -791,6 +799,7 @@ func _apply_runner_skate_overlays() -> void:
 	var air_peak := sin(air_phase * PI)
 	var pushing := (pushing_requested or push_cycle > 0.001) and grounded_for_pose and not grinding and crouch < 0.08
 	var boardsliding := grinding and current_grind_style == "BOARDSLIDE"
+	var bluntsliding := grinding and current_grind_style == "BLUNTSLIDE"
 
 	# Clear temporary translations every frame; offsets are output, not accumulated state.
 	_set_hero_bone_position_offset("rightupleg", Vector3.ZERO, blend)
@@ -799,7 +808,27 @@ func _apply_runner_skate_overlays() -> void:
 	_set_hero_bone_position_offset("leftfoot", Vector3.ZERO, blend)
 	_set_hero_bone_position_offset("hips", Vector3(0.0, -0.285 * crouch, 0.0), blend)
 
-	if boardsliding:
+	if bluntsliding:
+		# Tail-heavy seat slide: hips settle behind the front foot and the
+		# trailing foot stays loaded over the raised tail of the board.
+		var blunt_bob := sin(anim_clock * 8.0) * 0.018
+		_set_hero_bone_position_offset("leftfoot", Vector3(0.0, 0.0, -0.18), 0.96)
+		_set_hero_bone_position_offset("rightfoot", Vector3(0.0, 0.0, 0.12), 0.96)
+		_set_hero_bone_pose("hips", Vector3(0.34 + blunt_bob, SKATE_STANCE_YAW * 0.64, -0.06), 0.96)
+		_set_hero_bone_pose("spine", Vector3(0.14, -SKATE_STANCE_YAW * 0.25, 0.08), 0.90)
+		_set_hero_bone_pose("spine1", Vector3(0.06, -0.10, 0.02), 0.82)
+		_set_hero_bone_pose("head", Vector3(-0.04, -0.18, -0.02), 0.84)
+		_set_hero_bone_pose("leftupleg", Vector3(-0.38, -0.18, 0.04), 0.96)
+		_set_hero_bone_pose("rightupleg", Vector3(-0.22, 0.15, -0.04), 0.96)
+		_set_hero_bone_pose("leftleg", Vector3(0.76, 0.0, 0.0), 0.98)
+		_set_hero_bone_pose("rightleg", Vector3(0.54, 0.0, 0.0), 0.96)
+		_set_hero_bone_pose("leftfoot", Vector3(-0.30, 0.14, 0.04), 0.94)
+		_set_hero_bone_pose("rightfoot", Vector3(-0.18, -0.12, -0.04), 0.94)
+		_set_hero_bone_pose("leftarm", Vector3(-0.15, -0.10, -0.48), 0.88)
+		_set_hero_bone_pose("rightarm", Vector3(-0.05, 0.16, 0.38), 0.88)
+		_set_hero_bone_pose("leftforearm", Vector3(-0.20, 0.0, -0.18), 0.82)
+		_set_hero_bone_pose("rightforearm", Vector3(-0.16, 0.0, 0.14), 0.82)
+	elif boardsliding:
 		# Boardslide: the centre of the deck bears on the rail. Feet straddle
 		# the deck length; hips and shoulders counter-rotate to spot down the rail.
 		_set_hero_bone_position_offset("leftupleg", Vector3(0.0, 0.0, -0.13), 0.96)
