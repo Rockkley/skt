@@ -796,7 +796,8 @@ func _mount_grind(rail: Node3D) -> void:
 		var rail_contact_point := rail.to_global(Vector3(0.0, 0.0, rail_local_player.z))
 		skater.global_position.y = rail_contact_point.y - 0.16
 	else:
-		skater.position.y = ground_height_offset + GRIND_RIDE_HEIGHT
+		var grind_deck_height := float(rail.get_meta("grind_deck_height", GRIND_RIDE_HEIGHT))
+		skater.position.y = ground_height_offset + grind_deck_height
 	skater.set("velocity", Vector3(0.0, 0.0, -scroll_speed))
 	skater.set("grinding", true)
 	skater.set("pushing_requested", false)
