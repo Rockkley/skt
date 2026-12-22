@@ -1178,6 +1178,7 @@ func _build_ui() -> void:
 	game_over_overlay.visible = false
 	leaderboard_overlay.visible = false
 	customization_overlay.visible = false
+	camera_settings_overlay.visible = false
 	hud_root.visible = false
 
 
@@ -1203,6 +1204,8 @@ func _show_leaderboard() -> void:
 		leaderboard_overlay.visible = true
 	if is_instance_valid(customization_overlay):
 		customization_overlay.visible = false
+	if is_instance_valid(camera_settings_overlay):
+		camera_settings_overlay.visible = false
 	pause_overlay.visible = false
 	game_over_overlay.visible = false
 	hud_root.visible = false
@@ -1216,10 +1219,168 @@ func _show_customization() -> void:
 		leaderboard_overlay.visible = false
 	if is_instance_valid(customization_overlay):
 		customization_overlay.visible = true
+	if is_instance_valid(camera_settings_overlay):
+		camera_settings_overlay.visible = false
 	pause_overlay.visible = false
 	game_over_overlay.visible = false
 	hud_root.visible = false
 	_apply_customization()
+
+
+func _show_camera_settings() -> void:
+	game_state = "TITLE"
+	if is_instance_valid(title_overlay):
+		title_overlay.visible = false
+	if is_instance_valid(leaderboard_overlay):
+		leaderboard_overlay.visible = false
+	if is_instance_valid(customization_overlay):
+		customization_overlay.visible = false
+	if is_instance_valid(camera_settings_overlay):
+		camera_settings_overlay.visible = true
+	pause_overlay.visible = false
+	game_over_overlay.visible = false
+	hud_root.visible = false
+
+
+func _add_settings_slider(
+	parent: VBoxContainer,
+	caption: String,
+	minimum: float,
+	maximum: float,
+	step_value: float,
+	initial_value: float,
+	value_format: String,
+	changed: Callable
+) -> HSlider:
+	var heading := HBoxContainer.new()
+	var name_label := Label.new()
+	name_label.text = caption
+	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name_label.add_theme_color_override("font_color", Color("#d8e2db"))
+	name_label.add_theme_font_size_override("font_size", 16)
+	heading.add_child(name_label)
+	var value_label := Label.new()
+	value_label.text = value_format % initial_value
+	value_label.add_theme_color_override("font_color", Color("#72e7df"))
+	value_label.add_theme_font_size_override("font_size", 16)
+	heading.add_child(value_label)
+	parent.add_child(heading)
+	var slider := HSlider.new()
+	slider.min_value = minimum
+	slider.max_value = maximum
+	slider.step = step_value
+	slider.value = initial_value
+	slider.custom_minimum_size.y = 30.0
+	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	slider.value_changed.connect(func(value: float):
+		value_label.text = value_format % value
+		changed.call(value)
+	)
+	parent.add_child(slider)
+	return slider
+
+
+func _build_camera_settings_overlay(viewport: Vector2) -> Control:
+	var overlay := ColorRect.new()
+	overlay.name = "CameraSettingsOverlay"
+	overlay.color = Color(0.015, 0.02, 0.04, 0.94)
+	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	ui_root.add_child(overlay)
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	overlay.add_child(center)
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(viewport.x * 0.88, viewport.y * 0.90)
+	panel.add_theme_stylebox_override("panel", _panel_style(Color("#111925"), 24, 2, Color("#56d7ca")))
+	center.add_child(panel)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 10)
+	panel.add_child(column)
+	var heading := Label.new()
+	heading.text = "CAMERA & CONTROL"
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	heading.add_theme_font_size_override("font_size", 28)
+	heading.add_theme_color_override("font_color", Color("#fff0dd"))
+	column.add_child(heading)
+	var hint := Label.new()
+	hint.text = "TUNE YOUR VIEW  /  CHOOSE YOUR OLLIE INPUT"
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hint.add_theme_font_size_override("font_size", 13)
+	hint.add_theme_color_override("font_color", Color("#72e7df"))
+	column.add_child(hint)
+
+	_add_settings_slider(column, "CAMERA HEIGHT", 8.0, 16.0, 0.2, camera_height, "%.1f m", func(value: float):
+		camera_height = value
+		_save_runner_settings()
+	)
+	_add_settings_slider(column, "CAMERA ANGLE", 25.0, 55.0, 1.0, camera_angle_degrees, "%.0f°", func(value: float):
+		camera_angle_degrees = value
+		_save_runner_settings()
+	)
+	_add_settings_slider(column, "PERSPECTIVE FOV", 40.0, 75.0, 1.0, camera_fov, "%.0f°", func(value: float):
+		camera_fov = value
+		_apply_camera_settings()
+		_save_runner_settings()
+	)
+
+	var projection_row := HBoxContainer.new()
+	var projection_label := Label.new()
+	projection_label.text = "CAMERA PROJECTION"
+	projection_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	projection_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	projection_label.add_theme_color_override("font_color", Color("#d8e2db"))
+	projection_row.add_child(projection_label)
+	var projection_option := OptionButton.new()
+	projection_option.custom_minimum_size = Vector2(190.0, 42.0)
+	projection_option.add_item("ISOMETRIC")
+	projection_option.add_item("PERSPECTIVE")
+	projection_option.select(1 if camera_perspective else 0)
+	projection_option.item_selected.connect(func(index: int):
+		camera_perspective = index == 1
+		_apply_camera_settings()
+		_save_runner_settings()
+	)
+	projection_row.add_child(projection_option)
+	column.add_child(projection_row)
+
+	var control_row := HBoxContainer.new()
+	var control_label := Label.new()
+	control_label.text = "TOUCH OLLIE CONTROL"
+	control_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	control_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	control_label.add_theme_color_override("font_color", Color("#d8e2db"))
+	control_row.add_child(control_label)
+	var control_option := OptionButton.new()
+	control_option.custom_minimum_size = Vector2(230.0, 42.0)
+	control_option.add_item("CLASSIC SWIPES")
+	control_option.add_item("CROUCH → SWIPE UP")
+	control_option.select(control_scheme)
+	control_option.item_selected.connect(func(index: int):
+		control_scheme = index
+		_save_runner_settings()
+		_set_message("CROUCH DOWN · SWIPE UP · RELEASE TO OLLIE" if index == 1 else "CLASSIC SWIPE CONTROLS", 1.4)
+	)
+	control_row.add_child(control_option)
+	column.add_child(control_row)
+
+	var help := Label.new()
+	help.text = "NEW CONTROL: SWIPE DOWN TO LOAD YOUR LEGS, SWIPE UP WHILE STILL HOLDING, THEN RELEASE TO POP."
+	help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	help.custom_minimum_size.y = 60.0
+	help.add_theme_font_size_override("font_size", 14)
+	help.add_theme_color_override("font_color", Color("#b8bfcd"))
+	column.add_child(help)
+
+	var back := Button.new()
+	back.text = "SAVE  /  BACK TO MENU"
+	back.custom_minimum_size = Vector2(0.0, 54.0)
+	back.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	back.add_theme_font_size_override("font_size", 20)
+	_style_button(back, Color("#4c9788"))
+	back.pressed.connect(Callable(self, "_show_title"))
+	column.add_child(back)
+	return overlay
 
 
 func _build_customization_overlay(viewport: Vector2) -> Control:
@@ -1472,6 +1633,8 @@ func _show_title() -> void:
 		leaderboard_overlay.visible = false
 	if is_instance_valid(customization_overlay):
 		customization_overlay.visible = false
+	if is_instance_valid(camera_settings_overlay):
+		camera_settings_overlay.visible = false
 	if is_instance_valid(skater):
 		skater.set("pushing_requested", false)
 	if is_instance_valid(title_overlay):
@@ -1606,6 +1769,7 @@ func _start_run() -> void:
 	customization_overlay.visible = false
 	leaderboard_overlay.visible = false
 	customization_overlay.visible = false
+	camera_settings_overlay.visible = false
 	game_over_sequence_active = false
 	if is_instance_valid(wipeout_layer):
 		wipeout_layer.queue_free()
