@@ -152,10 +152,77 @@ func _run_runner_smoke() -> void:
 		push_error("RUNNER_SMOKE_FAILED: in-game pause menu has no RESTART LEVEL action")
 		quit(1)
 		return
-	if instance.get("leaderboard_overlay") == null or instance.get("customization_overlay") == null:
-		push_error("RUNNER_SMOKE_FAILED: leaderboard or customization screen did not initialize")
+	if instance.get("leaderboard_overlay") == null or instance.get("customization_overlay") == null or instance.get("camera_settings_overlay") == null:
+		push_error("RUNNER_SMOKE_FAILED: leaderboard, customization or camera settings screen did not initialize")
 		quit(1)
 		return
+	if not main_menu.has_signal("camera_settings_requested"):
+		push_error("RUNNER_SMOKE_FAILED: OPTIONS cannot open camera and touch settings")
+		quit(1)
+		return
+
+	# Camera configuration must change the actual Camera3D projection, not
+	# only update labels in the options panel.
+	var runner_camera := instance.get("camera") as Camera3D
+	instance.set("camera_perspective", true)
+	instance.call("_apply_camera_settings")
+	if runner_camera == null or runner_camera.projection != Camera3D.PROJECTION_PERSPECTIVE:
+		push_error("RUNNER_SMOKE_FAILED: perspective camera mode was not applied")
+		quit(1)
+		return
+	instance.set("camera_perspective", false)
+	instance.call("_apply_camera_settings")
+	if runner_camera.projection != Camera3D.PROJECTION_ORTHOGONAL:
+		push_error("RUNNER_SMOKE_FAILED: isometric camera mode could not be restored")
+		quit(1)
+		return
+
+	# Alternative touch Ollie requires down, then up without releasing, and
+	# only pops when the same contact is released.
+	instance.set("game_state", "RUNNING")
+	instance.set("control_scheme", 1)
+	instance.set("jump_active", false)
+	instance.set("swipe_origin", Vector2(120.0, 120.0))
+	instance.set("swipe_last_position", Vector2(120.0, 120.0))
+	instance.set("swipe_control_stage", 0)
+	instance.call("_handle_crouch_swipe_drag", Vector2(120.0, 170.0))
+	if int(instance.get("swipe_control_stage")) != 1 or float(instance.get("swipe_crouch_target")) < 0.9:
+		push_error("RUNNER_SMOKE_FAILED: down swipe did not start the crouch load")
+		quit(1)
+		return
+	instance.call("_update_skater_animation", 0.12)
+	if float(instance.get("swipe_crouch_value")) <= 0.05:
+		push_error("RUNNER_SMOKE_FAILED: touch crouch did not animate into the skater pose")
+		quit(1)
+		return
+	instance.call("_handle_crouch_swipe_drag", Vector2(120.0, 125.0))
+	if int(instance.get("swipe_control_stage")) != 2:
+		push_error("RUNNER_SMOKE_FAILED: upward swipe while holding did not arm the Ollie")
+		quit(1)
+		return
+	instance.call("_finish_crouch_swipe")
+	if not bool(instance.get("jump_active")) or float(instance.get("swipe_crouch_target")) != 0.0:
+		push_error("RUNNER_SMOKE_FAILED: release did not trigger the armed Ollie")
+		quit(1)
+		return
+	instance.set("jump_active", false)
+	instance.set("swipe_crouch_value", 0.0)
+	instance.set("control_scheme", 0)
+	instance.set("game_state", "TITLE")
+
+	# Score awards are cumulative: crossing 10k and 20k in one update must
+	# grant exactly two extra lives, without repeating either milestone.
+	instance.set("score", 25000)
+	instance.set("lives", 3)
+	instance.set("next_extra_life_score", 10000)
+	instance.call("_award_extra_lives_for_score")
+	if int(instance.get("lives")) != 5 or int(instance.get("next_extra_life_score")) != 30000:
+		push_error("RUNNER_SMOKE_FAILED: 10,000-point milestones did not award one life each")
+		quit(1)
+		return
+	instance.set("score", 0)
+	instance.set("lives", 3)
+	instance.set("next_extra_life_score", 10000)
 
 	# Lane yaw must follow the lane being entered: in this coordinate system a
 	# left move needs positive Y yaw, and a right move needs negative Y yaw.
@@ -206,6 +273,32 @@ func _run_runner_smoke() -> void:
 		push_error("RUNNER_SMOKE_FAILED: endless street was not created")
 		quit(1)
 		return
+
+	# Procedurally generated ramps must expose a textured, UV-mapped ride deck.
+	var feature_preview := Node3D.new()
+	instance.add_child(feature_preview)
+	world.call("_add_obstacle", feature_preview, 1, -40.0, "ramp")
+	world.call("_add_obstacle", feature_preview, 1, -50.0, "bench_rail")
+	var ramp_preview := feature_preview.get_child(0) as Node3D
+	var ramp_deck := ramp_preview.get_node_or_null("GroundedRampWedge") as MeshInstance3D
+	var ramp_material := ramp_deck.mesh.surface_get_material(0) as StandardMaterial3D if ramp_deck != null and ramp_deck.mesh != null else null
+	var ramp_arrays := ramp_deck.mesh.surface_get_arrays(0) if ramp_deck != null and ramp_deck.mesh != null else []
+	var ramp_uvs: PackedVector2Array = ramp_arrays[Mesh.ARRAY_TEX_UV] if not ramp_arrays.is_empty() else PackedVector2Array()
+	if ramp_deck == null or ramp_material == null or ramp_material.albedo_texture == null or ramp_uvs.size() < 6 or not bool(ramp_deck.get_meta("has_uv_mapped_deck", false)):
+		push_error("RUNNER_SMOKE_FAILED: ramp's upper ride surface has no real texture or UVs")
+		quit(1)
+		return
+
+	# The new low bench runs parallel to the road and is registered as a
+	# dedicated Bluntslide grind target rather than a generic collision.
+	var bench_preview := feature_preview.get_child(1) as Node3D
+	var bench_art := bench_preview.get_node_or_null("BluntSlideBench") as Node3D
+	var bench_slats := bench_art.find_children("GrindSeatSlat_*", "MeshInstance3D", true, false) if bench_art != null else []
+	if str(bench_preview.get_meta("grind_style", "")) != "BLUNTSLIDE" or absf(float(bench_preview.get_meta("grind_deck_height", 0.0)) - 0.42) > 0.01 or absf(float(bench_preview.get_meta("grind_trigger_range", 0.0)) - 2.35) > 0.01 or bench_art == null or absf(bench_art.rotation.y) > 0.001 or bench_slats.size() != 5:
+		push_error("RUNNER_SMOKE_FAILED: parallel bench does not expose its Bluntslide grind deck")
+		quit(1)
+		return
+	feature_preview.queue_free()
 	var obstacle_records: Array = world.call("get_obstacle_records")
 	var coin_records: Array = world.call("get_coin_records")
 	var chunks: Array = world.get("chunks")
