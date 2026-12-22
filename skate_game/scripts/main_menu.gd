@@ -7,13 +7,15 @@ signal exit_requested
 signal trick_selected(trick_name: String)
 
 const ART_ROOT := "res://assets/menu/"
-const BACKGROUND_PATH := ART_ROOT + "bg.webp"
+const BACKGROUND_PATH := ART_ROOT + "neon_menu_art.webp"
+# The committed menu artwork is a composed scene with the rider already integrated.
+# Do not layer missing per-category cutouts on top of the same skater.
 const SPRITE_PATHS := {
-	"PLAY": ART_ROOT + "skater_home.webp",
-	"SKATER": ART_ROOT + "skater_sit.webp",
-	"TRICKS": ART_ROOT + "skater_tricks.webp",
-	"PROGRESS": ART_ROOT + "skater_crouch.webp",
-	"OPTIONS": ART_ROOT + "skater_home.webp"
+	"PLAY": "",
+	"SKATER": "",
+	"TRICKS": "",
+	"PROGRESS": "",
+	"OPTIONS": ""
 }
 const WHITE := Color("#fff7f2")
 const PINK := Color("#ff347d")
@@ -163,7 +165,8 @@ func _build_character() -> void:
 
 	character_art = TextureRect.new()
 	character_art.name = "CharacterArtwork"
-	character_art.texture = load(SPRITE_PATHS["PLAY"]) as Texture2D
+	character_art.texture = null
+	character_art.visible = false
 	character_art.position = Vector2(-28.0, viewport_size.y * 0.29)
 	character_art.size = Vector2(viewport_size.x * 0.62, viewport_size.y * 0.61)
 	character_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -426,15 +429,13 @@ func _show_category(category: String, animate: bool = true) -> void:
 		return
 	selected_category = category
 	_update_navigation_styles()
-	if animate and is_instance_valid(character_art):
+	if animate and is_instance_valid(character_glow):
 		if transition_tween and transition_tween.is_running():
 			transition_tween.kill()
 		transition_tween = create_tween()
-		transition_tween.tween_property(character_art, "modulate:a", 0.0, 0.16).set_trans(Tween.TRANS_SINE)
-		transition_tween.parallel().tween_property(character_art, "scale", Vector2(0.94, 0.94), 0.16).set_trans(Tween.TRANS_SINE)
+		transition_tween.tween_property(character_glow, "modulate:a", 0.35, 0.14).set_trans(Tween.TRANS_SINE)
 		transition_tween.tween_callback(func(): _set_character_sprite(category))
-		transition_tween.tween_property(character_art, "modulate:a", 1.0, 0.28).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-		transition_tween.parallel().tween_property(character_art, "scale", Vector2.ONE, 0.32).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		transition_tween.tween_property(character_glow, "modulate:a", 1.0, 0.25).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	else:
 		_set_character_sprite(category)
 	_build_category_content(category)
@@ -454,17 +455,22 @@ func _show_category(category: String, animate: bool = true) -> void:
 
 
 func _set_character_sprite(category: String) -> void:
-	var path := str(SPRITE_PATHS.get(category, SPRITE_PATHS["PLAY"]))
-	var texture := load(path) as Texture2D
-	if texture == null:
-		push_error("MAIN_MENU_FAILED: character artwork not found: " + path)
-		return
-	character_art.texture = texture
-	character_art.position = Vector2(-28.0, viewport_size.y * (0.265 if category == "TRICKS" else 0.29))
-	character_art.size = Vector2(viewport_size.x * 0.62, viewport_size.y * 0.61)
-	character_art.pivot_offset = character_art.size * 0.5
-	character_glow.color = Color(1.0, 0.12, 0.43, 0.15) if category == "TRICKS" else Color(0.85, 0.22, 0.56, 0.10)
-
+	# The skater is integrated into the committed background illustration.
+	# Animate the accent glow by section without drawing a duplicate character.
+	if is_instance_valid(character_glow):
+		match category:
+			"TRICKS":
+				character_glow.color = Color(1.0, 0.12, 0.43, 0.17)
+			"SKATER":
+				character_glow.color = Color(0.75, 0.22, 0.85, 0.14)
+			"PROGRESS":
+				character_glow.color = Color(1.0, 0.62, 0.16, 0.13)
+			"OPTIONS":
+				character_glow.color = Color(0.25, 0.82, 0.92, 0.13)
+			_:
+				character_glow.color = Color(1.0, 0.12, 0.43, 0.11)
+	if is_instance_valid(character_art):
+		character_art.visible = false
 
 func _update_navigation_styles() -> void:
 	for key in category_buttons.keys():
