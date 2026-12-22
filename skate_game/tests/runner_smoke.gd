@@ -139,7 +139,7 @@ func _run_runner_smoke() -> void:
 			return
 	var hud := instance.get("hud_root") as Control
 	var main_menu := instance.get("main_menu") as Control
-	if main_menu == null or not main_menu.has_signal("new_game_requested") or not main_menu.has_signal("leaderboard_requested") or not main_menu.has_signal("customization_requested") or not main_menu.has_signal("exit_requested") or main_menu.find_children("*", "Button", true, false).size() < 8 or main_menu.get("detail_panel") == null or (main_menu.get("category_buttons") as Dictionary).size() != 5:
+	if main_menu == null or not main_menu.has_signal("new_game_requested") or not main_menu.has_signal("leaderboard_requested") or not main_menu.has_signal("customization_requested") or not main_menu.has_signal("exit_requested") or main_menu.find_children("*", "Button", true, false).size() < 8 or main_menu.get("detail_panel") == null or main_menu.get("category_buttons").size() != 5:
 		push_error("RUNNER_SMOKE_FAILED: five-category MainMenu scene is missing an action or detail panel")
 		quit(1)
 		return
