@@ -722,6 +722,7 @@ func _update_grind(delta: float) -> void:
 			rail_passed = current_grind_rail.global_position.z - rail_half_length >= 0.12
 		if rail_passed or grind_timer <= 0.0:
 			grind_timer = 0.0
+			grind_exit_height = float(current_grind_rail.get_meta("grind_deck_height", GRIND_RIDE_HEIGHT)) if is_instance_valid(current_grind_rail) else GRIND_RIDE_HEIGHT
 			current_grind_rail = null
 			grind_exit_timer = GRIND_EXIT_DURATION
 			skater.set("grinding", false)
@@ -907,7 +908,7 @@ func _check_obstacles() -> void:
 		var z := obstacle.global_position.z
 		var previous_z := float(obstacle.get_meta("runner_previous_z", z))
 		obstacle.set_meta("runner_previous_z", z)
-		var trigger_range := float(obstacle.get_meta("grind_trigger_range", GRIND_TRIGGER_RANGE)) if kind == "rail" else float(obstacle.get_meta("approach_trigger_range", 0.82))
+		var trigger_range := float(obstacle.get_meta("grind_trigger_range", GRIND_TRIGGER_RANGE)) if kind in ["rail", "bench_rail"] else float(obstacle.get_meta("approach_trigger_range", 0.82))
 
 		if kind == "super_jump":
 			# This trigger is at the stair lip, not above the steps. Start the
