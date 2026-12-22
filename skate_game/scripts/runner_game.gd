@@ -83,6 +83,7 @@ var tile_haptic_clock := 0.0
 var grind_timer := 0.0
 var grind_score_clock := 0.0
 var grind_exit_timer := 0.0
+var grind_exit_height := GRIND_RIDE_HEIGHT
 var current_grind_rail: Node3D
 var active_grind_style := "50-50 GRIND"
 var stair_drop_bonus_pending := false
@@ -132,6 +133,7 @@ var swipe_last_position := Vector2.ZERO
 var swipe_control_stage := 0
 var swipe_crouch_target := 0.0
 var swipe_crouch_value := 0.0
+var swipe_crouch_low_y := 0.0
 var touch_active := false
 var mouse_active := false
 var gesture_consumed := false
@@ -501,12 +503,13 @@ func _handle_crouch_swipe_drag(position: Vector2) -> void:
 			gesture_consumed = true
 		elif delta_from_start.y >= 42.0 and delta_from_start.y > absf(delta_from_start.x) * 1.10:
 			swipe_control_stage = 1
+			swipe_crouch_low_y = position.y
 			swipe_crouch_target = 1.0
 			gesture_consumed = true
 			_play_runner_sound("turn", 0.18)
 			_set_message("LOAD THE TAIL", 0.45)
 	elif swipe_control_stage == 1:
-		if delta_from_last.y <= -34.0 and position.y < swipe_origin.y - 6.0:
+		if position.y <= swipe_crouch_low_y - 34.0:
 			swipe_control_stage = 2
 			swipe_crouch_target = 0.82
 			gesture_consumed = true
@@ -748,7 +751,7 @@ func _update_grind(delta: float) -> void:
 		var exit_progress := 1.0 - grind_exit_timer / GRIND_EXIT_DURATION
 		var settle := 1.0 - smoothstep(0.0, 1.0, exit_progress)
 		var small_pop := 0.055 * sin(exit_progress * PI)
-		skater.position.y = ground_height_offset + GRIND_RIDE_HEIGHT * settle + small_pop
+		skater.position.y = ground_height_offset + grind_exit_height * settle + small_pop
 	# Do not write the skater's Y position here when no grind is active.
 	# _update_jump_and_slide() has already placed the rider on the Ollie arc;
 	# resetting to ground height here cancelled every ordinary jump each frame.
@@ -1001,26 +1004,28 @@ func _check_obstacles() -> void:
 		if not _obstacle_visually_contacts_skater(obstacle):
 			continue
 
-		if kind == "rail":
+		if kind in ["rail", "bench_rail"]:
 			obstacle.set_meta("resolved", true)
 			var is_stair_rail := bool(obstacle.get_meta("is_stair_grind_rail", false))
+			var is_bench_rail := kind == "bench_rail"
 			# Stair rails are a true no-jump alternative: selecting that lane
 			# carries the skater straight into the grind down the staircase.
 			if is_stair_rail and not jump_active:
 				_mount_grind(obstacle)
 				continue
 			if not jump_active:
-				_hit_obstacle("RAIL")
+				_hit_obstacle("BENCH" if is_bench_rail else "RAIL")
 				continue
 			# A low approach clips the bar; a very high ollie clears it.
 			# Only the vertical band that can actually land the deck on the
 			# rail enters a normal or stair grind.
 			if jump_height > GRIND_ENTRY_MAX_HEIGHT:
 				continue
-			if jump_height >= GRIND_ENTRY_MIN_HEIGHT:
+			var required_grind_height := float(obstacle.get_meta("grind_entry_min_height", 0.34)) if is_bench_rail else GRIND_ENTRY_MIN_HEIGHT
+			if jump_height >= required_grind_height:
 				_mount_grind(obstacle)
 			else:
-				_hit_obstacle("RAIL")
+				_hit_obstacle("BENCH" if is_bench_rail else "RAIL")
 			continue
 
 		obstacle.set_meta("resolved", true)
