@@ -59,6 +59,12 @@ var best_score := 0
 var lives := 3
 var invulnerability_timer := 0.0
 var camera_shake := 0.0
+var camera_height := 11.6
+var camera_angle_degrees := 36.0
+var camera_perspective := false
+var camera_fov := 52.0
+var control_scheme := 0
+var next_extra_life_score := 10000
 
 var jump_active := false
 var jump_clock := 0.0
@@ -112,6 +118,7 @@ var fps_label: Label
 var leaderboard_overlay: Control
 var leaderboard_list: ItemList
 var customization_overlay: Control
+var camera_settings_overlay: Control
 var hoodie_picker: ColorPickerButton
 var hair_picker: ColorPickerButton
 var pants_picker: ColorPickerButton
@@ -121,6 +128,10 @@ var hair_tint := Color("#373b43")
 var pants_tint := Color("#263440")
 var goofy_stance := false
 var swipe_origin := Vector2.ZERO
+var swipe_last_position := Vector2.ZERO
+var swipe_control_stage := 0
+var swipe_crouch_target := 0.0
+var swipe_crouch_value := 0.0
 var touch_active := false
 var mouse_active := false
 var gesture_consumed := false
@@ -154,6 +165,28 @@ func _load_save() -> void:
 	hair_tint = save_config.get_value("customization", "hair", hair_tint)
 	pants_tint = save_config.get_value("customization", "pants", pants_tint)
 	goofy_stance = bool(save_config.get_value("customization", "goofy", false))
+	camera_height = clampf(float(save_config.get_value("settings", "camera_height", 11.6)), 8.0, 16.0)
+	camera_angle_degrees = clampf(float(save_config.get_value("settings", "camera_angle", 36.0)), 25.0, 55.0)
+	camera_perspective = bool(save_config.get_value("settings", "camera_perspective", false))
+	camera_fov = clampf(float(save_config.get_value("settings", "camera_fov", 52.0)), 40.0, 75.0)
+	control_scheme = clampi(int(save_config.get_value("settings", "control_scheme", 0)), 0, 1)
+
+
+func _save_runner_settings() -> void:
+	save_config.set_value("settings", "camera_height", camera_height)
+	save_config.set_value("settings", "camera_angle", camera_angle_degrees)
+	save_config.set_value("settings", "camera_perspective", camera_perspective)
+	save_config.set_value("settings", "camera_fov", camera_fov)
+	save_config.set_value("settings", "control_scheme", control_scheme)
+	save_config.save("user://neon_push_runner.cfg")
+
+
+func _apply_camera_settings() -> void:
+	if not is_instance_valid(camera):
+		return
+	camera.projection = Camera3D.PROJECTION_PERSPECTIVE if camera_perspective else Camera3D.PROJECTION_ORTHOGONAL
+	camera.fov = camera_fov
+	camera.size = 18.0
 
 func _save_best() -> void:
 	var scores: Array = save_config.get_value("runner", "scores", [])
@@ -251,8 +284,9 @@ func _build_skater() -> void:
 func _build_camera() -> void:
 	camera = Camera3D.new()
 	camera.name = "IsometricRunnerCamera"
-	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	camera.projection = Camera3D.PROJECTION_PERSPECTIVE if camera_perspective else Camera3D.PROJECTION_ORTHOGONAL
 	camera.size = 18.0
+	camera.fov = camera_fov
 	camera.near = 0.1
 	camera.far = 150.0 if OS.has_feature("mobile") else 260.0
 	add_child(camera)
@@ -320,6 +354,7 @@ func _process(delta: float) -> void:
 	_check_obstacles()
 	_check_coins()
 	_update_camera(delta)
+	_award_extra_lives_for_score()
 	_update_hud()
 
 func _recover_runner_skater_from_void() -> void:
@@ -638,7 +673,8 @@ func _update_grind(delta: float) -> void:
 				var rail_contact_point := current_grind_rail.to_global(Vector3(0.0, 0.0, rail_local_player.z))
 				skater.global_position.y = rail_contact_point.y - 0.16
 			else:
-				skater.position.y = ground_height_offset + GRIND_RIDE_HEIGHT
+				var deck_height := float(current_grind_rail.get_meta("grind_deck_height", GRIND_RIDE_HEIGHT)) if is_instance_valid(current_grind_rail) else GRIND_RIDE_HEIGHT
+				skater.position.y = ground_height_offset + deck_height
 			skater.set("grinding", true)
 			skater.set("current_grind_style", active_grind_style)
 			grind_score_clock += delta
@@ -662,7 +698,8 @@ func _update_grind(delta: float) -> void:
 func _mount_grind(rail: Node3D) -> void:
 	current_grind_rail = rail
 	var boardslide_from_pop_shove := trick_active and trick_name == "POP SHOVE-IT"
-	active_grind_style = "BOARDSLIDE" if boardslide_from_pop_shove else "50-50 GRIND"
+	var rail_style := str(rail.get_meta("grind_style", ""))
+	active_grind_style = rail_style if not rail_style.is_empty() else ("BOARDSLIDE" if boardslide_from_pop_shove else "50-50 GRIND")
 	if boardslide_from_pop_shove:
 		# Convert the in-flight pop shove-it into a perpendicular deck slide.
 		# Keep the trick in the combo, but let the grind pose own the board.
@@ -774,9 +811,11 @@ func _update_skater_animation(delta: float) -> void:
 	skater.set("runner_jump_catch", landing_phase)
 	skater.set("runner_grounded", runner_is_grounded)
 	skater.set("runner_ground_height", to_global(Vector3(0.0, ground_height_offset, 0.0)).y)
-	# Keep the rider upright during tail preload; the board animation carries
-	# the snap rather than a deep body squat.
-	skater.set("runner_crouch", 0.0)
+	# Touch-control crouch is a continuous pose load, not a button flash.
+	# Releasing into Ollie lets the authored jump-preload animation take over.
+	var crouch_target := swipe_crouch_target if not jump_active and grind_timer <= 0.0 else 0.0
+	swipe_crouch_value = move_toward(swipe_crouch_value, crouch_target, delta * (5.8 if crouch_target > swipe_crouch_value else 8.5))
+	skater.set("runner_crouch", swipe_crouch_value)
 	var ramp_progress := 1.0 - clampf(ramp_approach_clock / RAMP_APPROACH_DURATION, 0.0, 1.0)
 	var ramp_turn_envelope := sin(ramp_progress * PI) if ramp_approach_clock > 0.0 else 0.0
 	var ramp_turn := active_ramp_yaw * ramp_turn_envelope
@@ -1053,8 +1092,11 @@ func _update_camera(delta: float) -> void:
 	var origin_rebase := float(world.call("consume_origin_rebase_delta"))
 	if absf(origin_rebase) > 0.001:
 		camera.position.y += origin_rebase
-	var focus := Vector3(lane_position * 0.15 - 0.65, ground_height_offset + 0.95 + jump_height * 0.16, -5.4)
-	var desired := Vector3(lane_position * 0.16 + 6.9, 11.6 + ground_height_offset + jump_height * 0.10, 12.8)
+	var default_tangent := tan(deg_to_rad(36.0))
+	var requested_tangent := tan(deg_to_rad(camera_angle_degrees))
+	var angle_focus_offset := (requested_tangent - default_tangent) * 14.54
+	var focus := Vector3(lane_position * 0.15 - 0.65, ground_height_offset + 0.95 - angle_focus_offset + jump_height * 0.16, -5.4)
+	var desired := Vector3(lane_position * 0.16 + 6.9, camera_height + ground_height_offset + jump_height * 0.10, 12.8)
 	var blend := 1.0 - exp(-5.2 * delta)
 	camera.global_position = camera.global_position.lerp(desired, blend)
 	camera.look_at(focus, Vector3.UP)
@@ -1108,6 +1150,8 @@ func _build_ui() -> void:
 		main_menu.connect("leaderboard_requested", Callable(self, "_show_leaderboard"))
 		main_menu.connect("customization_requested", Callable(self, "_show_customization"))
 		main_menu.connect("exit_requested", Callable(self, "_exit_game"))
+		if main_menu.has_signal("camera_settings_requested"):
+			main_menu.connect("camera_settings_requested", Callable(self, "_show_camera_settings"))
 		main_menu.call("set_progress_data", best_score, save_config.get_value("runner", "scores", []))
 	title_overlay = main_menu
 
@@ -1124,6 +1168,7 @@ func _build_ui() -> void:
 		Callable(self, "_show_title"), viewport
 	)
 	customization_overlay = _build_customization_overlay(viewport)
+	camera_settings_overlay = _build_camera_settings_overlay(viewport)
 
 	if is_instance_valid(main_menu) and main_menu.has_method("set_progress_data"):
 		main_menu.call("set_progress_data", best_score, save_config.get_value("runner", "scores", []))
@@ -1497,6 +1542,7 @@ func _start_run() -> void:
 	score = 0
 	coins = 0
 	lives = 3
+	next_extra_life_score = 10000
 	invulnerability_timer = 0.0
 	camera_shake = 0.0
 	jump_active = false
@@ -1522,6 +1568,9 @@ func _start_run() -> void:
 	push_clock = 0.0
 	previous_push_amount = 0.0
 	gesture_consumed = false
+	swipe_control_stage = 0
+	swipe_crouch_target = 0.0
+	swipe_crouch_value = 0.0
 	trick_active = false
 	trick_clock = 0.0
 	current_trick_duration = TRICK_DURATION
@@ -1715,6 +1764,14 @@ func _game_over() -> void:
 	_show_wipeout_feedback()
 
 
+func _award_extra_lives_for_score() -> void:
+	while score >= next_extra_life_score:
+		lives += 1
+		next_extra_life_score += 10000
+		_play_runner_sound("coin", 0.55)
+		_set_message("10,000 POINTS  ·  +1 LIFE", 1.15)
+
+
 func _update_hud() -> void:
 	if not is_instance_valid(score_label):
 		return
@@ -1722,7 +1779,7 @@ func _update_hud() -> void:
 	coins_label.text = "COINS  %d" % coins
 	distance_label.text = "%d m" % int(distance_m)
 	best_label.text = "BEST  %d" % max(best_score, score)
-	lives_label.text = "♥  ".repeat(lives) + "♡  ".repeat(3 - lives)
+	lives_label.text = "♥  x%d" % lives
 	if message_timer > 0.0:
 		message_label.text = message_text
 		message_label.visible = true
