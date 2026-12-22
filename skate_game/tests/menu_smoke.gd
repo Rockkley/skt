@@ -31,7 +31,7 @@ func _run() -> void:
 		return
 
 	var categories: Array[String] = ["PLAY", "SKATER", "TRICKS", "PROGRESS", "OPTIONS"]
-	var buttons := menu.get("category_buttons") as Dictionary
+	var buttons: Dictionary = menu.get("category_buttons")
 	if buttons.size() != categories.size():
 		push_error("MENU_SMOKE_FAILED: expected five menu categories")
 		quit(1)
