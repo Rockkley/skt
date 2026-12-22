@@ -4,6 +4,7 @@ signal new_game_requested
 signal leaderboard_requested
 signal customization_requested
 signal exit_requested
+signal camera_settings_requested
 signal trick_selected(trick_name: String)
 
 const ART_ROOT := "res://assets/menu/"
@@ -691,6 +692,10 @@ func _build_options_content() -> void:
 			_play_ui_sound(1)
 	)
 	detail_content.add_child(sound_toggle)
+	var camera_button := _make_styled_button("CameraControlSettingsButton", "CAMERA  /  TOUCH CONTROLS", Color("#17343c"), WHITE, CYAN, 52.0, 15)
+	camera_button.pressed.connect(func(): _play_ui_sound(2); camera_settings_requested.emit())
+	_add_button_hover(camera_button)
+	detail_content.add_child(camera_button)
 	var exit_button := _make_styled_button("ExitGameButton", "QUIT GAME", Color("#311d36"), MUTED, PINK, 44.0, 14)
 	exit_button.pressed.connect(func(): _play_ui_sound(1); exit_requested.emit())
 	detail_content.add_child(exit_button)
