@@ -60,6 +60,7 @@ var facade_textures: Array[Texture2D] = []
 var facade_materials: Array[StandardMaterial3D] = []
 var edge_wear_texture: Texture2D
 var bench_wood: StandardMaterial3D
+var ramp_top_material: StandardMaterial3D
 var district_sequence: Array[int] = [0, 1, 2, 3]
 var run_seed: int = 0
 var super_jump_pending := false
@@ -704,6 +705,10 @@ func _build_materials() -> void:
 	skatepark_surface.albedo_texture = asphalt.albedo_texture
 	skatepark_surface.uv1_triplanar = true
 	skatepark_surface.uv1_scale = Vector3(1.65, 1.0, 3.0)
+	ramp_top_material = _mat(Color("#d8cdb9"), 0.88)
+	ramp_top_material.albedo_texture = micro_grain_texture
+	ramp_top_material.uv1_triplanar = true
+	ramp_top_material.uv1_scale = Vector3(1.25, 1.0, 1.85)
 	tile_joint = _mat(Color("#666b69"), 0.96)
 	curb = _mat(Color("#e1d6c2"), 0.86)
 	lane_paint = _mat(Color("#e7d8bb"), 0.52, 0.0, Color("#a78a5c"), 0.12)
@@ -1746,6 +1751,32 @@ func _build_seated_skater(parent: Node3D, side: float, z: float) -> void:
 	_apply_decorative_hlod(person, 112.0, 10.0)
 
 
+
+
+
+func _build_grind_bench(parent: Node3D, length: float) -> void:
+	# Low street bench aligned with the road direction. Its long wooden seat
+	# becomes the sliding surface; metal end frames keep the deck readable.
+	var model := Node3D.new()
+	model.name = "BluntSlideBench"
+	model.rotation.y = PI * 0.5
+	parent.add_child(model)
+	var half_length := length * 0.5
+	for slat_index in range(5):
+		var z := -half_length + 0.36 + float(slat_index) * ((length - 0.72) / 4.0)
+		var slat := _box(model, Vector3(0.70, 0.075, 0.69), Vector3(0.0, 0.54, z), bench_wood)
+		slat.name = "GrindSeatSlat_%02d" % slat_index
+		_box(model, Vector3(0.78, 0.035, 0.055), Vector3(0.0, 0.505, z - 0.31), metal)
+		_box(model, Vector3(0.78, 0.035, 0.055), Vector3(0.0, 0.505, z + 0.31), metal)
+	for z in [-half_length + 0.48, half_length - 0.48]:
+		for side in [-1.0, 1.0]:
+			_box(model, Vector3(0.075, 0.49, 0.075), Vector3(side * 0.24, 0.255, z), metal)
+		_box(model, Vector3(0.62, 0.075, 0.20), Vector3(0.0, 0.06, z), metal)
+	# Two continuous polished end-edge strips hint at a grindable seat lip.
+	for side in [-1.0, 1.0]:
+		_box(model, Vector3(0.045, 0.035, length - 0.18), Vector3(side * 0.365, 0.585, 0.0), gold)
+	parent.set_meta("bench_grind_top_height", 0.54)
+
 func _build_bench_model(parent: Node3D, width: float, along_street: bool = false, street_side: float = -1.0) -> void:
 	var model := Node3D.new()
 	model.name = "BenchModel"
@@ -1782,7 +1813,7 @@ func _random_obstacle_kind() -> String:
 	# crossing. Both the grandmother and the baby stroller share this pool.
 	if _can_spawn_social_obstacle() and rng.randf() < SOCIAL_OBSTACLE_CHANCE:
 		return "pedestrian" if rng.randf() < 0.5 else "rolling_stroller"
-	var kinds: Array[String] = ["jump", "rail", "ramp", "bin", "bench", "barrier", "cone", "debris"]
+	var kinds: Array[String] = ["jump", "rail", "ramp", "bin", "bench", "bench_rail", "barrier", "cone", "debris"]
 	return kinds[rng.randi_range(0, kinds.size() - 1)]
 
 func _build_wave_set(parent: Node3D, challenge: float, seed_index: int) -> void:
@@ -1796,7 +1827,8 @@ func _build_grounded_ramp_wedge(
 	width: float,
 	length: float,
 	rise: float,
-	material: Material
+	material: Material,
+	top_material: Material = null
 ) -> MeshInstance3D:
 	var half_width := width * 0.5
 	var half_length := length * 0.5
@@ -1811,30 +1843,48 @@ func _build_grounded_ramp_wedge(
 	var c0 := Vector3(-half_width, -0.12, -half_length)
 	var d0 := Vector3(half_width, -0.12, -half_length)
 
-	var surface := SurfaceTool.new()
-	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var triangles: Array[Vector3] = [
-		# Continuous ride surface.
-		a, b, d, a, d, c,
-		# Left and right solid side walls.
-		a, c, c0, a, c0, a0,
-		b, d, d0, b, d0, b0,
-		# Entry and exit end caps.
-		a, a0, b0, a, b0, b,
-		c, d, d0, c, d0, c0,
-		# Flat underside.
-		a0, b0, d0, a0, d0, c0
-	]
-	for vertex in triangles:
-		surface.add_vertex(vertex)
-	surface.generate_normals()
-	var mesh_value := surface.commit()
-	mesh_value.surface_set_material(0, material)
+	# The ride deck is its own UV-mapped surface. Older wedges used a
+	# single untextured SurfaceTool mesh with no UVs, which made the upper face
+	# look like a flat/missing material on several mobile renderers.
+	var deck_tool := SurfaceTool.new()
+	deck_tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for vertex in [a, b, d, a, d, c]:
+		deck_tool.set_uv(Vector2(
+			((vertex.x + half_width) / maxf(width, 0.001)) * 2.4,
+			((half_length - vertex.z) / maxf(length, 0.001)) * 2.2
+		))
+		deck_tool.add_vertex(vertex)
+	deck_tool.generate_normals()
+	var deck_mesh := deck_tool.commit()
+	deck_mesh.surface_set_material(0, top_material if top_material != null else material)
 	var visual := MeshInstance3D.new()
 	visual.name = "GroundedRampWedge"
-	visual.mesh = mesh_value
+	visual.mesh = deck_mesh
 	visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	parent.add_child(visual)
+
+	# Keep the solid wedge body separate so the top texture is never replaced
+	# by the side-wall material or lost to a missing UV channel.
+	var body_tool := SurfaceTool.new()
+	body_tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var body_triangles: Array[Vector3] = [
+		a, c, c0, a, c0, a0,
+		b, d, d0, b, d0, b0,
+		a, a0, b0, a, b0, b,
+		c, d, d0, c, d0, c0,
+		a0, b0, d0, a0, d0, c0
+	]
+	for vertex in body_triangles:
+		body_tool.add_vertex(vertex)
+	body_tool.generate_normals()
+	var body_mesh := body_tool.commit()
+	body_mesh.surface_set_material(0, material)
+	var body := MeshInstance3D.new()
+	body.name = "RampWedgeBody"
+	body.mesh = body_mesh
+	body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	parent.add_child(body)
+	visual.set_meta("has_uv_mapped_deck", true)
 	return visual
 
 
@@ -1932,6 +1982,13 @@ func _add_obstacle(parent: Node3D, lane: int, z: float, kind: String) -> void:
 				_box(root, Vector3(size, size * 0.28, size * 0.72), Vector3(rng.randf_range(-0.62, 0.62), size * 0.14, rng.randf_range(-0.42, 0.42)), brick if piece % 2 == 0 else curb, Vector3(rng.randf_range(-0.2, 0.2), rng.randf_range(-PI, PI), rng.randf_range(-0.2, 0.2)))
 		"bench":
 			_build_bench_model(root, 1.92)
+		"bench_rail":
+			_build_grind_bench(root, 3.55)
+			root.set_meta("grind_half_length", 1.72)
+			root.set_meta("grind_trigger_range", 2.35)
+			root.set_meta("grind_deck_height", 0.54)
+			root.set_meta("grind_style", "BLUNTSLIDE")
+			root.set_meta("is_bench_grind", true)
 		"ramp":
 			var approach_yaw := deg_to_rad(rng.randf_range(13.0, 18.0)) * (-1.0 if rng.randf() < 0.5 else 1.0)
 			root.rotation.y = approach_yaw
@@ -1950,7 +2007,9 @@ func _add_obstacle(parent: Node3D, lane: int, z: float, kind: String) -> void:
 			match variant:
 				0:
 					# Street kicker with solid side walls and metal coping.
-					_build_grounded_ramp_wedge(root, ramp_width, ramp_length, ramp_rise, ramp_material)
+					var deck_material := ramp_top_material.duplicate() as StandardMaterial3D
+					deck_material.albedo_color = Color("#8fcfc0")
+					_build_grounded_ramp_wedge(root, ramp_width, ramp_length, ramp_rise, ramp_material, deck_material)
 					var angle := atan2(ramp_rise, ramp_length)
 					for side in [-1.0, 1.0]:
 						_box(root, Vector3(0.11, 0.12, ramp_length * 0.88), Vector3(side * 1.34, ramp_rise * 0.5 + 0.075, 0.0), metal, Vector3(angle, 0.0, 0.0))
@@ -1961,7 +2020,9 @@ func _add_obstacle(parent: Node3D, lane: int, z: float, kind: String) -> void:
 					ramp_width = 2.65
 					ramp_length = 2.85
 					ramp_rise = 0.52
-					_build_grounded_ramp_wedge(root, ramp_width, ramp_length, ramp_rise, brick)
+					var deck_material := ramp_top_material.duplicate() as StandardMaterial3D
+					deck_material.albedo_color = Color("#bd9a79")
+					_build_grounded_ramp_wedge(root, ramp_width, ramp_length, ramp_rise, brick, deck_material)
 					var wood_angle := atan2(ramp_rise, ramp_length)
 					for stripe in range(6):
 						var stripe_z := -1.15 + float(stripe) * 0.40
@@ -1974,7 +2035,9 @@ func _add_obstacle(parent: Node3D, lane: int, z: float, kind: String) -> void:
 					ramp_width = 2.85
 					ramp_length = 1.85
 					ramp_rise = 0.40
-					_build_grounded_ramp_wedge(root, ramp_width, ramp_length, ramp_rise, ramp_material)
+					var deck_material := ramp_top_material.duplicate() as StandardMaterial3D
+					deck_material.albedo_color = Color("#afa0d1")
+					_build_grounded_ramp_wedge(root, ramp_width, ramp_length, ramp_rise, ramp_material, deck_material)
 					var kicker_angle := atan2(ramp_rise, ramp_length)
 					_box(root, Vector3(2.54, 0.045, 0.075), Vector3(0.0, ramp_rise + 0.022, -ramp_length * 0.5 + 0.015), gold)
 					for rib_index in range(5):
@@ -2026,6 +2089,7 @@ func _add_obstacle(parent: Node3D, lane: int, z: float, kind: String) -> void:
 		var contact_size := Vector2(2.55, 1.45)
 		match kind:
 			"rail": contact_size = Vector2(4.8, 0.95)
+			"bench_rail": contact_size = Vector2(4.1, 1.05)
 			"bin": contact_size = Vector2(2.15, 1.85)
 			"bench": contact_size = Vector2(2.35, 1.10)
 			"cone": contact_size = Vector2(0.95, 0.82)
@@ -2035,13 +2099,14 @@ func _add_obstacle(parent: Node3D, lane: int, z: float, kind: String) -> void:
 	if kind == "rail":
 		root.set_meta("grind_half_length", 2.0)
 		root.set_meta("grind_deck_height", 0.32)
+		root.set_meta("grind_style", "50-50 GRIND")
 	root.set_meta("lane", record_lane)
 	root.set_meta("kind", kind)
 	root.set_meta("resolved", false)
 	if kind in ["pedestrian", "rolling_stroller"]:
 		last_social_spawn_distance = distance_travelled
 	elif kind != "ramp":
-		_add_static_obstacle_collision(root, kind == "rail")
+		_add_static_obstacle_collision(root, kind in ["rail", "bench_rail"])
 	root.set_meta("runner_previous_z", root.global_position.z)
 	obstacle_records.append({"node": root, "chunk": parent.get_parent(), "lane": record_lane, "kind": kind})
 
