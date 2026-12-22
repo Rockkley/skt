@@ -8,17 +8,15 @@ signal camera_settings_requested
 signal trick_selected(trick_name: String)
 
 const ART_ROOT := "res://assets/menu/"
-const BACKGROUND_PATH := ART_ROOT + "menu_background.webp"
-const CHARACTER_ATLAS_PATH := ART_ROOT + "menu_character_atlas.webp"
-const CHARACTER_ATLAS_CELL := Vector2(400.0, 650.0)
+const BACKGROUND_PATH := ART_ROOT + "neon_menu_art.webp"
 # The committed menu artwork is a composed scene with the rider already integrated.
 # Do not layer missing per-category cutouts on top of the same skater.
 const SPRITE_PATHS := {
-	"PLAY": 0,
-	"SKATER": 2,
-	"TRICKS": 1,
-	"PROGRESS": 0,
-	"OPTIONS": 2
+	"PLAY": "",
+	"SKATER": "",
+	"TRICKS": "",
+	"PROGRESS": "",
+	"OPTIONS": ""
 }
 const WHITE := Color("#fff7f2")
 const PINK := Color("#ff347d")
@@ -168,12 +166,12 @@ func _build_character() -> void:
 
 	character_art = TextureRect.new()
 	character_art.name = "CharacterArtwork"
-	character_art.texture = _make_character_texture("PLAY")
-	character_art.visible = true
+	character_art.texture = null
+	character_art.visible = false
 	character_art.position = Vector2(-28.0, viewport_size.y * 0.29)
 	character_art.size = Vector2(viewport_size.x * 0.62, viewport_size.y * 0.61)
 	character_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	character_art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	character_art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	character_art.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	character_art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	character_art.pivot_offset = character_art.size * 0.5
@@ -432,19 +430,13 @@ func _show_category(category: String, animate: bool = true) -> void:
 		return
 	selected_category = category
 	_update_navigation_styles()
-	if animate and is_instance_valid(character_art):
+	if animate and is_instance_valid(character_glow):
 		if transition_tween and transition_tween.is_running():
 			transition_tween.kill()
 		transition_tween = create_tween()
-		transition_tween.tween_property(character_art, "modulate:a", 0.0, 0.14).set_trans(Tween.TRANS_SINE)
-		transition_tween.parallel().tween_property(character_art, "scale", Vector2(0.95, 0.95), 0.14).set_trans(Tween.TRANS_SINE)
-		if is_instance_valid(character_glow):
-			transition_tween.parallel().tween_property(character_glow, "modulate:a", 0.35, 0.14).set_trans(Tween.TRANS_SINE)
+		transition_tween.tween_property(character_glow, "modulate:a", 0.35, 0.14).set_trans(Tween.TRANS_SINE)
 		transition_tween.tween_callback(func(): _set_character_sprite(category))
-		transition_tween.tween_property(character_art, "modulate:a", 1.0, 0.24).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-		transition_tween.parallel().tween_property(character_art, "scale", Vector2.ONE, 0.30).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		if is_instance_valid(character_glow):
-			transition_tween.parallel().tween_property(character_glow, "modulate:a", 1.0, 0.24).set_trans(Tween.TRANS_SINE)
+		transition_tween.tween_property(character_glow, "modulate:a", 1.0, 0.25).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	else:
 		_set_character_sprite(category)
 	_build_category_content(category)
@@ -463,19 +455,9 @@ func _show_category(category: String, animate: bool = true) -> void:
 		detail_panel.scale = Vector2.ONE
 
 
-func _make_character_texture(category: String) -> AtlasTexture:
-	var atlas := load(CHARACTER_ATLAS_PATH) as Texture2D
-	if atlas == null:
-		push_error("MAIN_MENU_FAILED: missing character pose atlas " + CHARACTER_ATLAS_PATH)
-		return null
-	var region_index := int(SPRITE_PATHS.get(category, 0))
-	var texture := AtlasTexture.new()
-	texture.atlas = atlas
-	texture.region = Rect2(CHARACTER_ATLAS_CELL.x * region_index, 0.0, CHARACTER_ATLAS_CELL.x, CHARACTER_ATLAS_CELL.y)
-	return texture
-
-
 func _set_character_sprite(category: String) -> void:
+	# The rider is integrated in the high-resolution menu illustration. Change
+	# the section accent instead of stacking a duplicate character sprite.
 	if is_instance_valid(character_glow):
 		match category:
 			"TRICKS":
@@ -489,8 +471,7 @@ func _set_character_sprite(category: String) -> void:
 			_:
 				character_glow.color = Color(1.0, 0.12, 0.43, 0.11)
 	if is_instance_valid(character_art):
-		character_art.texture = _make_character_texture(category)
-		character_art.visible = character_art.texture != null
+		character_art.visible = false
 
 
 func _update_navigation_styles() -> void:
