@@ -415,16 +415,25 @@ func _input(event: InputEvent) -> void:
 		var touch := event as InputEventScreenTouch
 		if touch.pressed:
 			swipe_origin = touch.position
+			swipe_last_position = touch.position
 			touch_active = true
 			gesture_consumed = false
+			swipe_control_stage = 0
+			swipe_crouch_target = 0.0
 		elif touch_active:
-			if not gesture_consumed:
+			if control_scheme == 1:
+				_finish_crouch_swipe()
+			elif not gesture_consumed:
 				_handle_gesture(touch.position - swipe_origin)
 			touch_active = false
 
 	if event is InputEventScreenDrag and touch_active:
 		var drag := event as InputEventScreenDrag
-		_handle_gesture(drag.position - swipe_origin)
+		if control_scheme == 1:
+			_handle_crouch_swipe_drag(drag.position)
+		else:
+			_handle_gesture(drag.position - swipe_origin)
+			swipe_last_position = drag.position
 
 	# Android can synthesize mouse events for the same touch; ignore them on
 	# touch devices so a single swipe can never change two lanes.
@@ -434,15 +443,24 @@ func _input(event: InputEvent) -> void:
 		var mouse := event as InputEventMouseButton
 		if mouse.pressed:
 			swipe_origin = mouse.position
+			swipe_last_position = mouse.position
 			mouse_active = true
 			gesture_consumed = false
+			swipe_control_stage = 0
+			swipe_crouch_target = 0.0
 		elif mouse_active:
-			if not gesture_consumed:
+			if control_scheme == 1:
+				_finish_crouch_swipe()
+			elif not gesture_consumed:
 				_handle_gesture(mouse.position - swipe_origin)
 			mouse_active = false
 	if event is InputEventMouseMotion and mouse_active:
 		var motion := event as InputEventMouseMotion
-		_handle_gesture(motion.position - swipe_origin)
+		if control_scheme == 1:
+			_handle_crouch_swipe_drag(motion.position)
+		else:
+			_handle_gesture(motion.position - swipe_origin)
+			swipe_last_position = motion.position
 
 func _handle_swipe(delta_value: Vector2) -> void:
 	_handle_gesture(delta_value)
