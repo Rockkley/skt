@@ -25,8 +25,30 @@ func _run() -> void:
 		push_error("MENU_SMOKE_FAILED: committed skatepark artwork did not load")
 		quit(1)
 		return
-	if artwork.texture.get_width() < 300 or artwork.texture.get_height() < 500:
-		push_error("MENU_SMOKE_FAILED: menu artwork resolution is unexpectedly small")
+	if artwork.texture.get_width() < 500 or artwork.texture.get_height() < 900:
+		push_error("MENU_SMOKE_FAILED: menu background resolution is below the mobile quality target")
+		quit(1)
+		return
+
+	var character_art := menu.get_node_or_null("CharacterArtwork") as TextureRect
+	if character_art == null or not (character_art.texture is AtlasTexture):
+		push_error("MENU_SMOKE_FAILED: independent character pose atlas did not load")
+		quit(1)
+		return
+	var character_atlas := (character_art.texture as AtlasTexture).atlas as Texture2D
+	if character_atlas == null or character_atlas.get_width() < 1100 or character_atlas.get_height() < 600:
+		push_error("MENU_SMOKE_FAILED: character pose atlas resolution is too small")
+		quit(1)
+		return
+	var categories: Array[String] = ["PLAY", "SKATER", "TRICKS", "PROGRESS", "OPTIONS"]
+	var pose_regions: Array[float] = []
+	for category in categories:
+		menu.call("_show_category", category, false)
+		var region := (character_art.texture as AtlasTexture).region
+		if pose_regions.is_empty() or not is_equal_approx(pose_regions.back(), region.position.x):
+			pose_regions.append(region.position.x)
+	if pose_regions.size() < 3:
+		push_error("MENU_SMOKE_FAILED: category change did not swap among the three character poses")
 		quit(1)
 		return
 
