@@ -483,6 +483,46 @@ func _handle_gesture(delta_value: Vector2) -> void:
 		_request_jump()
 		gesture_consumed = true
 
+func _handle_crouch_swipe_drag(position: Vector2) -> void:
+	if game_state != "RUNNING":
+		return
+	var delta_from_last := position - swipe_last_position
+	var delta_from_start := position - swipe_origin
+	if jump_active:
+		# Airborne swipes remain trick inputs in either control scheme.
+		_handle_gesture(delta_from_last)
+		swipe_last_position = position
+		return
+
+	if swipe_control_stage == 0:
+		if absf(delta_from_start.x) > 42.0 and absf(delta_from_start.x) > absf(delta_from_start.y) * 1.15:
+			_move_lane(-1 if delta_from_start.x < 0.0 else 1)
+			swipe_control_stage = 3
+			gesture_consumed = true
+		elif delta_from_start.y >= 42.0 and delta_from_start.y > absf(delta_from_start.x) * 1.10:
+			swipe_control_stage = 1
+			swipe_crouch_target = 1.0
+			gesture_consumed = true
+			_play_runner_sound("turn", 0.18)
+			_set_message("LOAD THE TAIL", 0.45)
+	elif swipe_control_stage == 1:
+		if delta_from_last.y <= -34.0 and position.y < swipe_origin.y - 6.0:
+			swipe_control_stage = 2
+			swipe_crouch_target = 0.82
+			gesture_consumed = true
+			_play_runner_sound("pop", 0.18)
+			_set_message("OLLIE READY  ·  RELEASE", 0.60)
+	swipe_last_position = position
+
+
+func _finish_crouch_swipe() -> void:
+	if game_state == "RUNNING" and swipe_control_stage == 2:
+		_request_jump()
+	swipe_control_stage = 0
+	swipe_crouch_target = 0.0
+	swipe_last_position = Vector2.ZERO
+
+
 func _move_lane(direction: int) -> void:
 	if game_state != "RUNNING":
 		return
