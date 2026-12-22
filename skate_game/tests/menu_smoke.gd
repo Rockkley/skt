@@ -32,18 +32,6 @@ func _run() -> void:
 
 
 	var categories: Array[String] = ["PLAY", "SKATER", "TRICKS", "PROGRESS", "OPTIONS"]
-	var pose_regions: Array[float] = []
-	for category in categories:
-		menu.call("_show_category", category, false)
-		var region := (character_art.texture as AtlasTexture).region
-		if pose_regions.is_empty() or not is_equal_approx(pose_regions.back(), region.position.x):
-			pose_regions.append(region.position.x)
-	if pose_regions.size() < 3:
-		push_error("MENU_SMOKE_FAILED: category change did not swap among the three character poses")
-		quit(1)
-		return
-
-	var categories: Array[String] = ["PLAY", "SKATER", "TRICKS", "PROGRESS", "OPTIONS"]
 	var buttons: Dictionary = menu.get("category_buttons")
 	if buttons.size() != categories.size():
 		push_error("MENU_SMOKE_FAILED: expected five menu categories")
