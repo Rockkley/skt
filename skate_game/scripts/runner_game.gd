@@ -2,6 +2,7 @@ extends Node3D
 
 const RunnerWorldScript = preload("res://scripts/runner_world.gd")
 const SkaterScript = preload("res://scripts/skater_3d.gd")
+const RunnerGameStateMachineScript = preload("res://scripts/runner_game_state_machine.gd")
 const LANE_WIDTH := 2.72
 const LANE_POSITIONS := [-LANE_WIDTH, 0.0, LANE_WIDTH]
 const LANE_SHIFT_DURATION := 0.46
@@ -33,7 +34,7 @@ var camera: Camera3D
 var world_environment: WorldEnvironment
 var sun: DirectionalLight3D
 
-var game_state := "TITLE"
+var state_machine: RunnerGameStateMachine
 var lane_index := 1
 var lane_position := 0.0
 var lane_bank := 0.0
@@ -118,6 +119,7 @@ const TRICKS := [
 ]
 
 func _ready() -> void:
+	state_machine = RunnerGameStateMachineScript.new() as RunnerGameStateMachine
 	_load_save()
 	_build_environment()
 	_build_world()
@@ -125,6 +127,18 @@ func _ready() -> void:
 	_build_camera()
 	_build_ui()
 	_show_title()
+
+func _set_game_state(next_state: RunnerGameStateMachine.State) -> bool:
+	if state_machine == null:
+		push_error("RUNNER_STATE_MACHINE_NOT_INITIALIZED")
+		return false
+	if not state_machine.transition_to(next_state):
+		push_error("RUNNER_STATE_TRANSITION_REJECTED: %s -> %s" % [
+			state_machine.current_state,
+			next_state
+		])
+		return false
+	return true
 
 func _load_save() -> void:
 	save_config.load("user://neon_push_runner.cfg")
@@ -225,7 +239,7 @@ func _build_camera() -> void:
 	camera.current = true
 
 func _process(delta: float) -> void:
-	if game_state != "RUNNING":
+	if state_machine.current_state != RunnerGameStateMachine.State.RUNNING:
 		return
 
 	run_clock += delta
@@ -275,9 +289,9 @@ func _input(event: InputEvent) -> void:
 				KEY_ESCAPE:
 					_toggle_pause()
 				KEY_ENTER, KEY_KP_ENTER:
-					if game_state == "TITLE" or game_state == "GAME_OVER":
+					if state_machine.current_state == RunnerGameStateMachine.State.TITLE or state_machine.current_state == RunnerGameStateMachine.State.GAME_OVER:
 						_start_run()
-					elif game_state == "PAUSED":
+					elif state_machine.current_state == RunnerGameStateMachine.State.PAUSED:
 						_resume_run()
 		elif key.keycode == KEY_DOWN or key.keycode == KEY_S:
 			_release_slide()
@@ -327,7 +341,7 @@ func _handle_swipe(delta_value: Vector2) -> void:
 	_handle_gesture(delta_value)
 
 func _handle_gesture(delta_value: Vector2) -> void:
-	if game_state != "RUNNING" or gesture_consumed or delta_value.length() < 34.0:
+	if state_machine.current_state != RunnerGameStateMachine.State.RUNNING or gesture_consumed or delta_value.length() < 34.0:
 		return
 	if jump_active:
 		# In the air all four swipe directions are trick inputs, never lane/ollie/slide.
@@ -349,7 +363,7 @@ func _handle_gesture(delta_value: Vector2) -> void:
 		gesture_consumed = true
 
 func _move_lane(direction: int) -> void:
-	if game_state != "RUNNING":
+	if state_machine.current_state != RunnerGameStateMachine.State.RUNNING:
 		return
 	var old_lane := lane_index
 	lane_index = clampi(lane_index + direction, 0, 2)
@@ -368,7 +382,7 @@ func _request_jump(force_stairs: bool = false) -> void:
 	# Preserve the original Ollie input path: an ordinary jump is not coupled
 	# to special-feature state. Only the approach to a stair drop or pit
 	# substitutes its own traversal arc.
-	if game_state != "RUNNING" or jump_active or grind_timer > 0.0 or grind_exit_timer > 0.0 or slide_pose > 0.55:
+	if state_machine.current_state != RunnerGameStateMachine.State.RUNNING or jump_active or grind_timer > 0.0 or grind_exit_timer > 0.0 or slide_pose > 0.55:
 		return
 	slide_held = false
 	stair_jump_landing_armed = stair_jump_landing_armed or force_stairs or bool(world.call("is_player_on_stair_steps"))
@@ -394,7 +408,7 @@ func _request_jump(force_stairs: bool = false) -> void:
 		_set_message("OLLIE!", 0.72)
 
 func _request_slide() -> void:
-	if game_state != "RUNNING" or jump_active or slide_held:
+	if state_machine.current_state != RunnerGameStateMachine.State.RUNNING or jump_active or slide_held:
 		return
 	_play_runner_sound("scrape", 0.26)
 	slide_held = true
@@ -406,7 +420,7 @@ func _release_slide() -> void:
 	slide_timer = minf(slide_timer, 0.14)
 
 func _request_trick(swipe_direction: int = 0) -> void:
-	if game_state != "RUNNING":
+	if state_machine.current_state != RunnerGameStateMachine.State.RUNNING:
 		return
 	if not jump_active and grind_timer <= 0.0:
 		_set_message("POP FIRST — THEN TRICK", 0.75)
@@ -838,7 +852,7 @@ func _check_stair_landing() -> void:
 	_hit_obstacle("STAIR LANDING")
 
 func _hit_obstacle(reason: String) -> void:
-	if invulnerability_timer > 0.0 or game_state != "RUNNING":
+	if invulnerability_timer > 0.0 or state_machine.current_state != RunnerGameStateMachine.State.RUNNING:
 		return
 	lives -= 1
 	invulnerability_timer = 1.45
@@ -855,7 +869,7 @@ func _fail_super_jump(reason: String) -> void:
 	_begin_game_over_sequence(reason)
 
 func _update_surface_haptics(delta: float) -> void:
-	if game_state != "RUNNING" or jump_active or grind_timer > 0.0:
+	if state_machine.current_state != RunnerGameStateMachine.State.RUNNING or jump_active or grind_timer > 0.0:
 		return
 	var surface := str(world.call("get_current_surface_type"))
 	if surface == "pavers":
@@ -1066,7 +1080,7 @@ func _add_bottom_button(parent: Control, text_value: String, position_value: Vec
 	_button(parent, text_value, Rect2(position_value, size_value), color, font_size, action)
 
 func _show_title() -> void:
-	game_state = "TITLE"
+	_set_game_state(RunnerGameStateMachine.State.TITLE)
 	if is_instance_valid(skater):
 		skater.set("pushing_requested", false)
 	if is_instance_valid(title_overlay):
@@ -1104,7 +1118,7 @@ func _start_run() -> void:
 		skater.set("steer_amount", 0.0)
 		if is_instance_valid(skater_visual):
 			skater_visual.visible = true
-	game_state = "RUNNING"
+	_set_game_state(RunnerGameStateMachine.State.RUNNING)
 	world.call("reset_world")
 	next_super_jump_score = FIRST_SUPER_JUMP_SCORE
 	super_jump_active = false
@@ -1193,26 +1207,26 @@ func _start_run() -> void:
 	_set_message("READY? LET'S ROLL", 1.3)
 
 func _toggle_pause() -> void:
-	if game_state == "RUNNING":
-		game_state = "PAUSED"
+	if state_machine.current_state == RunnerGameStateMachine.State.RUNNING:
+		_set_game_state(RunnerGameStateMachine.State.PAUSED)
 		pause_overlay.visible = true
 		hud_root.visible = false
-	elif game_state == "PAUSED":
+	elif state_machine.current_state == RunnerGameStateMachine.State.PAUSED:
 		_resume_run()
 
 func _resume_run() -> void:
-	if game_state != "PAUSED":
+	if state_machine.current_state != RunnerGameStateMachine.State.PAUSED:
 		return
-	game_state = "RUNNING"
+	_set_game_state(RunnerGameStateMachine.State.RUNNING)
 	pause_overlay.visible = false
 	hud_root.visible = true
 
 func _begin_game_over_sequence(reason: String) -> void:
-	if game_over_sequence_active or game_state == "GAME_OVER":
+	if game_over_sequence_active or state_machine.current_state == RunnerGameStateMachine.State.GAME_OVER:
 		return
 	game_over_sequence_active = true
 	lives = 0
-	game_state = "CRASH_SEQUENCE"
+	_set_game_state(RunnerGameStateMachine.State.CRASH_SEQUENCE)
 	camera_shake = 1.0
 	Input.vibrate_handheld(110)
 	_set_message(reason, 2.2)
@@ -1317,7 +1331,7 @@ func _game_over() -> void:
 	if is_instance_valid(wipeout_layer):
 		wipeout_layer.queue_free()
 		wipeout_layer = null
-	game_state = "GAME_OVER"
+	_set_game_state(RunnerGameStateMachine.State.GAME_OVER)
 	_save_best()
 	hud_root.visible = false
 	title_overlay.visible = false
@@ -1342,7 +1356,7 @@ func _update_hud() -> void:
 		message_label.visible = true
 	else:
 		message_label.visible = false
-	if game_state == "RUNNING" and is_instance_valid(state_label):
+	if state_machine.current_state == RunnerGameStateMachine.State.RUNNING and is_instance_valid(state_label):
 		state_label.text = "SPEED  %d KM/H" % int(scroll_speed * 3.6)
 
 func _set_message(value: String, duration: float) -> void:
