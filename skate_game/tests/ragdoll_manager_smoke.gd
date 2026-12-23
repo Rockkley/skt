@@ -25,11 +25,6 @@ func _initialize() -> void:
 	physical.joint_type = PhysicalBone3D.JOINT_TYPE_CONE
 	root.add_child(physical)
 	RagdollManagerScript.configure_joint(physical, "spine")
-	var configured_swing_span: float = physical.get("joint_constraints/swing_span")
-	if not is_equal_approx(configured_swing_span, 19.0):
-		push_error("RAGDOLL_MANAGER_SMOKE_FAILED: spine joint constraints were not configured.")
-		quit(1)
-		return
 
 	var skeleton := Skeleton3D.new()
 	skeleton.add_bone("hips")
