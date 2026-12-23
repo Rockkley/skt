@@ -121,7 +121,7 @@ var bailed_state := false
 var bail_clock := 0.0
 var ragdoll_instance: Node3D
 var ragdoll_ready := false
-var trick_system: Resource
+var trick_system: TrickSystem
 var audio_manager: Node
 var current_grind_style := "50-50 GRIND"
 var run_number := 1
@@ -154,7 +154,8 @@ var chest_pitch_spring := Vector2.ZERO
 var head_yaw_spring := Vector2.ZERO
 
 func _ready() -> void:
-	trick_system = (TrickConfig as Resource).duplicate()
+	var runtime_trick_config := (TrickConfig as TrickBalanceConfig).duplicate(true) as TrickBalanceConfig
+	trick_system = TrickSystemScript.new(runtime_trick_config) as TrickSystem
 	_setup_input()
 	_build_collision()
 	_build_board()
@@ -1642,10 +1643,10 @@ func _quantize_stick_direction(value: Vector2) -> Vector2:
 	return Vector2.ZERO
 
 func _resolve_air_trick(direction: Vector2) -> Dictionary:
-	return trick_system.call("resolve_direction", _quantize_stick_direction(direction), combo_names.size())
+	return trick_system.resolve_direction(_quantize_stick_direction(direction), combo_names.size())
 
 func get_grind_preview(direction: Vector2) -> String:
-	return str(trick_system.call("resolve_grind_style_from_sector", _quantize_stick_direction(direction)))
+	return trick_system.resolve_grind_style_from_sector(_quantize_stick_direction(direction))
 
 func handle_joystick_flick(direction: Vector2) -> void:
 	if bailed_state:
@@ -1659,7 +1660,7 @@ func handle_joystick_flick(direction: Vector2) -> void:
 		elif absf(sector.x) < 0.1 and sector.y > 0.5:
 			queued_jump_type = "NOLLIE"
 		else:
-			var revised_style := str(trick_system.call("resolve_grind_style_from_sector", sector))
+			var revised_style := trick_system.resolve_grind_style_from_sector(sector)
 			if not revised_style.is_empty():
 				current_grind_style = revised_style
 				message_changed.emit(current_grind_style + "  ·  KEEP YOUR LINE")
@@ -1670,7 +1671,7 @@ func handle_joystick_flick(direction: Vector2) -> void:
 		elif absf(sector.x) < 0.1 and sector.y > 0.5:
 			queued_jump_type = "NOLLIE"
 		elif sector.x > 0.5 or (sector.x < -0.5 and absf(sector.y) > 0.5):
-			var grind_style := str(trick_system.call("resolve_grind_style_from_sector", sector))
+			var grind_style := trick_system.resolve_grind_style_from_sector(sector)
 			_try_grind(grind_style)
 	elif air_time > 0.025:
 		var trick := _resolve_air_trick(sector)
@@ -1780,7 +1781,7 @@ func _physics_process(delta: float) -> void:
 		push_cycle = move_toward(push_cycle, 0.0, delta * 0.80)
 		_update_longitudinal_speed(delta, throttle_input, brake_input, false)
 		air_time += delta
-		var keyboard_trick: Dictionary = trick_system.call("resolve_keyboard", Input.is_action_just_pressed("flip"), Input.is_action_just_pressed("shove"), Input.is_action_just_pressed("spin"), combo_names.size())
+		var keyboard_trick: Dictionary = trick_system.resolve_keyboard(Input.is_action_just_pressed("flip"), Input.is_action_just_pressed("shove"), Input.is_action_just_pressed("spin"), combo_names.size())
 		if not keyboard_trick.is_empty():
 			queued_air_trick = keyboard_trick
 		heading_yaw = wrapf(heading_yaw - steer_amount * 0.52 * delta, -TAU, TAU)
@@ -1902,17 +1903,17 @@ func _ollie(nollie: bool = false) -> void:
 	message_changed.emit(("NOLLIE" if nollie else "OLLIE") + "  ·  FLICK A TRICK")
 
 func _start_trick(name_value: String, points: int, flip: float, shove_value: float, spin: float) -> void:
-	if trick_active or combo_names.size() >= int(trick_system.get("max_tricks_per_combo")):
+	if trick_active or combo_names.size() >= trick_system.max_tricks_per_combo:
 		return
 	if combo_window_remaining > 0.0:
 		combo_chain_count += 1
 	else:
 		combo_chain_count = 1
-	combo_window_remaining = float(trick_system.get("combo_window"))
-	combo_multiplier = float(trick_system.call("combo_score_multiplier", combo_chain_count))
+	combo_window_remaining = trick_system.combo_window
+	combo_multiplier = trick_system.combo_score_multiplier(combo_chain_count)
 	trick_name = name_value
 	combo_names.append(name_value)
-	trick_system.emit_signal("trick_resolved", name_value, points, combo_multiplier)
+	trick_system.trick_resolved.emit(name_value, points, combo_multiplier)
 	combo_points += points
 	trick_flip = flip
 	trick_shove = shove_value
@@ -1929,7 +1930,7 @@ func _start_trick(name_value: String, points: int, flip: float, shove_value: flo
 	message_changed.emit(name_value + "  ·  LAND CLEAN")
 
 func _requested_grind_style() -> String:
-	return str(trick_system.call("resolve_grind_style", Input.is_action_pressed("flip"), Input.is_action_pressed("shove")))
+	return trick_system.resolve_grind_style(Input.is_action_pressed("flip"), Input.is_action_pressed("shove"))
 
 func _try_grind(style_name: String = "50-50 GRIND") -> void:
 	if not is_instance_valid(level) or not level.has_method("get_rail_near"):
@@ -1987,7 +1988,7 @@ func _process_grind(delta: float) -> void:
 	grind_clock += delta
 	if grind_clock >= 0.5:
 		grind_clock = 0.0
-		_add_points(int(trick_system.call("grind_points", current_grind_style)), current_grind_style)
+		_add_points(trick_system.grind_points(current_grind_style), current_grind_style)
 	if not grinding:
 		velocity.y = -0.5
 
