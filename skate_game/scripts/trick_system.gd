@@ -1,12 +1,30 @@
-extends Resource
+extends RefCounted
 class_name TrickSystem
 
 signal trick_resolved(trick_name: String, points: int, combo_multiplier: float)
 
-@export_range(1, 8, 1) var max_tricks_per_combo: int = 6
-@export_range(0.35, 3.0, 0.05) var combo_window: float = 1.35
-@export_range(0.05, 0.5, 0.01) var multiplier_step: float = 0.22
-@export_range(1.0, 4.0, 0.05) var max_multiplier: float = 2.75
+var _config: TrickBalanceConfig
+
+var max_tricks_per_combo: int:
+	get:
+		return _config.max_tricks_per_combo
+
+var combo_window: float:
+	get:
+		return _config.combo_window
+
+var multiplier_step: float:
+	get:
+		return _config.multiplier_step
+
+var max_multiplier: float:
+	get:
+		return _config.max_multiplier
+
+func _init(config: TrickBalanceConfig = null) -> void:
+	# Every skater owns an isolated runtime copy; the .tres remains immutable
+	# shared configuration and can safely be reused by scenes/tests.
+	_config = config if config != null else TrickBalanceConfig.new()
 
 func resolve_direction(sector: Vector2, combo_depth: int = 0) -> Dictionary:
 	if sector == Vector2(-1.0, 0.0):
