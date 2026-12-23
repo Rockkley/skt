@@ -1023,7 +1023,6 @@ func _start_run() -> void:
 	if is_instance_valid(wipeout_layer):
 		wipeout_layer.queue_free()
 		wipeout_layer = null
-	hud_root.visible = true
 	_update_hud()
 	_set_message("READY? LET'S ROLL", 1.3)
 
