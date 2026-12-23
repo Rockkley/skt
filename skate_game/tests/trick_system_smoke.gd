@@ -1,14 +1,36 @@
 extends SceneTree
 
+const TrickConfigScript = preload("res://scripts/trick_balance_config.gd")
+const TrickSystemScript = preload("res://scripts/trick_system.gd")
+
 func _initialize() -> void:
-	var system := load("res://resources/trick_config.tres") as Resource
-	if system == null:
-		push_error("TRICK_SYSTEM_SMOKE: config resource missing")
+	var source_config := load("res://resources/trick_config.tres") as TrickBalanceConfig
+	if source_config == null:
+		push_error("TRICK_SYSTEM_SMOKE: data resource missing")
 		quit(1)
 		return
-	var left_one: Dictionary = system.call("resolve_direction", Vector2.LEFT, 0)
-	var left_two: Dictionary = system.call("resolve_direction", Vector2.LEFT, 1)
-	var shove_special: Dictionary = system.call("resolve_keyboard", true, true, false, 1)
+
+	var runtime_config := source_config.duplicate(true) as TrickBalanceConfig
+	var system := TrickSystemScript.new(runtime_config) as TrickSystem
+	if system == null:
+		push_error("TRICK_SYSTEM_SMOKE: runtime service could not be created")
+		quit(1)
+		return
+	if not system is RefCounted:
+		push_error("TRICK_SYSTEM_SMOKE: runtime service must be RefCounted")
+		quit(1)
+		return
+
+	# Runtime tuning must not mutate the shared .tres configuration.
+	runtime_config.combo_window = 2.0
+	if is_equal_approx(source_config.combo_window, runtime_config.combo_window):
+		push_error("TRICK_SYSTEM_SMOKE: runtime config is not isolated")
+		quit(1)
+		return
+
+	var left_one: Dictionary = system.resolve_direction(Vector2.LEFT, 0)
+	var left_two: Dictionary = system.resolve_direction(Vector2.LEFT, 1)
+	var shove_special: Dictionary = system.resolve_keyboard(true, true, false, 1)
 	if str(left_one.get("name", "")) != "KICKFLIP":
 		push_error("TRICK_SYSTEM_SMOKE: base flip mapping failed")
 		quit(1)
@@ -21,10 +43,11 @@ func _initialize() -> void:
 		push_error("TRICK_SYSTEM_SMOKE: keyboard chord mapping failed")
 		quit(1)
 		return
-	if int(system.get("max_tricks_per_combo")) != 6 or float(system.call("combo_score_multiplier", 6)) < 2.0:
+	if system.max_tricks_per_combo != 6 or system.combo_score_multiplier(6) < 2.0:
 		push_error("TRICK_SYSTEM_SMOKE: combo limits or multiplier failed")
 		quit(1)
 		return
+
 	var grind_expectations := {
 		Vector2(1.0, 0.0): "50-50 GRIND",
 		Vector2(1.0, 1.0): "CROOKED GRIND",
@@ -32,15 +55,16 @@ func _initialize() -> void:
 		Vector2(-1.0, -1.0): "BLUNTSLIDE"
 	}
 	for direction in grind_expectations.keys():
-		var style := str(system.call("resolve_grind_style_from_sector", direction))
+		var style := system.resolve_grind_style_from_sector(direction)
 		if style != str(grind_expectations[direction]):
 			push_error("TRICK_SYSTEM_SMOKE: mobile grind sector mapped incorrectly: " + style)
 			quit(1)
 			return
 	for grind_style in ["NOSEGRIND", "CROOKED GRIND", "BLUNTSLIDE"]:
-		if int(system.call("grind_points", grind_style)) <= 105:
+		if system.grind_points(grind_style) <= 105:
 			push_error("TRICK_SYSTEM_SMOKE: advanced grind scoring failed for " + grind_style)
 			quit(1)
 			return
+
 	print("TRICK_SYSTEM_SMOKE_OK")
 	quit(0)
