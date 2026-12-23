@@ -31,6 +31,16 @@ func _initialize() -> void:
 		quit(1)
 		return
 
+	var observed_intensities := 0
+	manager.rolling_intensity_changed.connect(func(_ratio: float) -> void:
+		observed_intensities += 1
+	)
+	manager.update_rolling(rolling_player, 8.0, false, 0.016)
+	if rolling_player.pitch_scale <= 0.72 or observed_intensities != 1:
+		push_error("AUDIO_MANAGER_SMOKE: rolling response did not update")
+		quit(1)
+		return
+
 	var foley_player := manager.play_sfx(emitter, "pop", 0.48)
 	if not is_instance_valid(foley_player) or foley_player.stream == null:
 		push_error("AUDIO_MANAGER_SMOKE: Foley player could not be created")
