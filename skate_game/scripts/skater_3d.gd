@@ -122,7 +122,7 @@ var bail_clock := 0.0
 var ragdoll_instance: Node3D
 var ragdoll_ready := false
 var trick_system: TrickSystem
-var audio_manager: Node
+var audio_manager: SkateAudioManager
 var current_grind_style := "50-50 GRIND"
 var run_number := 1
 var finish_z := -124.0
@@ -195,12 +195,12 @@ func _bind_action(action_name: String, keys: Array) -> void:
 			InputMap.action_add_event(action_name, event)
 
 func _build_rolling_audio() -> void:
-	audio_manager = AudioManagerScript.new()
+	audio_manager = AudioManagerScript.new() as SkateAudioManager
 	audio_manager.name = "Skate Audio Manager"
 	add_child(audio_manager)
 	roll_audio_player = AudioStreamPlayer3D.new()
 	roll_audio_player.name = "Continuous wheel roll"
-	roll_audio_player.stream = audio_manager.call("build_rolling_loop")
+	roll_audio_player.stream = audio_manager.build_rolling_loop()
 	roll_audio_player.volume_db = -54.0
 	roll_audio_player.unit_size = 6.0
 	roll_audio_player.max_distance = 48.0
@@ -211,7 +211,7 @@ func _build_rolling_audio() -> void:
 func _update_rolling_audio(delta: float) -> void:
 	if not is_instance_valid(roll_audio_player) or not is_instance_valid(audio_manager):
 		return
-	audio_manager.call("update_rolling", roll_audio_player, longitudinal_speed, grinding, delta)
+	audio_manager.update_rolling(roll_audio_player, longitudinal_speed, grinding, delta)
 
 func _build_collision() -> void:
 	player_collision = CollisionShape3D.new()
