@@ -331,6 +331,15 @@ func _run_runner_smoke() -> void:
 		push_error("RUNNER_SMOKE_FAILED: standard street rail does not restore Boardslide as its grind style")
 		quit(1)
 		return
+	instance.set("trick_active", false)
+	instance.call("_mount_grind", rail_preview)
+	if str(instance.get("active_grind_style")) != "BOARDSLIDE" or str(skater.get("current_grind_style")) != "BOARDSLIDE":
+		push_error("RUNNER_SMOKE_FAILED: rail mount did not activate the actual Boardslide board/body pose")
+		quit(1)
+		return
+	instance.set("grind_timer", 0.0)
+	instance.set("current_grind_rail", null)
+	skater.set("grinding", false)
 	var bench_wood_pbr := world.get("bench_wood") as StandardMaterial3D
 	var metal_pbr := world.get("metal") as StandardMaterial3D
 	if bench_wood_pbr == null or bench_wood_pbr.albedo_texture == null or not bench_wood_pbr.normal_enabled or bench_wood_pbr.normal_texture == null or bench_wood_pbr.roughness_texture == null or metal_pbr == null or metal_pbr.albedo_texture == null or not metal_pbr.normal_enabled or metal_pbr.normal_texture == null or metal_pbr.roughness_texture == null:
@@ -349,6 +358,13 @@ func _run_runner_smoke() -> void:
 	# The worn pavement pattern must remain visible while its many thin seams
 	# render as a single batched draw instead of one MeshInstance per seam.
 	var first_chunk_content := (chunks[0] as Node3D).get_node_or_null("Content") as Node3D
+	var roof_concrete := first_chunk_content.find_child("BuildingRoofConcrete_*", true, false) as MultiMeshInstance3D if first_chunk_content != null else null
+	var roof_brick := first_chunk_content.find_child("BuildingRoofBrick_*", true, false) as MultiMeshInstance3D if first_chunk_content != null else null
+	var roof_metal := first_chunk_content.find_child("BuildingRoofMetal_*", true, false) as MultiMeshInstance3D if first_chunk_content != null else null
+	if roof_concrete == null or roof_brick == null or roof_metal == null or roof_concrete.multimesh.instance_count < 1 or roof_brick.multimesh.instance_count < 4 or roof_metal.multimesh.instance_count < 10:
+		push_error("RUNNER_SMOKE_FAILED: street buildings are missing dimensional roof, parapet and service geometry")
+		quit(1)
+		return
 	var surface_detail_root := first_chunk_content.get_node_or_null("RoadSurfaceDetails") as Node3D if first_chunk_content != null else null
 	var road_joint_batch := surface_detail_root.get_node_or_null("RoadJointBatch") as MultiMeshInstance3D if surface_detail_root != null else null
 	var remaining_seam_meshes := surface_detail_root.find_children("*", "MeshInstance3D", true, false).size() if surface_detail_root != null else 999
