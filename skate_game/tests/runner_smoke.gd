@@ -195,6 +195,33 @@ func _run_runner_smoke() -> void:
 		push_error("RUNNER_SMOKE_FAILED: touch crouch did not animate into the skater pose")
 		quit(1)
 		return
+	# Verify the actual imported skeleton receives a deeper hips/knee pose;
+	# checking only the input scalar would miss an authored-animation override.
+	var hero_skeleton := skater.get("hero_skeleton") as Skeleton3D
+	var hero_bones: Dictionary = skater.get("hero_bones")
+	var hips_index := int(hero_bones.get("hips", -1))
+	var left_knee_index := int(hero_bones.get("leftleg", -1))
+	if hero_skeleton == null or hips_index < 0 or left_knee_index < 0:
+		push_error("RUNNER_SMOKE_FAILED: imported hero skeleton has no crouch target bones")
+		quit(1)
+		return
+	skater.set("runner_grounded", true)
+	skater.set("runner_jump_preload", 0.0)
+	skater.set("grinding", false)
+	skater.set("pushing_requested", false)
+	skater.set("runner_crouch", 0.0)
+	skater.call("_apply_runner_animation_pose", 0.12)
+	var neutral_hips_y := hero_skeleton.get_bone_pose_position(hips_index).y
+	var neutral_knee := hero_skeleton.get_bone_pose_rotation(left_knee_index).get_euler().x
+	skater.set("runner_crouch", 1.0)
+	skater.call("_apply_runner_animation_pose", 0.12)
+	var crouched_hips_y := hero_skeleton.get_bone_pose_position(hips_index).y
+	var crouched_knee := hero_skeleton.get_bone_pose_rotation(left_knee_index).get_euler().x
+	if crouched_hips_y >= neutral_hips_y - 0.08 or crouched_knee <= neutral_knee + 0.20:
+		push_error("RUNNER_SMOKE_FAILED: touch crouch does not visibly lower hips and bend the imported knees")
+		quit(1)
+		return
+	skater.set("runner_crouch", 0.0)
 	instance.call("_handle_crouch_swipe_drag", Vector2(120.0, 125.0))
 	if int(instance.get("swipe_control_stage")) != 2:
 		push_error("RUNNER_SMOKE_FAILED: upward swipe while holding did not arm the Ollie")
@@ -279,6 +306,7 @@ func _run_runner_smoke() -> void:
 	instance.add_child(feature_preview)
 	world.call("_add_obstacle", feature_preview, 1, -40.0, "ramp")
 	world.call("_add_obstacle", feature_preview, 1, -50.0, "bench_rail")
+	world.call("_add_obstacle", feature_preview, 1, -60.0, "rail")
 	var ramp_preview := feature_preview.get_child(0) as Node3D
 	var ramp_deck := ramp_preview.get_node_or_null("GroundedRampWedge") as MeshInstance3D
 	var ramp_material := ramp_deck.mesh.surface_get_material(0) as StandardMaterial3D if ramp_deck != null and ramp_deck.mesh != null else null
@@ -296,6 +324,17 @@ func _run_runner_smoke() -> void:
 	var bench_slats := bench_art.find_children("GrindSeatSlat_*", "MeshInstance3D", true, false) if bench_art != null else []
 	if str(bench_preview.get_meta("grind_style", "")) != "BLUNTSLIDE" or absf(float(bench_preview.get_meta("grind_deck_height", 0.0)) - 0.42) > 0.01 or absf(float(bench_preview.get_meta("grind_trigger_range", 0.0)) - 2.35) > 0.01 or bench_art == null or absf(bench_art.rotation.y) > 0.001 or bench_slats.size() != 5:
 		push_error("RUNNER_SMOKE_FAILED: parallel bench does not expose its Bluntslide grind deck")
+		quit(1)
+		return
+	var rail_preview := feature_preview.get_child(2) as Node3D
+	if str(rail_preview.get_meta("grind_style", "")) != "BOARDSLIDE":
+		push_error("RUNNER_SMOKE_FAILED: standard street rail does not restore Boardslide as its grind style")
+		quit(1)
+		return
+	var bench_wood_pbr := world.get("bench_wood") as StandardMaterial3D
+	var metal_pbr := world.get("metal") as StandardMaterial3D
+	if bench_wood_pbr == null or bench_wood_pbr.albedo_texture == null or not bench_wood_pbr.normal_enabled or bench_wood_pbr.normal_texture == null or bench_wood_pbr.roughness_texture == null or metal_pbr == null or metal_pbr.albedo_texture == null or not metal_pbr.normal_enabled or metal_pbr.normal_texture == null or metal_pbr.roughness_texture == null:
+		push_error("RUNNER_SMOKE_FAILED: obstacle wood/metal materials are missing albedo, normal or roughness maps")
 		quit(1)
 		return
 	feature_preview.queue_free()
