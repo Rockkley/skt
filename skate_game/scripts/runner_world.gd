@@ -1443,6 +1443,40 @@ func _build_city_edge(parent: Node3D) -> void:
 	_build_city_edge_side(parent, -1.0)
 	_build_city_edge_side(parent, 1.0)
 
+func _build_building_roof_volume(parent: Node3D, x: float, width: float, height: float, side: float, theme: int) -> void:
+	# The street facade is a full-depth building shell. This roof assembly adds
+	# a readable silhouette from the elevated camera instead of a flat skyline
+	# strip: parapets, roof membrane, service cabin, HVAC units and vent stacks.
+	var roof := _box(parent, Vector3(width + 0.42, 0.18, 30.35), Vector3(x, height - 0.03, -18.0), concrete)
+	roof.name = "BuildingRoofVolume"
+	_box(parent, Vector3(width + 0.38, 0.34, 0.18), Vector3(x, height + 0.18, -33.05), brick)
+	_box(parent, Vector3(width + 0.38, 0.34, 0.18), Vector3(x, height + 0.18, -2.95), brick)
+	for edge_side in [-1.0, 1.0]:
+		_box(parent, Vector3(0.18, 0.34, 30.15), Vector3(x + edge_side * (width * 0.5 + 0.12), height + 0.18, -18.0), brick)
+	# Raised roof access room with a separate cap and door face.
+	var cabin_x := x - side * width * 0.18
+	var cabin_z := -22.0 if theme % 2 == 0 else -12.5
+	_box(parent, Vector3(1.15, 1.30, 1.55), Vector3(cabin_x, height + 0.73, cabin_z), facade_materials[theme])
+	_box(parent, Vector3(1.28, 0.12, 1.68), Vector3(cabin_x, height + 1.42, cabin_z), metal)
+	_box(parent, Vector3(0.42, 0.78, 0.055), Vector3(cabin_x, height + 0.55, cabin_z + 0.80), metal)
+	# Two distinct HVAC housings; fan grills and service rails create depth.
+	for unit_index in range(2):
+		var unit_z := -27.0 + float(unit_index) * 8.2
+		var unit_x := x + side * (width * 0.16)
+		_box(parent, Vector3(0.92, 0.58, 1.22), Vector3(unit_x, height + 0.40, unit_z), metal)
+		_box(parent, Vector3(0.78, 0.07, 1.08), Vector3(unit_x, height + 0.72, unit_z), curb)
+		_cylinder(parent, 0.24, 0.045, Vector3(unit_x, height + 0.77, unit_z), gold)
+		for grill in range(5):
+			_box(parent, Vector3(0.035, 0.32, 0.88), Vector3(unit_x - 0.38 + float(grill) * 0.19, height + 0.40, unit_z - 0.66), curb)
+	# Vent stacks and a drain pipe have visible collars and elbows.
+	for pipe_index in range(2):
+		var pipe_x := x + side * (width * 0.32)
+		var pipe_z := -8.0 - float(pipe_index) * 13.0
+		_cylinder(parent, 0.075, 1.12, Vector3(pipe_x, height + 0.62, pipe_z), metal)
+		_cylinder(parent, 0.11, 0.08, Vector3(pipe_x, height + 0.20, pipe_z), gold)
+		_cylinder(parent, 0.085, 0.42, Vector3(pipe_x, height + 1.20, pipe_z - 0.18), metal, Vector3(PI * 0.5, 0.0, 0.0))
+
+
 func _build_city_edge_side(parent: Node3D, side: float) -> void:
 	# Keep the right-hand streetscape open; the left facade remains the skyline.
 	if side > 0.0:
@@ -1457,6 +1491,7 @@ func _build_city_edge_side(parent: Node3D, side: float) -> void:
 	var building_material: StandardMaterial3D = facade_materials[theme]
 	var building_wall := _box(parent, Vector3(width, height, 30.0), Vector3(x, height * 0.5 - 0.12, -18.0), building_material)
 	building_wall.name = "BuildingFacade_Left" if side < 0.0 else "BuildingFacade_Right"
+	_build_building_roof_volume(parent, x, width, height, side, theme)
 	# Street-facing facade: shopfront glazing, window reveals, lintels and sills.
 	# Accumulate the repeated boxes by material, then submit only three draw batches.
 	var window_frame_transforms: Array[Transform3D] = []
