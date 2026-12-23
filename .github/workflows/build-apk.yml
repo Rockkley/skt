@@ -2,7 +2,7 @@ name: NEON PUSH Android Build
 
 on:
   push:
-    branches: [main]
+    branches: [main, "refactor/**"]
     paths:
       - "skate_game/**"
       - ".github/workflows/build-apk.yml"
