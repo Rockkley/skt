@@ -1,8 +1,6 @@
 extends RefCounted
 class_name TrickSystem
 
-signal trick_resolved(trick_name: String, points: int, combo_multiplier: float)
-
 var _config: TrickBalanceConfig
 
 var max_tricks_per_combo: int:
