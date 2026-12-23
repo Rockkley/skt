@@ -13,6 +13,20 @@ signal state_changed(previous_state: State, next_state: State)
 
 var current_state: State = State.TITLE
 
+func get_state_name() -> String:
+	match current_state:
+		State.TITLE:
+			return "TITLE"
+		State.RUNNING:
+			return "RUNNING"
+		State.PAUSED:
+			return "PAUSED"
+		State.CRASH_SEQUENCE:
+			return "CRASH_SEQUENCE"
+		State.GAME_OVER:
+			return "GAME_OVER"
+	return "UNKNOWN"
+
 func can_transition_to(next_state: State) -> bool:
 	if current_state == next_state:
 		return true
