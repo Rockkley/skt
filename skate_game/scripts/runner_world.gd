@@ -56,6 +56,7 @@ var plaza_surface: StandardMaterial3D
 var skatepark_surface: StandardMaterial3D
 var tile_joint: StandardMaterial3D
 var micro_grain_texture: Texture2D
+var shared_pbr_maps: Dictionary = {}
 var facade_textures: Array[Texture2D] = []
 var facade_materials: Array[StandardMaterial3D] = []
 var edge_wear_texture: Texture2D
@@ -685,6 +686,10 @@ func _build_materials() -> void:
 		facade_textures.append(_build_building_facade_texture(theme_index))
 	edge_wear_texture = _build_edge_wear_texture()
 	bench_wood = _mat(Color("#8b6347"), 0.86)
+	bench_wood.albedo_texture = _build_wood_plank_texture()
+	bench_wood.uv1_triplanar = true
+	bench_wood.uv1_scale = Vector3(2.4, 2.4, 1.1)
+	_apply_pbr_maps(bench_wood, bench_wood.albedo_texture, 0.86, 0.0, 0.54, false)
 	asphalt = _mat(Color("#777b7d"), 0.94)
 	asphalt.albedo_texture = _build_asphalt_texture(512)
 	asphalt.uv1_triplanar = true
@@ -739,6 +744,10 @@ func _build_materials() -> void:
 	glass_a = _mat(Color("#35596a"), 0.32, 0.22, Color("#3c91aa"), 0.20)
 	glass_b = _mat(Color("#e3b779"), 0.30, 0.08, Color("#e3b779"), 0.22)
 	metal = _mat(Color("#35414a"), 0.34, 0.78)
+	metal.albedo_texture = _build_brushed_metal_texture()
+	metal.uv1_triplanar = true
+	metal.uv1_scale = Vector3(3.2, 3.2, 3.2)
+	_apply_pbr_maps(metal, metal.albedo_texture, 0.34, 0.0, 0.32, false)
 	gold = _mat(Color("#f1c65c"), 0.24, 0.62, Color("#f3c45c"), 0.60)
 	teal = _mat(Color("#51c9b4"), 0.42, 0.12, Color("#2cbda8"), 0.30)
 	coral = _mat(Color("#ed765f"), 0.44, 0.05, Color("#d95c4e"), 0.22)
@@ -779,6 +788,48 @@ func _build_building_facade_texture(theme: int) -> Texture2D:
 			if seam:
 				pixel = base.darkened(0.34 + absf(n) * 0.12)
 			image.set_pixel(x, y, pixel)
+	image.generate_mipmaps()
+	return ImageTexture.create_from_image(image)
+
+
+func _build_wood_plank_texture() -> Texture2D:
+	var size := 512
+	var image := Image.create(size, size, false, Image.FORMAT_RGBA8)
+	var noise := FastNoiseLite.new()
+	noise.seed = 20261223
+	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
+	noise.frequency = 0.035
+	noise.fractal_octaves = 3
+	for y in range(size):
+		var plank := floori(float(y) / 128.0)
+		var seam := posmod(y, 128) < 4
+		for x in range(size):
+			var grain := noise.get_noise_2d(float(x) * 0.055, float(y) * 0.22)
+			var fine := sin(float(x) * 0.17 + noise.get_noise_2d(float(x), float(y)) * 2.4) * 0.035
+			var knots := exp(-pow((float(x) - float(110 + plank * 73)) / 28.0, 2.0) - pow((float(y) - float(plank * 128 + 62)) / 9.0, 2.0))
+			var value := clampf(0.55 + grain * 0.20 + fine - knots * 0.22, 0.18, 0.92)
+			var wood := Color(0.48, 0.30, 0.18).lerp(Color(0.78, 0.57, 0.36), value)
+			if seam:
+				wood = Color("#30241e")
+			image.set_pixel(x, y, wood)
+	image.generate_mipmaps()
+	return ImageTexture.create_from_image(image)
+
+
+func _build_brushed_metal_texture() -> Texture2D:
+	var size := 512
+	var image := Image.create(size, size, false, Image.FORMAT_RGBA8)
+	var noise := FastNoiseLite.new()
+	noise.seed = 61223
+	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
+	noise.frequency = 0.09
+	for y in range(size):
+		for x in range(size):
+			var brush := sin(float(y) * 0.42 + noise.get_noise_2d(float(x) * 0.05, float(y) * 0.02) * 2.0) * 0.035
+			var grain := noise.get_noise_2d(float(x) * 0.3, float(y) * 0.08) * 0.045
+			var scratch := absf(noise.get_noise_2d(float(x) * 1.7, float(y) * 0.12)) > 0.78
+			var value := clampf(0.56 + brush + grain - (0.08 if scratch else 0.0), 0.25, 0.82)
+			image.set_pixel(x, y, Color(value, value * 1.015, value * 1.035, 1.0))
 	image.generate_mipmaps()
 	return ImageTexture.create_from_image(image)
 
@@ -985,6 +1036,26 @@ func _mat(color: Color, roughness: float = 0.8, metallic_value: float = 0.0, emi
 		material.albedo_texture = micro_grain_texture
 		material.uv1_triplanar = true
 		material.uv1_scale = Vector3(1.6, 1.6, 1.6)
+		# Share generated tangent-space maps by roughness bucket. This gives
+		# every procedural obstacle material real per-pixel normal and
+		# roughness response without allocating a new 256px map per prop.
+		var pbr_key := roundi(roughness * 20.0)
+		if shared_pbr_maps.has(pbr_key):
+			var maps: Dictionary = shared_pbr_maps[pbr_key]
+			material.normal_enabled = true
+			material.normal_texture = maps["normal"]
+			material.normal_scale = float(maps["normal_scale"])
+			material.roughness_texture = maps["roughness"]
+			material.heightmap_texture = maps["height"]
+			material.heightmap_enabled = false
+		else:
+			_apply_pbr_maps(material, micro_grain_texture, roughness, 0.0, 0.38, false)
+			shared_pbr_maps[pbr_key] = {
+				"normal": material.normal_texture,
+				"normal_scale": material.normal_scale,
+				"roughness": material.roughness_texture,
+				"height": material.heightmap_texture
+			}
 	if energy > 0.0:
 		material.emission_enabled = true
 		material.emission = emission
