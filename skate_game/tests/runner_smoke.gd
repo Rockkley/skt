@@ -340,12 +340,16 @@ func _run_runner_smoke() -> void:
 	instance.set("grind_timer", 0.0)
 	instance.set("current_grind_rail", null)
 	skater.set("grinding", false)
-	var bench_wood_pbr := world.get("bench_wood") as StandardMaterial3D
-	var metal_pbr := world.get("metal") as StandardMaterial3D
-	if bench_wood_pbr == null or bench_wood_pbr.albedo_texture == null or not bench_wood_pbr.normal_enabled or bench_wood_pbr.normal_texture == null or bench_wood_pbr.roughness_texture == null or metal_pbr == null or metal_pbr.albedo_texture == null or not metal_pbr.normal_enabled or metal_pbr.normal_texture == null or metal_pbr.roughness_texture == null:
-		push_error("RUNNER_SMOKE_FAILED: obstacle wood/metal materials are missing albedo, normal or roughness maps")
-		quit(1)
-		return
+	var obstacle_material_names: Array[String] = [
+		"bench_wood", "metal", "gold", "teal", "coral", "violet",
+		"brick", "concrete", "curb", "glass_a", "glass_b", "lane_paint"
+	]
+	for material_name in obstacle_material_names:
+		var obstacle_material := world.get(material_name) as StandardMaterial3D
+		if obstacle_material == null or obstacle_material.albedo_texture == null or not obstacle_material.normal_enabled or obstacle_material.normal_texture == null or obstacle_material.roughness_texture == null:
+			push_error("RUNNER_SMOKE_FAILED: obstacle material %s is missing albedo, normal or roughness maps" % material_name)
+			quit(1)
+			return
 	feature_preview.queue_free()
 	var obstacle_records: Array = world.call("get_obstacle_records")
 	var coin_records: Array = world.call("get_coin_records")
