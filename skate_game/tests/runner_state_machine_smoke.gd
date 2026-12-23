@@ -13,6 +13,10 @@ func _initialize() -> void:
 		push_error("RUNNER_STATE_SMOKE: initial state must be TITLE")
 		quit(1)
 		return
+	if machine.get_state_name() != "TITLE":
+		push_error("RUNNER_STATE_SMOKE: compatibility state name did not report TITLE")
+		quit(1)
+		return
 
 	if machine.transition_to(RunnerGameStateMachine.State.PAUSED):
 		push_error("RUNNER_STATE_SMOKE: invalid TITLE -> PAUSED transition was accepted")
@@ -40,6 +44,10 @@ func _initialize() -> void:
 
 	if machine.current_state != RunnerGameStateMachine.State.RUNNING:
 		push_error("RUNNER_STATE_SMOKE: final state mismatch")
+		quit(1)
+		return
+	if machine.get_state_name() != "RUNNING":
+		push_error("RUNNER_STATE_SMOKE: compatibility state name did not report RUNNING")
 		quit(1)
 		return
 	if observed_transitions.size() != valid_path.size():
