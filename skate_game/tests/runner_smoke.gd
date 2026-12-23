@@ -198,7 +198,7 @@ func _run_runner_smoke() -> void:
 	# Verify the actual imported skeleton receives a deeper hips/knee pose;
 	# checking only the input scalar would miss an authored-animation override.
 	var runner_crouch_skeleton := skater.get("hero_skeleton") as Skeleton3D
-	var runner_crouch_bones: Dictionary = skater.get("runner_crouch_bones")
+	var runner_crouch_bones: Dictionary = skater.get("hero_bones")
 	var runner_hips_index := int(runner_crouch_bones.get("hips", -1))
 	var runner_left_knee_index := int(runner_crouch_bones.get("leftleg", -1))
 	if runner_crouch_skeleton == null or runner_hips_index < 0 or runner_left_knee_index < 0:
