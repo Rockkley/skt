@@ -197,11 +197,11 @@ func _run_runner_smoke() -> void:
 		return
 	# Verify the actual imported skeleton receives a deeper hips/knee pose;
 	# checking only the input scalar would miss an authored-animation override.
-	var hero_skeleton := skater.get("hero_skeleton") as Skeleton3D
+	var runner_crouch_skeleton := skater.get("runner_crouch_skeleton") as Skeleton3D
 	var hero_bones: Dictionary = skater.get("hero_bones")
 	var hips_index := int(hero_bones.get("hips", -1))
 	var left_knee_index := int(hero_bones.get("leftleg", -1))
-	if hero_skeleton == null or hips_index < 0 or left_knee_index < 0:
+	if runner_crouch_skeleton == null or hips_index < 0 or left_knee_index < 0:
 		push_error("RUNNER_SMOKE_FAILED: imported hero skeleton has no crouch target bones")
 		quit(1)
 		return
@@ -211,12 +211,12 @@ func _run_runner_smoke() -> void:
 	skater.set("pushing_requested", false)
 	skater.set("runner_crouch", 0.0)
 	skater.call("_apply_runner_animation_pose", 0.12)
-	var neutral_hips_y := hero_skeleton.get_bone_pose_position(hips_index).y
-	var neutral_knee := hero_skeleton.get_bone_pose_rotation(left_knee_index).get_euler().x
+	var neutral_hips_y := runner_crouch_skeleton.get_bone_pose_position(hips_index).y
+	var neutral_knee := runner_crouch_skeleton.get_bone_pose_rotation(left_knee_index).get_euler().x
 	skater.set("runner_crouch", 1.0)
 	skater.call("_apply_runner_animation_pose", 0.12)
-	var crouched_hips_y := hero_skeleton.get_bone_pose_position(hips_index).y
-	var crouched_knee := hero_skeleton.get_bone_pose_rotation(left_knee_index).get_euler().x
+	var crouched_hips_y := runner_crouch_skeleton.get_bone_pose_position(hips_index).y
+	var crouched_knee := runner_crouch_skeleton.get_bone_pose_rotation(left_knee_index).get_euler().x
 	if crouched_hips_y >= neutral_hips_y - 0.08 or crouched_knee <= neutral_knee + 0.20:
 		push_error("RUNNER_SMOKE_FAILED: touch crouch does not visibly lower hips and bend the imported knees")
 		quit(1)
