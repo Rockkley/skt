@@ -23,7 +23,8 @@ func _initialize() -> void:
 
 	var physical := PhysicalBone3D.new()
 	RagdollManagerScript.configure_joint(physical, "spine")
-	if not is_equal_approx(float(physical.get("joint_constraints/swing_span")), 19.0):
+	var configured_swing_span: float = physical.get("joint_constraints/swing_span")
+	if not is_equal_approx(configured_swing_span, 19.0):
 		push_error("RAGDOLL_MANAGER_SMOKE_FAILED: spine joint constraints were not configured.")
 		quit(1)
 		return
