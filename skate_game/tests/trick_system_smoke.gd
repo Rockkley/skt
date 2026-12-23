@@ -1,10 +1,10 @@
 extends SceneTree
 
-const TrickConfigScript = preload("res://scripts/trick_balance_config.gd")
+const TrickConfigResource = preload("res://resources/trick_config.tres")
 const TrickSystemScript = preload("res://scripts/trick_system.gd")
 
 func _initialize() -> void:
-	var source_config := load("res://resources/trick_config.tres") as TrickBalanceConfig
+	var source_config := TrickConfigResource as TrickBalanceConfig
 	if source_config == null:
 		push_error("TRICK_SYSTEM_SMOKE: data resource missing")
 		quit(1)
@@ -16,8 +16,8 @@ func _initialize() -> void:
 		push_error("TRICK_SYSTEM_SMOKE: runtime service could not be created")
 		quit(1)
 		return
-	if not system is RefCounted:
-		push_error("TRICK_SYSTEM_SMOKE: runtime service must be RefCounted")
+	if not system is RefCounted or system is Resource:
+		push_error("TRICK_SYSTEM_SMOKE: runtime logic must be a non-Resource RefCounted service")
 		quit(1)
 		return
 
@@ -25,6 +25,10 @@ func _initialize() -> void:
 	runtime_config.combo_window = 2.0
 	if is_equal_approx(source_config.combo_window, runtime_config.combo_window):
 		push_error("TRICK_SYSTEM_SMOKE: runtime config is not isolated")
+		quit(1)
+		return
+	if not is_equal_approx(system.combo_window, 2.0):
+		push_error("TRICK_SYSTEM_SMOKE: service did not read its runtime config")
 		quit(1)
 		return
 
