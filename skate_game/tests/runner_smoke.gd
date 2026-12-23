@@ -232,6 +232,20 @@ func _run_runner_smoke() -> void:
 		push_error("RUNNER_SMOKE_FAILED: release did not trigger the armed Ollie")
 		quit(1)
 		return
+	# The tail click must fire at the transition from preload to airborne,
+	# rather than at the start of the finger gesture.
+	instance.set("jump_active", true)
+	instance.set("jump_clock", -0.01)
+	instance.set("active_jump_duration", 0.72)
+	instance.set("active_jump_height", 0.94)
+	instance.set("jump_ballistic", false)
+	instance.set("active_traversal_kind", "")
+	instance.call("_update_jump_motion", 0.02)
+	var ollie_click := instance.find_child("Skate Foley clack", true, false) as AudioStreamPlayer3D
+	if ollie_click == null or ollie_click.stream == null:
+		push_error("RUNNER_SMOKE_FAILED: no tail click sound was emitted at Ollie pop")
+		quit(1)
+		return
 	instance.set("jump_active", false)
 	instance.set("swipe_crouch_value", 0.0)
 	instance.set("control_scheme", 0)
