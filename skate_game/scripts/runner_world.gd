@@ -2100,7 +2100,9 @@ func _add_obstacle(parent: Node3D, lane: int, z: float, kind: String) -> void:
 	if kind == "rail":
 		root.set_meta("grind_half_length", 2.0)
 		root.set_meta("grind_deck_height", 0.32)
-		root.set_meta("grind_style", "50-50 GRIND")
+		# Standard street rails are boardslide targets again. Dedicated
+		# benches retain their separate BLUNTSLIDE metadata.
+		root.set_meta("grind_style", "BOARDSLIDE")
 	root.set_meta("lane", record_lane)
 	root.set_meta("kind", kind)
 	root.set_meta("resolved", false)
