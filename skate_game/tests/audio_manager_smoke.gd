@@ -10,7 +10,7 @@ func _initialize() -> void:
 		return
 
 	var rolling_stream := manager.build_rolling_loop()
-	if rolling_stream == null or not rolling_stream.loop_mode == AudioStreamWAV.LOOP_FORWARD:
+	if rolling_stream == null or rolling_stream.loop_mode != AudioStreamWAV.LOOP_FORWARD:
 		push_error("AUDIO_MANAGER_SMOKE: rolling loop is not configured to loop")
 		quit(1)
 		return
