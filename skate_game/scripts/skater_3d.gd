@@ -974,6 +974,7 @@ func _apply_runner_animation_pose(delta: float) -> void:
 	var pop := clampf(runner_jump_pop, 0.0, 1.0)
 	var landing := clampf(runner_jump_catch, 0.0, 1.0)
 	var preload_load := clampf(preload_phase, 0.0, 1.0)
+	var crouch_load := smoothstep(0.0, 1.0, clampf(runner_crouch, 0.0, 1.0))
 	var speed_ratio := clampf(absf(longitudinal_speed) / MAX_SPEED, 0.0, 1.0)
 	var idle_riding := runner_grounded and not pushing_requested and not trick_active and not grinding
 	var rider_sway := sin(anim_clock * 2.05) * 0.025 if idle_riding else 0.0
@@ -1123,6 +1124,26 @@ func _apply_runner_animation_pose(delta: float) -> void:
 		hips_rotation.x = maxf(hips_rotation.x, 0.34)
 		left_knee.x = maxf(left_knee.x, 0.78)
 		right_knee.x = maxf(right_knee.x, 0.78)
+
+	# The imported skate clips are blended every frame, so crouch must be
+	# applied to the final retargeted pose, not only to the hidden source rig.
+	# This gives the down-swipe a visible hips drop, deep knee bend and chest
+	# counter-lean while both feet stay planted over the deck.
+	if runner_grounded and crouch_load > 0.01 and not grinding and preload_phase <= 0.01:
+		hips_position.y -= 0.34 * crouch_load
+		hips_rotation.x += 0.25 * crouch_load
+		spine_rotation.x += 0.30 * crouch_load
+		spine_rotation.z += 0.035 * crouch_load
+		left_thigh.x -= 0.46 * crouch_load
+		right_thigh.x -= 0.46 * crouch_load
+		left_knee.x += 1.08 * crouch_load
+		right_knee.x += 1.08 * crouch_load
+		left_foot.x -= 0.62 * crouch_load
+		right_foot.x -= 0.62 * crouch_load
+		left_arm.x -= 0.08 * crouch_load
+		right_arm.x -= 0.08 * crouch_load
+		left_forearm.z = lerpf(left_forearm.z, -0.56, crouch_load)
+		right_forearm.z = lerpf(right_forearm.z, 0.56, crouch_load)
 
 	_set_hero_bone_position_offset("hips", hips_position, blend)
 	_set_hero_bone_position_offset("leftupleg", left_leg_offset, blend)
