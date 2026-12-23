@@ -38,6 +38,21 @@ var sun: DirectionalLight3D
 var state_machine: RunnerGameStateMachine
 var hud: RunnerHUD
 
+# Read-only compatibility views for existing gameplay diagnostics and tests.
+var hud_root: Control:
+	get:
+		return hud.hud_root if is_instance_valid(hud) else null
+var title_overlay: Control:
+	get:
+		return hud.title_overlay if is_instance_valid(hud) else null
+var pause_overlay: Control:
+	get:
+		return hud.pause_overlay if is_instance_valid(hud) else null
+var game_over_overlay: Control:
+	get:
+		return hud.game_over_overlay if is_instance_valid(hud) else null
+
+
 # Keep the previous public string API for smoke tests and integrations.
 # Runtime control flow uses the enum state machine above.
 var game_state: String:
