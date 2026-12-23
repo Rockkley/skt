@@ -35,6 +35,12 @@ var world_environment: WorldEnvironment
 var sun: DirectionalLight3D
 
 var state_machine: RunnerGameStateMachine
+
+# Keep the previous public string API for smoke tests and integrations.
+# Runtime control flow uses the enum state machine above.
+var game_state: String:
+	get:
+		return "TITLE" if state_machine == null else state_machine.get_state_name()
 var lane_index := 1
 var lane_position := 0.0
 var lane_bank := 0.0
