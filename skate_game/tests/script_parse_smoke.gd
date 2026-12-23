@@ -11,6 +11,7 @@ const SCRIPTS := [
 	"res://scripts/audio_manager.gd",
 	"res://scripts/trail_3d.gd",
 	"res://scripts/runner_world.gd",
+	"res://scripts/runner_game_state_machine.gd",
 	"res://scripts/runner_game.gd"
 ]
 
