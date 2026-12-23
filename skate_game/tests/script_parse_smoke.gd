@@ -19,8 +19,8 @@ const SCRIPTS := [
 
 func _initialize() -> void:
 	for path in SCRIPTS:
-		var resource := load(path)
-		if resource == null:
+		var script := load(path) as Script
+		if script == null or not script.can_instantiate():
 			push_error("SCRIPT_PARSE_SMOKE_FAILED: " + path)
 			quit(1)
 			return
