@@ -146,6 +146,9 @@ jobs:
       - name: Smoke-test centralized skate audio
         run: timeout 30s "$GODOT_BIN" --headless --path skate_game --script res://tests/audio_manager_smoke.gd
 
+      - name: Smoke-test runner HUD component
+        run: timeout 30s "$GODOT_BIN" --headless --path skate_game --script res://tests/runner_hud_smoke.gd
+
       - name: Smoke-test runner state machine
         run: timeout 30s "$GODOT_BIN" --headless --path skate_game --script res://tests/runner_state_machine_smoke.gd
 
