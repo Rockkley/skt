@@ -22,6 +22,8 @@ func _initialize() -> void:
 		return
 
 	var physical := PhysicalBone3D.new()
+	physical.joint_type = PhysicalBone3D.JOINT_TYPE_CONE
+	root.add_child(physical)
 	RagdollManagerScript.configure_joint(physical, "spine")
 	var configured_swing_span: float = physical.get("joint_constraints/swing_span")
 	if not is_equal_approx(configured_swing_span, 19.0):
