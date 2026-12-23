@@ -199,15 +199,7 @@ func _build_rolling_audio() -> void:
 	audio_manager = AudioManagerScript.new() as SkateAudioManager
 	audio_manager.name = "Skate Audio Manager"
 	add_child(audio_manager)
-	roll_audio_player = AudioStreamPlayer3D.new()
-	roll_audio_player.name = "Continuous wheel roll"
-	roll_audio_player.stream = audio_manager.build_rolling_loop()
-	roll_audio_player.volume_db = -54.0
-	roll_audio_player.unit_size = 6.0
-	roll_audio_player.max_distance = 48.0
-	roll_audio_player.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
-	add_child(roll_audio_player)
-	roll_audio_player.play()
+	roll_audio_player = audio_manager.create_rolling_player(self)
 
 func _update_rolling_audio(delta: float) -> void:
 	if not is_instance_valid(roll_audio_player) or not is_instance_valid(audio_manager):
@@ -1097,104 +1089,6 @@ func _normalize_board_model(model: Node3D) -> void:
 
 
 
-func _play_skate_sfx(sound_name: String, intensity: float = 0.55) -> void:
-	# Short synthesized Foley avoids a completely silent board while keeping the
-	# package self-contained and cheap on mobile hardware.
-	var sample_rate := 22050
-	var duration := 0.16
-	var base_frequency := 140.0
-	var sweep := -90.0
-	var noise_amount := 0.10
-	match sound_name:
-		"push":
-			duration = 0.10
-			base_frequency = 185.0
-			sweep = -55.0
-			noise_amount = 0.14
-		"pop":
-			duration = 0.13
-			base_frequency = 230.0
-			sweep = -125.0
-			noise_amount = 0.22
-		"landing":
-			duration = 0.22
-			base_frequency = 74.0
-			sweep = -34.0
-			noise_amount = 0.30
-		"grind":
-			duration = 0.18
-			base_frequency = 720.0
-			sweep = 190.0
-			noise_amount = 0.42
-		"bail":
-			duration = 0.32
-			base_frequency = 108.0
-			sweep = -185.0
-			noise_amount = 0.36
-		"coin":
-			duration = 0.11
-			base_frequency = 880.0
-			sweep = 360.0
-			noise_amount = 0.025
-		"turn":
-			duration = 0.13
-			base_frequency = 410.0
-			sweep = -230.0
-			noise_amount = 0.42
-		"scrape":
-			duration = 0.24
-			base_frequency = 320.0
-			sweep = 175.0
-			noise_amount = 0.62
-		"stair":
-			duration = 0.24
-			base_frequency = 58.0
-			sweep = -20.0
-			noise_amount = 0.50
-		"trash":
-			duration = 0.30
-			base_frequency = 145.0
-			sweep = -65.0
-			noise_amount = 0.72
-		"clack":
-			duration = 0.075
-			base_frequency = 560.0
-			sweep = -280.0
-			noise_amount = 0.24
-		"rattle":
-			duration = 0.18
-			base_frequency = 460.0
-			sweep = -190.0
-			noise_amount = 0.66
-	var sample_count := int(sample_rate * duration)
-	var pcm := PackedByteArray()
-	pcm.resize(sample_count * 2)
-	for index in range(sample_count):
-		var time_value := float(index) / float(sample_rate)
-		var progress := float(index) / float(sample_count)
-		var envelope := pow(1.0 - progress, 1.75)
-		var frequency := base_frequency + sweep * progress
-		var tone := sin(TAU * frequency * time_value)
-		var noise := randf_range(-1.0, 1.0) * noise_amount
-		var sample := clampf((tone * (1.0 - noise_amount) + noise) * envelope * intensity, -1.0, 1.0)
-		pcm.encode_s16(index * 2, int(sample * 32767.0))
-	var stream := AudioStreamWAV.new()
-	stream.format = AudioStreamWAV.FORMAT_16_BITS
-	stream.mix_rate = sample_rate
-	stream.stereo = false
-	stream.data = pcm
-	var player := AudioStreamPlayer3D.new()
-	player.name = "Skate Foley " + sound_name
-	player.stream = stream
-	player.volume_db = -7.0
-	player.unit_size = 5.5
-	player.max_distance = 42.0
-	player.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
-	get_parent().add_child(player)
-	player.global_position = global_position + Vector3(0.0, 0.35, 0.0)
-	player.finished.connect(player.queue_free)
-	player.play()
-
 func _build_contact_shadow() -> void:
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(1.9, 2.35)
@@ -1757,7 +1651,7 @@ func _physics_process(delta: float) -> void:
 			var old_push_cycle := push_cycle
 			push_cycle = fmod(push_cycle + delta * lerpf(0.72, 1.18, speed_ratio), 1.0)
 			if push_cycle < old_push_cycle:
-				_play_skate_sfx("push", 0.30)
+				audio_manager.play_sfx(self, "push", 0.30)
 		else:
 			push_cycle = move_toward(push_cycle, 0.0, delta * 0.80)
 		_update_longitudinal_speed(delta, throttle_input, brake_input, true)
@@ -1898,7 +1792,7 @@ func _ollie(nollie: bool = false) -> void:
 	combo_names.clear()
 	trick_active = false
 	trick_name = "NOLLIE" if nollie else "OLLIE"
-	_play_skate_sfx("pop", 0.48)
+	audio_manager.play_sfx(self, "pop", 0.48)
 	popped.emit(nollie)
 	board.position.y = 0.23
 	message_changed.emit(("NOLLIE" if nollie else "OLLIE") + "  ·  FLICK A TRICK")
@@ -1946,7 +1840,7 @@ func _try_grind(style_name: String = "50-50 GRIND") -> void:
 	current_rail = rail
 	current_grind_style = style_name
 	grinding = true
-	_play_skate_sfx("grind", 0.38)
+	audio_manager.play_sfx(self, "grind", 0.38)
 	velocity.y = 0.0
 	velocity.x = 0.0
 	if rail_is_x_axis:
@@ -2017,7 +1911,7 @@ func _land(impact_speed: float) -> void:
 		var label := ("OLLIE" if combo_names.is_empty() else " + ".join(combo_names)) + "  ·  " + landing_grade
 		_add_points(points, label)
 		message_changed.emit(label + "  +" + str(points))
-		_play_skate_sfx("landing", clampf(impact_speed / 18.0, 0.22, 0.85))
+		audio_manager.play_sfx(self, "landing", clampf(impact_speed / 18.0, 0.22, 0.85))
 		landed.emit(impact_speed)
 		_spawn_landing_dust(impact_speed)
 		_spawn_landing_sparks(impact_speed)
@@ -2334,7 +2228,7 @@ func _trigger_bail(reason: String, impact_velocity: Vector3 = Vector3.ZERO) -> v
 		return
 	bailed_state = true
 	bailed.emit()
-	_play_skate_sfx("bail", 0.78)
+	audio_manager.play_sfx(self, "bail", 0.78)
 	message_changed.emit(reason + "  ·  WIPEOUT")
 	trick_active = false
 	grinding = false
