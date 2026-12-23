@@ -3,6 +3,9 @@ extends SceneTree
 const AudioManagerScript = preload("res://scripts/audio_manager.gd")
 
 func _initialize() -> void:
+	call_deferred("_run_test")
+
+func _run_test() -> void:
 	var manager := AudioManagerScript.new() as SkateAudioManager
 	if manager == null:
 		push_error("AUDIO_MANAGER_SMOKE: manager could not be created")
@@ -31,12 +34,8 @@ func _initialize() -> void:
 		quit(1)
 		return
 
-	var observed_intensities := 0
-	manager.rolling_intensity_changed.connect(func(_ratio: float) -> void:
-		observed_intensities += 1
-	)
 	manager.update_rolling(rolling_player, 8.0, false, 0.016)
-	if rolling_player.pitch_scale <= 0.72 or observed_intensities != 1:
+	if rolling_player.volume_db <= manager.quiet_volume_db or rolling_player.pitch_scale <= 0.72:
 		push_error("AUDIO_MANAGER_SMOKE: rolling response did not update")
 		quit(1)
 		return
