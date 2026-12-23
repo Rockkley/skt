@@ -432,7 +432,7 @@ func _setup_ground_getup_animation_source() -> void:
 		if not node is Node3D:
 			continue
 		var source_node := node as Node3D
-		var source_key := _canonical_bone_name(str(source_node.name))
+		var source_key := RagdollManagerScript.canonical_bone_name(str(source_node.name))
 		if not RECOVERY_SOURCE_TO_TARGET.has(source_key):
 			continue
 		var target_bone_name := str(RECOVERY_SOURCE_TO_TARGET[source_key])
@@ -2326,11 +2326,11 @@ func _spawn_skeletal_ragdoll(inherited_velocity: Vector3) -> void:
 	for bone_index in range(hero_skeleton.get_bone_count()):
 		var exact_bone_name := String(hero_skeleton.get_bone_name(bone_index))
 		var normalized_name := _canonical_bone_name(exact_bone_name)
-		if not _is_ragdoll_bone(normalized_name):
+		if not RagdollManagerScript.is_ragdoll_bone(normalized_name):
 			continue
 		var physical := PhysicalBone3D.new()
 		physical.name = "Physical Bone " + exact_bone_name
-		physical.mass = _ragdoll_bone_mass(normalized_name)
+		physical.mass = RagdollManagerScript.bone_mass(normalized_name)
 		physical.linear_damp = 1.55
 		physical.angular_damp = 3.4
 		physical.friction = 0.92
@@ -2339,13 +2339,13 @@ func _spawn_skeletal_ragdoll(inherited_velocity: Vector3) -> void:
 		physical.collision_layer = 4
 		physical.collision_mask = 1
 		physical.joint_type = PhysicalBone3D.JOINT_TYPE_CONE
-		_configure_ragdoll_joint(physical, normalized_name)
+		RagdollManagerScript.configure_joint(physical, normalized_name)
 		# Assign the target bone before entering the scene tree; otherwise Godot
 		# briefly registers bone_id = -1 and emits invalid parent-index errors.
 		physical.set("bone_name", exact_bone_name)
 		ragdoll_simulator.add_child(physical)
 		physical.global_transform = hero_skeleton.global_transform * hero_skeleton.get_bone_global_pose(bone_index)
-		_add_physical_bone_shape(physical, bone_index, normalized_name)
+		RagdollManagerScript.add_physical_bone_shape(physical, hero_skeleton, bone_index, normalized_name)
 		ragdoll_physical_bones.append(physical)
 
 	var mapped_bones: Array[PhysicalBone3D] = []
@@ -2362,7 +2362,7 @@ func _spawn_skeletal_ragdoll(inherited_velocity: Vector3) -> void:
 			if physical.get_bone_id() >= 0:
 				mapped_bones.append(physical)
 				mapped_names[_canonical_bone_name(str(physical.get("bone_name")))] = true
-		if mapped_bones.size() == _required_ragdoll_bones().size():
+		if mapped_bones.size() == RagdollManagerScript.required_bones().size():
 			break
 	ragdoll_physical_bones = mapped_bones
 	var missing_bones: Array[String] = []
@@ -2389,8 +2389,7 @@ func _spawn_skeletal_ragdoll(inherited_velocity: Vector3) -> void:
 	print("RAGDOLL_READY active=", ragdoll_simulator.active, " mapped=", ragdoll_physical_bones.size())
 	_apply_ragdoll_impulse.call_deferred(inherited_velocity)
 
-func _canonical_bone_name(raw_name: String) -> String:
-	var result := raw_name.to_lower()
+
 	for separator in [":", "|", "/", ".", " "]:
 		if separator in result:
 			result = result.get_slice(separator, result.get_slice_count(separator) - 1)
@@ -2399,18 +2398,15 @@ func _canonical_bone_name(raw_name: String) -> String:
 	result = result.replace("_", "").replace("-", "")
 	return result
 
-func _required_ragdoll_bones() -> Array[String]:
-	return [
+
 		"hips", "spine", "spine1", "spine2", "head",
 		"leftupleg", "rightupleg", "leftleg", "rightleg", "leftfoot", "rightfoot",
 		"leftarm", "rightarm", "leftforearm", "rightforearm"
 	]
 
-func _is_ragdoll_bone(bone_name: String) -> bool:
-	return bone_name in _required_ragdoll_bones()
 
-func _configure_ragdoll_joint(physical: PhysicalBone3D, bone_name: String) -> void:
-	# Runtime joint limits are in degrees. A narrow spine chain prevents the
+
+
 	# torso from folding like fabric; limbs retain enough range for a believable bail.
 	var swing_span := 42.0
 	var twist_span := 24.0
@@ -2441,8 +2437,7 @@ func _configure_ragdoll_joint(physical: PhysicalBone3D, bone_name: String) -> vo
 	physical.set("joint_constraints/softness", 0.72)
 	physical.set("joint_constraints/relaxation", 1.0)
 
-func _ragdoll_bone_mass(bone_name: String) -> float:
-	if bone_name == "hips":
+
 		return 4.6
 	if bone_name == "spine":
 		return 1.55
@@ -2464,8 +2459,7 @@ func _ragdoll_bone_mass(bone_name: String) -> float:
 		return 0.38
 	return 0.40
 
-func _add_physical_bone_shape(physical: PhysicalBone3D, bone_index: int, normalized_name: String) -> void:
-	var shape_node := CollisionShape3D.new()
+
 	shape_node.name = "Ragdoll collider"
 	if normalized_name == "hips":
 		var pelvis := BoxShape3D.new()
