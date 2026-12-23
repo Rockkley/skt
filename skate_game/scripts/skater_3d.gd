@@ -6,6 +6,7 @@ const RagdollManagerScript = preload("res://scripts/ragdoll_manager.gd")
 const AudioManagerScript = preload("res://scripts/audio_manager.gd")
 
 signal score_changed(total: int, trick: String, points: int)
+signal trick_resolved(trick_name: String, points: int, combo_multiplier: float)
 signal message_changed(message: String)
 signal bailed
 signal landed(impact: float)
@@ -1913,7 +1914,7 @@ func _start_trick(name_value: String, points: int, flip: float, shove_value: flo
 	combo_multiplier = trick_system.combo_score_multiplier(combo_chain_count)
 	trick_name = name_value
 	combo_names.append(name_value)
-	trick_system.trick_resolved.emit(name_value, points, combo_multiplier)
+	trick_resolved.emit(name_value, points, combo_multiplier)
 	combo_points += points
 	trick_flip = flip
 	trick_shove = shove_value
