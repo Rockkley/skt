@@ -10,8 +10,8 @@ on:
   workflow_dispatch:
 
 # Source, level and hotfix changes always run the full parse, gameplay smoke tests and APK export.
-# The artifact is built from the exact main-branch commit being validated.
-# Keep APK export and all smoke tests on every main-branch workflow revision.
+# The artifact is built from the exact branch commit being validated.
+# Keep APK export and all smoke tests on every applicable workflow revision.
 permissions:
   contents: write
 
