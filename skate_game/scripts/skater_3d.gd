@@ -1210,7 +1210,7 @@ func _cache_hero_bones() -> void:
 	for index in range(hero_skeleton.get_bone_count()):
 		# Mixamo exports may use either mixamorig:LeftArm or mixamorig_LeftArm.
 		# Normalize both formats to the exact short names used by the pose rig.
-		var bone_name := _canonical_bone_name(hero_skeleton.get_bone_name(index))
+		var bone_name := RagdollManagerScript.canonical_bone_name(hero_skeleton.get_bone_name(index))
 		hero_bones[bone_name] = index
 
 func _set_hero_bone_pose(bone_name: String, euler: Vector3, blend: float) -> void:
@@ -2325,7 +2325,7 @@ func _spawn_skeletal_ragdoll(inherited_velocity: Vector3) -> void:
 		" simulator_parent=", ragdoll_simulator.get_parent().get_path())
 	for bone_index in range(hero_skeleton.get_bone_count()):
 		var exact_bone_name := String(hero_skeleton.get_bone_name(bone_index))
-		var normalized_name := _canonical_bone_name(exact_bone_name)
+		var normalized_name := RagdollManagerScript.canonical_bone_name(exact_bone_name)
 		if not RagdollManagerScript.is_ragdoll_bone(normalized_name):
 			continue
 		var physical := PhysicalBone3D.new()
@@ -2361,19 +2361,19 @@ func _spawn_skeletal_ragdoll(inherited_velocity: Vector3) -> void:
 		for physical in ragdoll_physical_bones:
 			if physical.get_bone_id() >= 0:
 				mapped_bones.append(physical)
-				mapped_names[_canonical_bone_name(str(physical.get("bone_name")))] = true
+				mapped_names[RagdollManagerScript.canonical_bone_name(str(physical.get("bone_name")))] = true
 		if mapped_bones.size() == RagdollManagerScript.required_bones().size():
 			break
 	ragdoll_physical_bones = mapped_bones
 	var missing_bones: Array[String] = []
-	for required_name in _required_ragdoll_bones():
+	for required_name in RagdollManagerScript.required_bones():
 		if not mapped_names.has(required_name):
 			missing_bones.append(required_name)
 	print("RAGDOLL_DIAGNOSTIC mapped_bones=", ragdoll_physical_bones.size(),
-		" required=", _required_ragdoll_bones().size(),
+		" required=", RagdollManagerScript.required_bones().size(),
 		" missing=", missing_bones,
 		" attempts=", 12)
-	if not missing_bones.is_empty() or ragdoll_physical_bones.size() != _required_ragdoll_bones().size():
+	if not missing_bones.is_empty() or ragdoll_physical_bones.size() != RagdollManagerScript.required_bones().size():
 		push_error("Skater ragdoll setup failed: anatomical chain is incomplete. Missing: " + ", ".join(missing_bones))
 		_clear_ragdoll_simulator()
 		if is_instance_valid(skater_visual):
@@ -2400,7 +2400,7 @@ func _apply_ragdoll_impulse(inherited_velocity: Vector3) -> void:
 			continue
 		physical.set_linear_velocity(inherited_motion)
 		physical.set_angular_velocity(Vector3.ZERO)
-		if _canonical_bone_name(str(physical.get("bone_name"))) == "hips":
+		if RagdollManagerScript.canonical_bone_name(str(physical.get("bone_name"))) == "hips":
 			pelvis = physical
 	if pelvis == null:
 		push_error("Skater ragdoll could not find its pelvis body for impact transfer.")
