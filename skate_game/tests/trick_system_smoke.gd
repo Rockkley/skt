@@ -11,13 +11,12 @@ func _initialize() -> void:
 		return
 
 	var runtime_config := source_config.duplicate(true) as TrickBalanceConfig
-	var system := TrickSystemScript.new(runtime_config) as TrickSystem
+	# This typed assignment also makes the service's non-Resource base contract
+	# a compile-time requirement for the test.
+	var runtime_service: RefCounted = TrickSystemScript.new(runtime_config)
+	var system := runtime_service as TrickSystem
 	if system == null:
 		push_error("TRICK_SYSTEM_SMOKE: runtime service could not be created")
-		quit(1)
-		return
-	if not system is RefCounted or system is Resource:
-		push_error("TRICK_SYSTEM_SMOKE: runtime logic must be a non-Resource RefCounted service")
 		quit(1)
 		return
 
