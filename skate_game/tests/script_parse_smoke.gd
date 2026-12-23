@@ -6,6 +6,7 @@ const SCRIPTS := [
 	"res://scripts/skater_3d.gd",
 	"res://scripts/trick_joystick.gd",
 	"res://scripts/player_controller.gd",
+	"res://scripts/trick_balance_config.gd",
 	"res://scripts/trick_system.gd",
 	"res://scripts/ragdoll_manager.gd",
 	"res://scripts/audio_manager.gd",
