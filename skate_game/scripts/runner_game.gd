@@ -319,13 +319,13 @@ func _process(delta: float) -> void:
 	# The runner advances only from planted rear-foot force. The airborne
 	# swing/recovery portions produce no propulsion; rolling drag acts between
 	# pushes. Distance itself never manufactures acceleration.
-	var push_can_cycle := not jump_active and grind_timer <= 0.0 and grind_exit_timer <= 0.0
+	var push_can_cycle := not jump_active and grind_timer <= 0.0 and grind_exit_timer <= 0.0 and swipe_crouch_value < 0.12
 	var push_speed_ratio := clampf((scroll_speed - BASE_SPEED) / maxf(MAX_SPEED - BASE_SPEED, 0.001), 0.0, 1.0)
 	var push_cadence := lerpf(0.72, 1.18, push_speed_ratio)
 	_advance_push_clock(delta, push_can_cycle, push_cadence)
 	var push_phase_now := fposmod(push_clock, 1.0)
 	push_drive_weight = _get_push_drive_weight(push_phase_now)
-	var can_drive := not jump_active and grind_timer <= 0.0 and grind_exit_timer <= 0.0
+	var can_drive := not jump_active and grind_timer <= 0.0 and grind_exit_timer <= 0.0 and swipe_crouch_value < 0.12
 	# The force is applied only while the rear-foot IK chain reports a
 	# planted ground contact. A visual swing or a phase timer alone cannot
 	# accelerate the runner.
@@ -659,7 +659,11 @@ func _update_lane(delta: float) -> void:
 func _update_jump_motion(delta: float) -> void:
 	var previous_skater_y := skater.position.y
 	if jump_active:
+		var previous_jump_clock := jump_clock
 		jump_clock += delta
+		if previous_jump_clock < 0.0 and jump_clock >= 0.0:
+			# The tail strikes the ground at the actual pop, after the crouch preload.
+			_play_runner_sound("clack", 0.92)
 		var flight_time := maxf(0.0, jump_clock)
 		var progress := clampf(flight_time / maxf(active_jump_duration, 0.01), 0.0, 1.0)
 		# Ordinary jumps and staircase traversals keep their authored runner arc.
@@ -860,7 +864,7 @@ func _update_skater_animation(delta: float) -> void:
 	skater.set("push_side", push_side)
 	# Use the authored one-foot skate push clip instead of imitating a kick
 	# with an extra set of leg rotations layered over the standing animation.
-	var push_pose := not jump_active and grind_timer <= 0.0 and grind_exit_timer <= 0.0
+	var push_pose := not jump_active and grind_timer <= 0.0 and grind_exit_timer <= 0.0 and swipe_crouch_value < 0.12
 	skater.set("pushing_requested", push_pose)
 	skater.set("runner_push_amount", 0.0)
 	skater.set("runner_push_side", push_side)
