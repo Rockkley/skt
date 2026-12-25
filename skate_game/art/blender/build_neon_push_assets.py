@@ -753,14 +753,14 @@ def create_environment_assets():
     assets.append(("manual_pad", r))
 
     r = root_for("Bench")
-    for slat in range(5):
-        z = -0.26 + slat * 0.13
-        env_cube(r, "Bench | seat slat %02d" % slat, (0, 0.47, z), (1.52, 0.065, 0.105), M["wood_light"], 0.018)
+    for slat in range(4):
+        z = -0.195 + slat * 0.13
+        env_cube(r, "BenchSeatSlat_%02d" % slat, (0, 0.47, z), (1.52, 0.065, 0.105), M["wood_light"], 0.018)
     for side in (-0.57, 0.57):
         env_cube(r, "Bench | leg", (side, 0.25, 0.015), (0.075, 0.47, 0.075), M["steel_dark"], 0.018)
         env_cube(r, "Bench | back support", (side, 0.72, -0.29), (0.065, 0.75, 0.065), M["steel_dark"], 0.014)
     for slat in range(3):
-        env_cube(r, "Bench | back slat %02d" % slat, (0, 0.66 + slat * 0.15, -0.31), (1.52, 0.09, 0.065), M["wood"], 0.014)
+        env_cube(r, "BenchBackSlat_%02d" % slat, (0, 0.66 + slat * 0.15, -0.31), (1.52, 0.09, 0.065), M["wood"], 0.014)
     assets.append(("bench", r))
 
     r = root_for("StreetLamp")
@@ -1078,7 +1078,7 @@ def export_environment_asset(name, root):
     # This removes hundreds of tiny GLTF nodes from dense architecture while
     # preserving all material slots and the Blender source scene hierarchy.
     mesh_objects = [obj for obj in root.children_recursive if obj.type == "MESH"]
-    if mesh_objects:
+    if mesh_objects and name != "bench":
         ensure_object_mode()
         bpy.ops.object.select_all(action="DESELECT")
         for obj in mesh_objects:
