@@ -7,7 +7,7 @@ const ASSETS := [
 	"bowl-corner-inner.glb", "bowl-corner-outer.glb", "bowl-side.glb",
 	"street-bench.glb", "grind-bench.glb", "ramp-kicker.glb",
 	"road-barrier.glb", "traffic-cone.glb",
-	"street-lamp.glb", "street-cabinet.glb",
+	"street-lamp.glb", "street-cabinet.glb", "street-trash-bin.glb",
 ]
 
 func _initialize() -> void:
@@ -58,6 +58,14 @@ func _run() -> void:
 		if asset_name == "street-cabinet.glb" and (combined.size.x < 0.70 or combined.size.y < 0.65 or combined.size.z < 0.65):
 			_fail("Street cabinet dimensions are invalid: " + str(combined.size))
 			return
+		if asset_name == "street-trash-bin.glb":
+			var shell := instance.find_child("BinShell", true, false) as MeshInstance3D
+			var rim := instance.find_child("BinOpenRim", true, false) as MeshInstance3D
+			var lid := instance.find_child("LidDisk", true, false) as MeshInstance3D
+			var litter := instance.find_child("BinTrash_00", true, false)
+			if combined.size.x < 0.55 or combined.size.y < 0.40 or combined.size.z < 0.55 or shell == null or rim == null or lid == null or litter == null or litter.find_children("*", "MeshInstance3D", true, false).size() < 7:
+				_fail("Open trash bin assembly is incomplete or incorrectly oriented")
+				return
 		print("BLENDER_RUNTIME_ASSET_OK ", asset_name,
 			" meshes=", mesh_count, " bounds=", combined.size)
 		instance.queue_free()
