@@ -513,7 +513,7 @@ def save_blender_source(output_root: Path):
 
 
 def render_contact_sheet(output_root: Path):
-    from mathutils import Vector
+    from mathutils import Matrix, Vector
     clear_scene()
     asset_paths = sorted(output_root.glob("*.glb"))
     if len(asset_paths) != 22:
@@ -560,9 +560,10 @@ def render_contact_sheet(output_root: Path):
             -minimum.z * scale
         )
         for obj in imported:
-            world_matrix = obj.matrix_world.copy()
+            original_matrix = obj.matrix_world.copy()
             obj.parent = root
-            obj.matrix_world = world_matrix
+            obj.matrix_parent_inverse = Matrix.Identity(4)
+            obj.matrix_basis = original_matrix
 
         bpy.ops.object.text_add(location=(cell_x, cell_y - 1.35, 0.015))
         label = bpy.context.object
