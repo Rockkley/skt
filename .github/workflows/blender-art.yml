@@ -67,6 +67,10 @@ jobs:
             echo "No generated asset changes."
           else
             git commit -m "Generate Blender production art assets [skip ci]"
+            # Other project edits may land while Blender is generating. Rebase
+            # the generated binary assets on the newest branch head before push.
+            git fetch origin "$GITHUB_REF_NAME"
+            git rebase "origin/$GITHUB_REF_NAME"
             git push origin "HEAD:$GITHUB_REF_NAME"
           fi
 
