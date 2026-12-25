@@ -43,11 +43,21 @@ func _run_test() -> void:
 	var largest_skeleton := 0
 	var invalid_scenes: Array[String] = []
 	for asset_path in glb_paths:
-		var packed := load(asset_path) as PackedScene
-		if packed == null:
+		var instance: Node3D
+		if asset_path.ends_with("Move_get_up_from_the_ground.glb"):
+			# Blender authors this file and ships it as a raw GLB source asset.
+			var document := GLTFDocument.new()
+			var state := GLTFState.new()
+			var parse_error := document.append_from_file(asset_path, state)
+			if parse_error == OK:
+				instance = document.generate_scene(state)
+		else:
+			var packed := load(asset_path) as PackedScene
+			if packed != null:
+				instance = packed.instantiate() as Node3D
+		if instance == null:
 			invalid_scenes.append(asset_path)
 			continue
-		var instance := packed.instantiate()
 		root.add_child(instance)
 		await process_frame
 		if asset_path.ends_with("Move_get_up_from_the_ground.glb"):
