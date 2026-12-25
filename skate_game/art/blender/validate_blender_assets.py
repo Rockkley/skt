@@ -84,6 +84,7 @@ if missing_recovery:
 environment = [
     "quarterpipe", "kicker", "stair_set", "handrail", "manual_pad", "bench",
     "street_lamp", "bus_stop", "trash_can", "street_tree", "palm_tree",
+    "urban_apartment", "urban_corner_shop", "urban_warehouse", "urban_residential",
     "shipping_container", "wood_pallet", "forklift", "road_guardrail",
     "wind_turbine", "lifeguard_tower", "surfboard_rack",
 ]
