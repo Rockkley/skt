@@ -778,11 +778,23 @@ func _run_runner_smoke() -> void:
 
 	var shadow_probe_parent := Node3D.new()
 	world.add_child(shadow_probe_parent)
-	for probe_kind in ["bin", "cone", "debris", "bench", "rail", "ramp", "barrier", "pedestrian", "rolling_stroller"]:
+	for probe_kind in ["bin", "cone", "debris", "bench", "rail", "ramp", "barrier", "jump", "pedestrian", "rolling_stroller"]:
 		var probe_holder := Node3D.new()
 		shadow_probe_parent.add_child(probe_holder)
 		world.call("_add_obstacle", probe_holder, 1, -2.0, probe_kind)
 		var probe_root := probe_holder.get_child(0) as Node3D
+		if probe_kind == "barrier" and probe_root.find_child("BlenderRoadBarrier", true, false) == null:
+			push_error("RUNNER_SMOKE_FAILED: road barrier is not using the Blender model")
+			quit(1)
+			return
+		if probe_kind == "cone" and probe_root.find_child("BlenderTrafficCone", true, false) == null:
+			push_error("RUNNER_SMOKE_FAILED: traffic cone is not using the Blender model")
+			quit(1)
+			return
+		if probe_kind == "jump" and probe_root.find_child("BlenderJumpBox", true, false) == null:
+			push_error("RUNNER_SMOKE_FAILED: jump box is not using the textured skatepark GLB")
+			quit(1)
+			return
 		if probe_kind == "rolling_stroller":
 			var stroller_area := probe_root.get_node_or_null("FallPivot/StrollerContactArea") as Area3D
 			if stroller_area == null or stroller_area.get_node_or_null("CollisionShape3D") == null or stroller_area.collision_mask != 2:
