@@ -134,7 +134,7 @@ jobs:
           PYTHONPATH="/usr/lib/python3/dist-packages:${PYTHONPATH:-}" blender --background --python skate_game/art/blender/process_skatepark_assets.py -- \
             "skate_game/assets/kenney_mini_skate/Models/GLB format" \
             "skate_game/assets/blender"
-          test "$(find skate_game/assets/blender -maxdepth 1 -type f -name '*.glb' | wc -l)" -eq 16
+          test "$(find skate_game/assets/blender -maxdepth 1 -type f -name '*.glb' | wc -l)" -eq 17
 
       - name: Import and validate project
         run: |
