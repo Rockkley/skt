@@ -226,6 +226,19 @@ def make_armature(name, collection, bones):
     return arm
 
 
+def add_rig_proxy_mesh(rig, collection, bone_name, object_name):
+    # A millimetre-scale skinned proxy makes the source hierarchy a true glTF
+    # skin, so Godot imports it as Skeleton3D even though the source is hidden.
+    proxy = sphere(object_name, (0.0, 0.0, 0.0), (0.006, 0.006, 0.006),
+                   M["hair"], collection, bone_name, segments=8, rings=6)
+    proxy.parent = rig
+    proxy.parent_type = "OBJECT"
+    proxy.matrix_parent_inverse = rig.matrix_world.inverted()
+    modifier = proxy.modifiers.new("Source rig skin", "ARMATURE")
+    modifier.object = rig
+    return proxy
+
+
 def create_character():
     collection = make_collection("01 | HERO CHARACTER - skinned production mesh")
     bones = [
@@ -453,6 +466,7 @@ def create_skate_animation_source():
     ]
     rig = make_armature("Skate_Animation_Source_Rig", collection, bones)
     rig["art_role"] = "Own-authored animation source retargeted onto the production skater skeleton"
+    proxy = add_rig_proxy_mesh(rig, collection, "root", "SkateAnimation_SkeletonProxy")
 
     def action(name, frames, samples, loop=False):
         if rig.animation_data:
@@ -539,7 +553,7 @@ def create_skate_animation_source():
     action("heelflip", 24, [(1, base), (7, {"root": {"r": (-0.12, 0, 0)}, "torso": {"r": (-0.08, 0, 0)}, "arm-left": {"r": (-0.14, 0, -0.72)}, "arm-right": {"r": (-0.14, 0, 0.72)}, "leg-left": {"r": (0.60, -0.1, 0)}, "leg-right": {"r": (0.72, 0.1, 0)}}), (16, base), (24, base)])
     action("pop-shove-it", 24, [(1, base), (8, {"root": {"r": (-0.08, 0, 0.24)}, "torso": {"r": (-0.05, 0, -0.22)}, "arm-left": {"r": (-0.14, 0, -0.72)}, "arm-right": {"r": (-0.14, 0, 0.72)}}), (16, base), (24, base)])
     action("boardslide", 24, [(1, base), (8, {"root": {"r": (0.02, 0, 0.36)}, "torso": {"r": (0.06, 0, -0.20)}, "arm-left": {"r": (-0.12, 0, -0.82)}, "arm-right": {"r": (-0.12, 0, 0.50)}, "leg-left": {"r": (0.36, 0, 0.08)}, "leg-right": {"r": (0.36, 0, -0.08)}}), (24, base)])
-    return rig, collection
+    return rig, proxy, collection
 
 
 def create_recovery_source():
@@ -570,6 +584,7 @@ def create_recovery_source():
     ]
     rig = make_armature("Ground_Recovery_Source_Rig", collection, bones)
     rig["art_role"] = "22-bone authored get-up source; bone names map to the production Mixamo-compatible skater rig"
+    proxy = add_rig_proxy_mesh(rig, collection, "pelvis", "Recovery_SkeletonProxy")
     if rig.animation_data:
         rig.animation_data_clear()
     action = bpy.data.actions.new("Move_get_up_from_the_ground")
@@ -625,7 +640,7 @@ def create_recovery_source():
         for point in curve.keyframe_points:
             point.interpolation = "BEZIER"
     action.use_fake_user = True
-    return rig, collection
+    return rig, proxy, collection
 
 
 def env_root(name, display_location, collection):
@@ -703,6 +718,7 @@ def create_environment_assets():
     mesh.materials.append(M["concrete"])
     obj = bpy.data.objects.new("Kicker | sloped riding face", mesh)
     collection.objects.link(obj)
+    obj.location = r.location
     parent_preserve_world(obj, r)
     assets.append(("kicker", r))
 
@@ -962,8 +978,8 @@ def main():
     clear_scene()
     char_rig, char_mesh, char_collection = create_character()
     board_root, board_collection = create_board()
-    skate_anim_rig, skate_anim_collection = create_skate_animation_source()
-    recovery_rig, recovery_collection = create_recovery_source()
+    skate_anim_rig, skate_anim_proxy, skate_anim_collection = create_skate_animation_source()
+    recovery_rig, recovery_proxy, recovery_collection = create_recovery_source()
     environment_assets, environment_collection = create_environment_assets()
     add_preview_camera_and_lights()
 
@@ -979,10 +995,10 @@ def main():
     export_selected(os.path.join(ASSET_DIR, "skateboard.glb"), board_objects, animations=False)
 
     skate_source_path = os.path.join(ASSET_DIR, "kenney_mini_skate", "Models", "GLB format", "character-skate-boy.glb")
-    export_selected(skate_source_path, [skate_anim_rig], animations=True)
+    export_selected(skate_source_path, [skate_anim_rig, skate_anim_proxy], animations=True)
 
     recovery_path = os.path.join(ASSET_DIR, "animations", "kinemiq", "GLB", "Move_get_up_from_the_ground.glb")
-    export_selected(recovery_path, [recovery_rig], animations=True)
+    export_selected(recovery_path, [recovery_rig, recovery_proxy], animations=True)
 
     env_paths = [export_environment_asset(name, root) for name, root in environment_assets]
     manifest = {
