@@ -1,0 +1,200 @@
+{
+  "generator": "skate_game/art/blender/build_neon_push_assets.py",
+  "blender_scene": "art/NEON_PUSH_ArtSource.blend",
+  "runtime_models": {
+    "skater": "assets/skateboarder.glb",
+    "skateboard": "assets/skateboard.glb",
+    "skate_animation_source": "assets/kenney_mini_skate/Models/GLB format/character-skate-boy.glb",
+    "ground_recovery_source": "assets/animations/kinemiq/GLB/Move_get_up_from_the_ground.glb"
+  },
+  "skate_animation_clips": [
+    "idle",
+    "skate-stand",
+    "skate",
+    "drive",
+    "skate-air",
+    "skate-grab",
+    "jump",
+    "fall",
+    "crouch",
+    "ollie",
+    "kickflip",
+    "heelflip",
+    "pop-shove-it",
+    "boardslide"
+  ],
+  "recovery_animation_clips": [
+    "Move_get_up_from_the_ground"
+  ],
+  "target_skeleton_bones": [
+    "Hips",
+    "Spine",
+    "Spine1",
+    "Spine2",
+    "Neck",
+    "Head",
+    "LeftShoulder",
+    "LeftArm",
+    "LeftForeArm",
+    "LeftHand",
+    "RightShoulder",
+    "RightArm",
+    "RightForeArm",
+    "RightHand",
+    "LeftUpLeg",
+    "LeftLeg",
+    "LeftFoot",
+    "LeftToeBase",
+    "RightUpLeg",
+    "RightLeg",
+    "RightFoot",
+    "RightToeBase"
+  ],
+  "skate_animation_source_bones": [
+    "root",
+    "torso",
+    "head",
+    "arm-left",
+    "arm-right",
+    "leg-left",
+    "leg-right"
+  ],
+  "recovery_source_bones": [
+    "pelvis",
+    "spine01",
+    "spine02",
+    "spine03",
+    "neck01",
+    "head",
+    "claviclel",
+    "upperarml",
+    "lowerarml",
+    "handl",
+    "clavicler",
+    "upperarmr",
+    "lowerarmr",
+    "handr",
+    "thighl",
+    "calfl",
+    "footl",
+    "balll",
+    "thighr",
+    "calfr",
+    "footr",
+    "ballr"
+  ],
+  "environment_models": [
+    "assets/environment/quarterpipe.glb",
+    "assets/environment/kicker.glb",
+    "assets/environment/stair_set.glb",
+    "assets/environment/handrail.glb",
+    "assets/environment/manual_pad.glb",
+    "assets/environment/bench.glb",
+    "assets/environment/street_lamp.glb",
+    "assets/environment/bus_stop.glb",
+    "assets/environment/trash_can.glb",
+    "assets/environment/street_tree.glb",
+    "assets/environment/palm_tree.glb",
+    "assets/environment/shipping_container.glb",
+    "assets/environment/wood_pallet.glb",
+    "assets/environment/forklift.glb",
+    "assets/environment/road_guardrail.glb",
+    "assets/environment/wind_turbine.glb",
+    "assets/environment/lifeguard_tower.glb",
+    "assets/environment/surfboard_rack.glb"
+  ],
+  "files": [
+    {
+      "path": "art/NEON_PUSH_ArtSource.blend",
+      "bytes": 841491
+    },
+    {
+      "path": "assets/skateboarder.glb",
+      "bytes": 1022020
+    },
+    {
+      "path": "assets/skateboard.glb",
+      "bytes": 187280
+    },
+    {
+      "path": "assets/kenney_mini_skate/Models/GLB format/character-skate-boy.glb",
+      "bytes": 94040
+    },
+    {
+      "path": "assets/animations/kinemiq/GLB/Move_get_up_from_the_ground.glb",
+      "bytes": 146644
+    },
+    {
+      "path": "assets/environment/quarterpipe.glb",
+      "bytes": 35516
+    },
+    {
+      "path": "assets/environment/kicker.glb",
+      "bytes": 30484
+    },
+    {
+      "path": "assets/environment/stair_set.glb",
+      "bytes": 149080
+    },
+    {
+      "path": "assets/environment/handrail.glb",
+      "bytes": 18040
+    },
+    {
+      "path": "assets/environment/manual_pad.glb",
+      "bytes": 43664
+    },
+    {
+      "path": "assets/environment/bench.glb",
+      "bytes": 164360
+    },
+    {
+      "path": "assets/environment/street_lamp.glb",
+      "bytes": 46944
+    },
+    {
+      "path": "assets/environment/bus_stop.glb",
+      "bytes": 141260
+    },
+    {
+      "path": "assets/environment/trash_can.glb",
+      "bytes": 207312
+    },
+    {
+      "path": "assets/environment/street_tree.glb",
+      "bytes": 52308
+    },
+    {
+      "path": "assets/environment/palm_tree.glb",
+      "bytes": 958064
+    },
+    {
+      "path": "assets/environment/shipping_container.glb",
+      "bytes": 741440
+    },
+    {
+      "path": "assets/environment/wood_pallet.glb",
+      "bytes": 99172
+    },
+    {
+      "path": "assets/environment/forklift.glb",
+      "bytes": 155608
+    },
+    {
+      "path": "assets/environment/road_guardrail.glb",
+      "bytes": 84836
+    },
+    {
+      "path": "assets/environment/wind_turbine.glb",
+      "bytes": 66208
+    },
+    {
+      "path": "assets/environment/lifeguard_tower.glb",
+      "bytes": 192172
+    },
+    {
+      "path": "assets/environment/surfboard_rack.glb",
+      "bytes": 107608
+    }
+  ]
+}
