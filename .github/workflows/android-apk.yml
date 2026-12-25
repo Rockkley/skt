@@ -145,7 +145,7 @@ jobs:
           PYTHONPATH="/usr/lib/python3/dist-packages:${PYTHONPATH:-}" blender --background --python skate_game/art/blender/process_skatepark_assets.py -- \
             "skate_game/assets/kenney_mini_skate/Models/GLB format" \
             "skate_game/assets/blender"
-          test "$(find skate_game/assets/blender -maxdepth 1 -type f -name '*.glb' | wc -l)" -eq 21
+          test "$(find skate_game/assets/blender -maxdepth 1 -type f -name '*.glb' | wc -l)" -eq 22
 
       - name: Import and validate project
         run: |
@@ -219,7 +219,7 @@ jobs:
           name: neon-push-blender-art
           path: |
             skate_game/assets/blender/
-            artifacts/bench_models.blend
+            artifacts/
           if-no-files-found: error
           retention-days: 30
 
