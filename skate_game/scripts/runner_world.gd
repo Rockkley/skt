@@ -2092,10 +2092,26 @@ func _add_obstacle(parent: Node3D, lane: int, z: float, kind: String) -> void:
 	var record_lane := lane
 	match kind:
 		"jump", "barrier":
-			_box(root, Vector3(2.0, 0.68, 0.48), Vector3(0.0, 0.34, 0.0), coral if kind == "barrier" else gold)
-			_box(root, Vector3(2.12, 0.10, 0.56), Vector3(0.0, 0.72, 0.0), metal)
-			for stripe in range(6):
-				_box(root, Vector3(0.12, 0.70, 0.52), Vector3(-0.84 + float(stripe) * 0.34, 0.35, -0.015), gold if stripe % 2 == 0 else coral, Vector3(0.0, 0.0, 0.18))
+			if kind == "barrier":
+				var barrier_scene := load("res://assets/blender/road-barrier.glb") as PackedScene
+				var authored_barrier := barrier_scene.instantiate() as Node3D if barrier_scene != null else null
+				if authored_barrier != null:
+					authored_barrier.name = "BlenderRoadBarrier"
+					root.add_child(authored_barrier)
+				else:
+					_build_fallback_road_barrier(root)
+			else:
+				var jump_box_scene := load("res://assets/blender/obstacle-middle.glb") as PackedScene
+				var authored_jump_box := jump_box_scene.instantiate() as Node3D if jump_box_scene != null else null
+				if authored_jump_box != null:
+					authored_jump_box.name = "BlenderJumpBox"
+					root.add_child(authored_jump_box)
+					_fit_authored_model_to_size(authored_jump_box, Vector3(2.0, 0.68, 0.48))
+				else:
+					_box(root, Vector3(2.0, 0.68, 0.48), Vector3(0.0, 0.34, 0.0), gold)
+				_box(root, Vector3(2.12, 0.10, 0.56), Vector3(0.0, 0.72, 0.0), metal)
+				for stripe in range(6):
+					_box(root, Vector3(0.12, 0.70, 0.52), Vector3(-0.84 + float(stripe) * 0.34, 0.35, -0.015), gold if stripe % 2 == 0 else coral, Vector3(0.0, 0.0, 0.18))
 		"wall":
 			_box(root, Vector3(2.18, 1.88, 0.82), Vector3(0.0, 0.94, 0.0), brick)
 			_box(root, Vector3(2.28, 0.18, 0.90), Vector3(0.0, 1.92, 0.0), metal)
@@ -2159,13 +2175,19 @@ func _add_obstacle(parent: Node3D, lane: int, z: float, kind: String) -> void:
 						fruit.height = piece_size * 0.62
 						_mesh(root, fruit, teal if rng.randf() < 0.5 else coral, piece_position)
 		"cone":
-			var cone_mesh := CylinderMesh.new()
-			cone_mesh.top_radius = 0.035
-			cone_mesh.bottom_radius = 0.24
-			cone_mesh.height = 0.62
-			cone_mesh.radial_segments = 20
-			_mesh(root, cone_mesh, coral, Vector3(0.0, 0.31, 0.0))
-			_box(root, Vector3(0.50, 0.055, 0.50), Vector3(0.0, 0.035, 0.0), metal)
+			var cone_scene := load("res://assets/blender/traffic-cone.glb") as PackedScene
+			var authored_cone := cone_scene.instantiate() as Node3D if cone_scene != null else null
+			if authored_cone != null:
+				authored_cone.name = "BlenderTrafficCone"
+				root.add_child(authored_cone)
+			else:
+				var cone_mesh := CylinderMesh.new()
+				cone_mesh.top_radius = 0.035
+				cone_mesh.bottom_radius = 0.24
+				cone_mesh.height = 0.62
+				cone_mesh.radial_segments = 20
+				_mesh(root, cone_mesh, coral, Vector3(0.0, 0.31, 0.0))
+				_box(root, Vector3(0.50, 0.055, 0.50), Vector3(0.0, 0.035, 0.0), metal)
 		"debris":
 			for piece in range(5):
 				var size := rng.randf_range(0.18, 0.42)
@@ -2303,6 +2325,39 @@ func _add_obstacle(parent: Node3D, lane: int, z: float, kind: String) -> void:
 	obstacle_records.append({"node": root, "chunk": parent.get_parent(), "lane": record_lane, "kind": kind})
 
 
+
+
+func _fit_authored_model_to_size(model: Node3D, target_size: Vector3) -> bool:
+	var combined := AABB()
+	var has_bounds := false
+	for node in model.find_children("*", "VisualInstance3D", true, false):
+		var visual := node as VisualInstance3D
+		var bounds := visual.transform * visual.get_aabb()
+		if has_bounds:
+			combined = combined.merge(bounds)
+		else:
+			combined = bounds
+			has_bounds = true
+	if not has_bounds or combined.size.x <= 0.001 or combined.size.y <= 0.001 or combined.size.z <= 0.001:
+		return false
+	var fit_scale := Vector3(
+		target_size.x / combined.size.x,
+		target_size.y / combined.size.y,
+		target_size.z / combined.size.z
+	)
+	model.scale = fit_scale
+	model.position = Vector3(
+		-combined.position.x * fit_scale.x - target_size.x * 0.5,
+		-combined.position.y * fit_scale.y,
+		-combined.position.z * fit_scale.z - target_size.z * 0.5
+	)
+	return true
+
+func _build_fallback_road_barrier(root: Node3D) -> void:
+	_box(root, Vector3(2.0, 0.68, 0.62), Vector3(0.0, 0.34, 0.0), coral)
+	_box(root, Vector3(2.12, 0.10, 0.70), Vector3(0.0, 0.72, 0.0), metal)
+	for stripe in range(7):
+		_box(root, Vector3(0.12, 0.60, 0.035), Vector3(-0.75 + float(stripe) * 0.25, 0.35, -0.325), Color.WHITE, Vector3(0.0, 0.0, 0.20))
 
 func _build_fallback_rail_visual(root: Node3D) -> void:
 	_cylinder(root, 0.065, 4.0, Vector3(0.0, 0.48, -0.10), gold, Vector3(PI * 0.5, 0.0, 0.0))
