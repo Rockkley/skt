@@ -925,7 +925,7 @@ def add_preview_camera_and_lights():
     world = bpy.context.scene.world
     if world:
         world.color = (0.12, 0.12, 0.12)
-    bpy.context.scene.render.engine = "BLENDER_EEVEE_NEXT"
+    bpy.context.scene.render.engine = "BLENDER_EEVEE"
     bpy.context.scene.render.resolution_x = 1600
     bpy.context.scene.render.resolution_y = 1000
     bpy.context.scene.render.resolution_percentage = 70
