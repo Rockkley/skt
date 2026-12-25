@@ -113,7 +113,6 @@ def export_collection_as_glb(objects, destination):
 
 
 def build_ramp_asset(output_root: Path):
-    clear_scene()
     width, length, rise = 2.85, 2.80, 0.64
     hw, hl = width * 0.5, length * 0.5
     # Blender Z is up. Export converts to glTF/Godot Y-up.
