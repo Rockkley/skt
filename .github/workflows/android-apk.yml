@@ -8,6 +8,10 @@ on:
       - ".github/workflows/android-apk.yml"
   workflow_dispatch:
 
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
 # Every feature/art branch build is tied to its exact checked-out commit.
 # APK artifacts include build provenance; never infer version or source branch from a filename.
 permissions:
