@@ -411,12 +411,14 @@ func _run_runner_smoke() -> void:
 	for bin_index in range(2):
 		var bin_root := trash_bin_00 if bin_index == 0 else trash_bin_01
 		var shell_node := bin_root.get_node_or_null("BinShell") as MeshInstance3D if bin_root != null else null
-		var shell_mesh := shell_node.mesh as CylinderMesh if shell_node != null else null
+		var shell_mesh := shell_node.mesh as ArrayMesh if shell_node != null else null
+		var shell_bounds := shell_node.get_aabb() if shell_node != null and shell_node.mesh != null else AABB()
+		var rim_node := bin_root.get_node_or_null("BinOpenRim") as MeshInstance3D if bin_root != null else null
 		var lid_node := bin_root.get_node_or_null("BinLid_%02d" % bin_index) as Node3D if bin_root != null else null
 		var lid_disk := lid_node.get_node_or_null("LidDisk") as MeshInstance3D if lid_node != null else null
 		var trash_node := bin_root.get_node_or_null("BinTrash_%02d" % bin_index) as Node3D if bin_root != null else null
-		if shell_mesh == null or shell_mesh.cap_top or not shell_mesh.cap_bottom or absf(absf(shell_node.rotation.x) - PI * 0.5) > 0.01 or lid_disk == null or lid_node.position.length() < 0.30 or trash_node == null or trash_node.find_children("*", "MeshInstance3D", true, false).size() < 4:
-			push_error("RUNNER_SMOKE_FAILED: trash bin %d is not lying open with a detached lid and varied visible rubbish" % bin_index)
+		if bin_root == null or not bool(bin_root.get_meta("blender_art_model", false)) or shell_mesh == null or shell_mesh.get_surface_count() == 0 or shell_bounds.size.z < 0.50 or rim_node == null or lid_disk == null or lid_disk.mesh == null or lid_node.position.length() < 0.30 or trash_node == null or trash_node.find_children("*", "MeshInstance3D", true, false).size() < 7:
+			push_error("RUNNER_SMOKE_FAILED: Blender trash bin %d is missing its open shell, rolled rim, detached lid or modeled rubbish" % bin_index)
 			quit(1)
 			return
 	if authored_street_bench == null or authored_lamp == null or authored_lamp.find_children("*", "MeshInstance3D", true, false).size() < 8 or authored_fixture == null or authored_fixture.find_children("*", "MeshInstance3D", true, false).size() < 10 or not _has_expected_decorative_hlod(lamp_hlod, 128.0, 4) or not _has_expected_decorative_hlod(fixture_hlod, 112.0, 2) or not _has_expected_decorative_hlod(bench_hlod, 116.0, 10) or not _has_expected_decorative_hlod(bins_hlod, 96.0, 2) or not _has_expected_decorative_hlod(litter_hlod, 88.0, 1):
