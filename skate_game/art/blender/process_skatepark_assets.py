@@ -55,6 +55,117 @@ def process_asset(source: Path, destination: Path):
         raise RuntimeError(f"Export failed or too small: {destination}")
     print(f"BLENDER_ASSET_OK source={source.name} output={destination.name} meshes={len(meshes)} bytes={destination.stat().st_size}")
 
+
+def make_material(name, color, roughness, metallic=0.0):
+    material = bpy.data.materials.new(name)
+    material.diffuse_color = (*color, 1.0)
+    material.use_nodes = True
+    shader = material.node_tree.nodes.get("Principled BSDF")
+    shader.inputs["Base Color"].default_value = (*color, 1.0)
+    shader.inputs["Roughness"].default_value = roughness
+    shader.inputs["Metallic"].default_value = metallic
+    return material
+
+def add_beveled_box(name, location, dimensions, material, bevel=0.025, rotation=(0, 0, 0)):
+    bpy.ops.mesh.primitive_cube_add(size=1.0, location=location, rotation=rotation)
+    obj = bpy.context.object
+    obj.name = name
+    obj.dimensions = dimensions
+    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+    if bevel > 0:
+        modifier = obj.modifiers.new("Machined edge radii", "BEVEL")
+        modifier.width = bevel
+        modifier.segments = 3
+        modifier.profile = 0.5
+        normal = obj.modifiers.new("Weighted corner normals", "WEIGHTED_NORMAL")
+        bpy.context.view_layer.objects.active = obj
+        bpy.ops.object.modifier_apply(modifier=modifier.name)
+        bpy.ops.object.modifier_apply(modifier=normal.name)
+    obj.data.materials.append(material)
+    return obj
+
+def add_cylinder(name, location, radius, depth, material, vertices=20):
+    bpy.ops.mesh.primitive_cylinder_add(vertices=vertices, radius=radius, depth=depth, location=location)
+    obj = bpy.context.object
+    obj.name = name
+    bevel = obj.modifiers.new("Soft machined rim", "BEVEL")
+    bevel.width = min(radius * 0.18, 0.006)
+    bevel.segments = 2
+    bpy.context.view_layer.objects.active = obj
+    bpy.ops.object.modifier_apply(modifier=bevel.name)
+    obj.data.materials.append(material)
+    return obj
+
+def export_collection_as_glb(objects, destination):
+    bpy.ops.object.select_all(action="DESELECT")
+    for obj in objects:
+        obj.select_set(True)
+    bpy.context.view_layer.objects.active = objects[0]
+    bpy.ops.export_scene.gltf(
+        filepath=str(destination), export_format="GLB", use_selection=True,
+        export_apply=True, export_yup=True, export_texcoords=True,
+        export_normals=True, export_materials="EXPORT",
+        export_cameras=False, export_lights=False
+    )
+    if not destination.is_file() or destination.stat().st_size < 4096:
+        raise RuntimeError(f"Bench model export failed: {destination}")
+    print(f"BLENDER_BENCH_OK {destination.name} objects={len(objects)} bytes={destination.stat().st_size}")
+
+def build_bench_models(output_root: Path):
+    clear_scene()
+    wood = make_material("Weathered warm walnut", (0.24, 0.105, 0.045), 0.76)
+    wood_light = make_material("Sun-faded walnut", (0.39, 0.205, 0.095), 0.72)
+    frame = make_material("Graphite powder-coated steel", (0.075, 0.09, 0.10), 0.34, 0.72)
+    edge = make_material("Brushed stainless steel", (0.48, 0.55, 0.57), 0.27, 0.86)
+    bolt = make_material("Zinc plated fasteners", (0.66, 0.70, 0.70), 0.24, 0.9)
+
+    street = bpy.data.objects.new("StreetBench_Assembly", None)
+    bpy.context.collection.objects.link(street)
+    street_parts = [street]
+    # Canonical street bench: 1.48 m wide, seat at 0.50 m, backrest to 0.98 m.
+    for index in range(5):
+        x = -0.58 + index * 0.29
+        material = wood if index % 2 == 0 else wood_light
+        part = add_beveled_box(f"SeatSlat_{index+1:02d}", (x, 0.505, 0.015), (0.255, 0.065, 0.43), material, 0.018)
+        street_parts.append(part)
+    for side in (-1, 1):
+        x = side * 0.48
+        street_parts.append(add_beveled_box("SideFrame_Leg", (x, 0.245, 0.015), (0.065, 0.49, 0.075), frame, 0.018))
+        street_parts.append(add_beveled_box("SideFrame_Foot", (x, 0.055, 0.015), (0.12, 0.055, 0.54), frame, 0.018))
+        street_parts.append(add_beveled_box("Backrest_Post", (x, 0.725, -0.185), (0.065, 0.91, 0.07), frame, 0.016, (0.12, 0, 0)))
+        for row in range(3):
+            street_parts.append(add_cylinder("SeatBolt", (x, 0.542, -0.12 + row * 0.13), 0.012, 0.008, bolt, 12))
+    for row in range(3):
+        z = -0.245
+        y = 0.68 + row * 0.135
+        part = add_beveled_box(f"BackrestSlat_{row+1:02d}", (0.0, y, z), (1.30, 0.095, 0.055), wood if row != 1 else wood_light, 0.018)
+        street_parts.append(part)
+    street_parts.append(add_beveled_box("LowerCrossBrace", (0.0, 0.25, 0.015), (1.02, 0.055, 0.055), frame, 0.014))
+    for obj in street_parts[1:]:
+        obj.parent = street
+    export_collection_as_glb(street_parts, output_root / "street-bench.glb")
+
+    # Long grind bench: seat length runs along local +Z to match runner travel.
+    grind = bpy.data.objects.new("GrindBench_Assembly", None)
+    bpy.context.collection.objects.link(grind)
+    grind_parts = [grind]
+    for index in range(7):
+        z = -1.47 + index * 0.49
+        material = wood if index % 2 == 0 else wood_light
+        grind_parts.append(add_beveled_box(f"GrindSeatSlat_{index+1:02d}", (0.0, 0.54, z), (0.70, 0.075, 0.43), material, 0.018))
+    for z in (-1.30, 1.30):
+        for side in (-1, 1):
+            grind_parts.append(add_beveled_box("SteelSupportLeg", (side * 0.24, 0.255, z), (0.075, 0.49, 0.075), frame, 0.018))
+        grind_parts.append(add_beveled_box("SteelFootPlate", (0.0, 0.055, z), (0.62, 0.075, 0.20), frame, 0.018))
+    # Continuous stainless coping strips are the actual grindable edge.
+    for side in (-1, 1):
+        grind_parts.append(add_beveled_box("GrindCoping", (side * 0.365, 0.585, 0.0), (0.045, 0.035, 3.36), edge, 0.012))
+    for obj in grind_parts[1:]:
+        obj.parent = grind
+    export_collection_as_glb(grind_parts, output_root / "grind-bench.glb")
+    bpy.ops.wm.save_as_mainfile(filepath=str(output_root / "bench_models.blend"))
+    print("BLENDER_BENCH_SOURCE_SAVED", output_root / "bench_models.blend")
+
 def main():
     argv = args_after_separator()
     if len(argv) != 2:
@@ -71,7 +182,8 @@ def main():
         if not source.is_file():
             raise FileNotFoundError(source)
         process_asset(source, output_root / f"{name}.glb")
-    print(f"BLENDER_BATCH_OK assets={len(names)} version={bpy.app.version_string}")
+    build_bench_models(output_root)
+    print(f"BLENDER_BATCH_OK assets={len(names) + 2} version={bpy.app.version_string}")
 
 if __name__ == "__main__":
     main()
