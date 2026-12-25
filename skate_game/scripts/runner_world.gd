@@ -1964,17 +1964,36 @@ func _build_grounded_ramp_wedge(
 		var assembly := authored_scene.instantiate() as Node3D
 		if assembly != null:
 			assembly.name = "BlenderRampAssembly"
-			assembly.scale = Vector3(width / 2.85, rise / 0.64, length / 2.80)
+			assembly.scale = Vector3(width / 2.85, 1.0, length / 2.80)
 			parent.add_child(assembly)
 			var authored_deck := assembly.find_child("RideDeck", true, false) as MeshInstance3D
 			var authored_body := assembly.find_child("RampWedgeBody", true, false) as MeshInstance3D
 			if authored_deck != null and authored_body != null and authored_deck.mesh != null and authored_body.mesh != null:
 				authored_deck.name = "GroundedRampWedge"
 				authored_body.name = "RampWedgeBody"
-				var deck_mesh := authored_deck.mesh.duplicate() as ArrayMesh
+				# Keep the road entry at y=0 and the underside at y=-0.12 for
+				# every ramp variant. Scale the ride deck and wedge top separately
+				# instead of scaling the whole assembly through the road plane.
+				var deck_arrays := authored_deck.mesh.surface_get_arrays(0)
+				var deck_vertices: PackedVector3Array = deck_arrays[Mesh.ARRAY_VERTEX]
+				for vertex_index in range(deck_vertices.size()):
+					var deck_vertex := deck_vertices[vertex_index]
+					deck_vertex.y *= rise / 0.64
+					deck_vertices[vertex_index] = deck_vertex
+				deck_arrays[Mesh.ARRAY_VERTEX] = deck_vertices
+				var deck_mesh := ArrayMesh.new()
+				deck_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, deck_arrays)
 				deck_mesh.surface_set_material(0, top_material if top_material != null else material)
 				authored_deck.mesh = deck_mesh
-				var body_mesh := authored_body.mesh.duplicate() as ArrayMesh
+				var body_arrays := authored_body.mesh.surface_get_arrays(0)
+				var body_vertices: PackedVector3Array = body_arrays[Mesh.ARRAY_VERTEX]
+				for vertex_index in range(body_vertices.size()):
+					var body_vertex := body_vertices[vertex_index]
+					body_vertex.y = -0.12 if body_vertex.y < -0.06 else body_vertex.y * rise / 0.64
+					body_vertices[vertex_index] = body_vertex
+				body_arrays[Mesh.ARRAY_VERTEX] = body_vertices
+				var body_mesh := ArrayMesh.new()
+				body_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, body_arrays)
 				body_mesh.surface_set_material(0, material)
 				authored_body.mesh = body_mesh
 				authored_deck.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
