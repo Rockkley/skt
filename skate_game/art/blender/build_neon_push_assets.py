@@ -340,10 +340,10 @@ def create_character():
     for side in [-1, 1]:
         add_s("Hair | side lock", (side * 0.112, 1.625, 0.005), (0.038, 0.105, 0.055), M["hair"], "Head")
         add_s("Ear | skin", (side * 0.132, 1.605, 0.006), (0.026, 0.043, 0.031), M["skin"], "Head")
-        add_s("Eye | dark", (side * 0.048, 1.619, -0.113), (0.012, 0.015, 0.008), M["hair"], "Head", 12, 8)
-        add_s("Brow | dark", (side * 0.049, 1.646, -0.110), (0.026, 0.007, 0.008), M["hair"], "Head", 12, 8)
-    add_s("Nose | skin", (0, 1.579, -0.128), (0.021, 0.033, 0.026), M["skin"], "Head", 12, 8)
-    add_s("Mouth | shadow", (0, 1.548, -0.117), (0.027, 0.006, 0.006), M["skin_shadow"], "Head", 12, 8)
+        add_s("Eye | dark", (side * 0.048, 1.619, -0.113), (0.012, 0.015, 0.008), M["hair"], "Head")
+        add_s("Brow | dark", (side * 0.049, 1.646, -0.110), (0.026, 0.007, 0.008), M["hair"], "Head")
+    add_s("Nose | skin", (0, 1.579, -0.128), (0.021, 0.033, 0.026), M["skin"], "Head")
+    add_s("Mouth | shadow", (0, 1.548, -0.117), (0.027, 0.006, 0.006), M["skin_shadow"], "Head")
     # Hoodie zipper, pocket, drawstrings and restrained branding.
     add_c("Hoodie | front zipper", (0, 1.245, -0.132), (0.008, 0.30, 0.008), M["metal"], "Spine1", 0.002)
     add_c("Hoodie | kangaroo pocket", (0, 1.12, -0.125), (0.19, 0.075, 0.018), M["hoodie_dark"], "Spine1", 0.012)
