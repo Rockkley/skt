@@ -4,7 +4,8 @@ const ASSETS := [
 	"rail-low.glb", "rail-high.glb", "rail-slope.glb", "rail-curve.glb",
 	"steps.glb", "half-pipe.glb", "obstacle-box.glb", "obstacle-end.glb",
 	"obstacle-middle.glb", "structure-platform.glb", "structure-wood.glb",
-	"bowl-corner-inner.glb", "bowl-corner-outer.glb", "bowl-side.glb"
+	"bowl-corner-inner.glb", "bowl-corner-outer.glb", "bowl-side.glb",
+	"street-bench.glb", "grind-bench.glb"
 ]
 
 func _initialize() -> void:
