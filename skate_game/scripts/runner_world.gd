@@ -1283,6 +1283,9 @@ func _build_city_edge_side(parent: Node3D, side: float) -> void:
 			building_material
 		)
 		facade_backing.name = "BuildingFacade_Left" if side < 0.0 else "BuildingFacade_Right"
+		var authored_shop_door_z: float = -9.0 if side < 0.0 else -29.0
+		_build_shop_entrance(parent, authored_inner_face_x, side, authored_shop_door_z, theme)
+		_add_facade_edge_decals(parent, x, width, height)
 		_build_graffiti_tag(parent, Vector3(x - side * width * 0.22, 1.08, -2.875))
 		return
 	var building_wall := _box(parent, Vector3(width, height, 30.0), Vector3(x, height * 0.5 - 0.12, -18.0), building_material)
