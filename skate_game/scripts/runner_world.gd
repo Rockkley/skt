@@ -54,6 +54,7 @@ var facade_textures: Array[Texture2D] = []
 var facade_materials: Array[StandardMaterial3D] = []
 var edge_wear_texture: Texture2D
 var bench_wood: StandardMaterial3D
+var environment_asset_cache: Dictionary = {}
 var district_sequence: Array[int] = [0, 1, 2, 3]
 var run_seed: int = 0
 var super_jump_pending := false
@@ -1124,6 +1125,24 @@ func _add_facade_edge_decals(parent: Node3D, center_x: float, width: float, heig
 		parent.add_child(side_decal)
 
 
+func _instance_environment_asset(parent: Node3D, asset_name: String, local_position: Vector3, local_rotation: Vector3 = Vector3.ZERO, local_scale: Vector3 = Vector3.ONE) -> Node3D:
+	var packed := environment_asset_cache.get(asset_name) as PackedScene
+	if packed == null:
+		packed = load("res://assets/environment/%s.glb" % asset_name) as PackedScene
+		if packed == null:
+			return null
+		environment_asset_cache[asset_name] = packed
+	var instance := packed.instantiate() as Node3D
+	if instance == null:
+		return null
+	instance.name = "BlenderArt_" + asset_name
+	instance.position = local_position
+	instance.rotation = local_rotation
+	instance.scale = local_scale
+	parent.add_child(instance)
+	return instance
+
+
 func _mesh(parent: Node3D, mesh_value: Mesh, material: Material, position_value: Vector3 = Vector3.ZERO, rotation_value: Vector3 = Vector3.ZERO) -> MeshInstance3D:
 	var instance := MeshInstance3D.new()
 	instance.mesh = mesh_value
@@ -1338,21 +1357,31 @@ func _build_street_details_side(parent: Node3D, side: float, theme: int) -> void
 	for lamp_index in range(2):
 		var z := -6.0 - float(lamp_index) * 22.0
 		var x: float = side * 6.8
-		var lamp_post := Node3D.new()
-		lamp_post.name = "StreetLamp_%s_%02d" % [str(side), lamp_index]
-		lamp_post.position = Vector3(x, 0.0, z)
-		parent.add_child(lamp_post)
-		_cylinder(lamp_post, 0.075, 3.8, Vector3(0.0, 1.82, 0.0), metal)
-		_box(lamp_post, Vector3(0.48, 0.10, 0.18), Vector3(-side * 0.20, 3.65, 0.0), metal, Vector3(0.0, 0.0, side * 0.16))
-		_box(lamp_post, Vector3(0.34, 0.08, 0.20), Vector3(-side * 0.36, 3.55, 0.0), lamp_glow)
-		_cylinder(lamp_post, 0.045, 0.24, Vector3(0.0, 3.45, 0.0), gold)
+		if _instance_environment_asset(parent, "street_lamp", Vector3(x, 0.0, z)) == null:
+			var lamp_post := Node3D.new()
+			lamp_post.name = "StreetLamp_%s_%02d" % [str(side), lamp_index]
+			lamp_post.position = Vector3(x, 0.0, z)
+			parent.add_child(lamp_post)
+			_cylinder(lamp_post, 0.075, 3.8, Vector3(0.0, 1.82, 0.0), metal)
+			_box(lamp_post, Vector3(0.48, 0.10, 0.18), Vector3(-side * 0.20, 3.65, 0.0), metal, Vector3(0.0, 0.0, side * 0.16))
+			_box(lamp_post, Vector3(0.34, 0.08, 0.20), Vector3(-side * 0.36, 3.55, 0.0), lamp_glow)
+			_cylinder(lamp_post, 0.045, 0.24, Vector3(0.0, 3.45, 0.0), gold)
 	var prop_z := -13.0 - float(side > 0.0) * 10.0
-	var street_fixture := Node3D.new()
-	street_fixture.name = "StreetFixture_Left" if side < 0.0 else "StreetFixture_Right"
-	street_fixture.position = Vector3(side * 7.35, 0.0, prop_z)
-	parent.add_child(street_fixture)
-	_box(street_fixture, Vector3(0.72, 0.74, 0.68), Vector3(0.0, 0.27, 0.0), metal)
-	_box(street_fixture, Vector3(0.76, 0.08, 0.72), Vector3(0.0, 0.68, 0.0), [coral, teal, gold, violet][theme])
+	if theme == 0 and rng.randf() < 0.36:
+		if _instance_environment_asset(parent, "bus_stop", Vector3(side * 7.35, 0.0, prop_z)) == null:
+			var fallback_fixture := Node3D.new()
+			fallback_fixture.name = "StreetFixture_Left" if side < 0.0 else "StreetFixture_Right"
+			fallback_fixture.position = Vector3(side * 7.35, 0.0, prop_z)
+			parent.add_child(fallback_fixture)
+			_box(fallback_fixture, Vector3(0.72, 0.74, 0.68), Vector3(0.0, 0.27, 0.0), metal)
+			_box(fallback_fixture, Vector3(0.76, 0.08, 0.72), Vector3(0.0, 0.68, 0.0), [coral, teal, gold, violet][theme])
+	else:
+		var street_fixture := Node3D.new()
+		street_fixture.name = "StreetFixture_Left" if side < 0.0 else "StreetFixture_Right"
+		street_fixture.position = Vector3(side * 7.35, 0.0, prop_z)
+		parent.add_child(street_fixture)
+		_box(street_fixture, Vector3(0.72, 0.74, 0.68), Vector3(0.0, 0.27, 0.0), metal)
+		_box(street_fixture, Vector3(0.76, 0.08, 0.72), Vector3(0.0, 0.68, 0.0), [coral, teal, gold, violet][theme])
 	var street_bench := Node3D.new()
 	street_bench.name = "StreetBench_Left" if side < 0.0 else "StreetBench_Right"
 	var facade_key := "building_inner_left_x" if side < 0.0 else "building_inner_right_x"
@@ -1366,8 +1395,9 @@ func _build_street_details_side(parent: Node3D, side: float, theme: int) -> void
 	street_bins.name = "StreetBins_%s" % str(side)
 	street_bins.position = Vector3(side * 7.72, 0.0, -8.08)
 	parent.add_child(street_bins)
-	_cylinder(street_bins, 0.22, 0.54, Vector3(side * 0.08, 0.56, 0.08), teal)
-	_cylinder(street_bins, 0.18, 0.42, Vector3(-side * 0.08, 0.52, -0.07), violet)
+	if _instance_environment_asset(street_bins, "trash_can", Vector3.ZERO, Vector3.ZERO, Vector3.ONE * 0.94) == null:
+		_cylinder(street_bins, 0.22, 0.54, Vector3(side * 0.08, 0.56, 0.08), teal)
+		_cylinder(street_bins, 0.18, 0.42, Vector3(-side * 0.08, 0.52, -0.07), violet)
 	for litter_index in range(3):
 		var litter_x: float = float(side) * rng.randf_range(6.75, 8.35)
 		var litter_z: float = -5.0 - float(litter_index) * 8.2 - rng.randf_range(0.0, 2.0)
@@ -1433,6 +1463,8 @@ func _build_bench_model(parent: Node3D, width: float, along_street: bool = false
 	model.name = "BenchModel"
 	model.rotation.y = -street_side * PI * 0.5 if along_street else 0.0
 	parent.add_child(model)
+	if _instance_environment_asset(model, "bench", Vector3.ZERO) != null:
+		return
 	var leg_spacing := width * 0.37
 	for slat in range(4):
 		var seat_z := -0.20 + float(slat) * 0.13
@@ -1501,10 +1533,11 @@ func _add_obstacle(parent: Node3D, lane: int, z: float, kind: String) -> void:
 			_box(root, Vector3(0.20, 1.82, 0.05), Vector3(-0.52, 0.95, -0.44), gold)
 			_box(root, Vector3(0.20, 1.82, 0.05), Vector3(0.52, 0.95, -0.44), gold)
 		"rail":
-			_cylinder(root, 0.065, 4.0, Vector3(0.0, 0.48, -0.10), gold, Vector3(PI * 0.5, 0.0, 0.0))
-			for support_z in [-1.8, 1.6]:
-				_cylinder(root, 0.055, 0.42, Vector3(0.0, 0.22, support_z), metal)
-				_box(root, Vector3(0.44, 0.08, 0.32), Vector3(0.0, 0.04, support_z), metal)
+			if _instance_environment_asset(root, "handrail", Vector3.ZERO) == null:
+				_cylinder(root, 0.065, 4.0, Vector3(0.0, 0.48, -0.10), gold, Vector3(PI * 0.5, 0.0, 0.0))
+				for support_z in [-1.8, 1.6]:
+					_cylinder(root, 0.055, 0.42, Vector3(0.0, 0.22, support_z), metal)
+					_box(root, Vector3(0.44, 0.08, 0.32), Vector3(0.0, 0.04, support_z), metal)
 		"bin":
 			# The bin is built upright in its own local space, then laid on its side
 			# with its long axis explicitly spanning the road (world X), not travel Z.
