@@ -2,7 +2,7 @@ name: Build Android APK
 
 on:
   push:
-    branches: ["feature/**"]
+    branches: ["feature/**", "art/**"]
     paths:
       - "skate_game/**"
       - ".github/workflows/android-apk.yml"
@@ -73,13 +73,27 @@ jobs:
           echo "GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey" >> "$GITHUB_ENV"
           echo "GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android" >> "$GITHUB_ENV"
 
-      - name: Download CC0 skater and skateboard models
+      - name: Prepare skater and skateboard models
         run: |
+          set -euo pipefail
           mkdir -p skate_game/assets
-          curl -fL --retry 3 "https://assets.stoicsoft.com/1designtool/3d/models/skateboarder/210760ebb5/model.glb" -o skate_game/assets/skateboarder.glb
-          curl -fL --retry 3 "https://grab3d.com/dl/skateboard/skateboard.glb" -o skate_game/assets/skateboard.glb
-          test "$(stat -c%s skate_game/assets/skateboarder.glb)" -gt 500000
-          test "$(stat -c%s skate_game/assets/skateboard.glb)" -gt 500000
+          # Prefer the committed Blender-authored, rigged assets. Download the
+          # old CC0 fallback only when a generated model is not present.
+          if [ ! -s skate_game/assets/skateboarder.glb ]; then
+            curl -fL --retry 6 --retry-all-errors --retry-delay 3 --retry-max-time 120 \
+              "https://assets.stoicsoft.com/1designtool/3d/models/skateboarder/210760ebb5/model.glb" \
+              -o skate_game/assets/skateboarder.glb
+          else
+            echo "Using Blender-authored skinned skater"
+          fi
+          if [ ! -s skate_game/assets/skateboard.glb ]; then
+            curl -fL --retry 6 --retry-all-errors --retry-delay 3 --retry-max-time 120 \
+              "https://grab3d.com/dl/skateboard/skateboard.glb" -o skate_game/assets/skateboard.glb
+          else
+            echo "Using Blender-authored skateboard"
+          fi
+          test "$(stat -c%s skate_game/assets/skateboarder.glb)" -gt 1000
+          test "$(stat -c%s skate_game/assets/skateboard.glb)" -gt 1000
 
       - name: Download CC0 humanoid animation library
         run: |
@@ -87,7 +101,7 @@ jobs:
           mkdir -p skate_game/assets/animations/kinemiq
           curl -fL --retry 3 "https://huggingface.co/datasets/Kinemiq/free-game-animations/resolve/main/KinemIQ_Free_Animations_CC0_GLB.zip" -o kinemiq-animations.zip
           echo "64ca5ab4a92c9da079c5e88ca509391b0a58a24ccf2a1307b16e2f0fc6b23ffc  kinemiq-animations.zip" | sha256sum -c -
-          unzip -q kinemiq-animations.zip -d skate_game/assets/animations/kinemiq
+          unzip -nq kinemiq-animations.zip -d skate_game/assets/animations/kinemiq
           GLB_COUNT="$(find skate_game/assets/animations/kinemiq -type f -iname '*.glb' | wc -l)"
           test "$GLB_COUNT" -ge 1
           echo "Imported animation source files: $GLB_COUNT"
@@ -109,11 +123,21 @@ jobs:
           )
           BASE_URL="https://raw.githubusercontent.com/lalomorales22/threejskate/main/mini-skate/Models/GLB%20format"
           for MODEL in "${MODELS[@]}"; do
-            curl -fL --retry 3 "$BASE_URL/$MODEL.glb" -o "$MODEL_DIR/$MODEL.glb"
-            test "$(stat -c%s "$MODEL_DIR/$MODEL.glb")" -gt 1000
+            TARGET="$MODEL_DIR/$MODEL.glb"
+            # Preserve Blender-authored character animation source when already committed.
+            if [ "$MODEL" = "character-skate-boy" ] && [ -s "$TARGET" ]; then
+              echo "Keeping Blender-authored character-skate-boy.glb"
+              continue
+            fi
+            if [ -s "$TARGET" ] && [ "$(stat -c%s "$TARGET")" -gt 1000 ]; then
+              echo "Using cached model: $MODEL"
+              continue
+            fi
+            curl -fL --retry 6 --retry-all-errors --retry-delay 3 --retry-max-time 120 "$BASE_URL/$MODEL.glb" -o "$TARGET"
+            test "$(stat -c%s "$TARGET")" -gt 1000
           done
-          curl -fL --retry 3 "$BASE_URL/Textures/colormap.png" -o "$MODEL_DIR/Textures/colormap.png"
-          curl -fL --retry 3 "https://raw.githubusercontent.com/lalomorales22/threejskate/main/mini-skate/License.txt" -o "$ASSET_ROOT/License.txt"
+          curl -fL --retry 6 --retry-all-errors --retry-delay 3 --retry-max-time 120 "$BASE_URL/Textures/colormap.png" -o "$MODEL_DIR/Textures/colormap.png"
+          curl -fL --retry 6 --retry-all-errors --retry-delay 3 --retry-max-time 120 "https://raw.githubusercontent.com/lalomorales22/threejskate/main/mini-skate/License.txt" -o "$ASSET_ROOT/License.txt"
           test "$(find "$MODEL_DIR" -maxdepth 1 -type f -name '*.glb' | wc -l)" -eq "${#MODELS[@]}"
           echo "Kenney Mini Skate GLB models downloaded: ${#MODELS[@]}"
           echo "License: CC0, original pack by Kenney"

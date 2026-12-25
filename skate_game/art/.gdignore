@@ -1,0 +1,2 @@
+# Blender source projects and generator scripts are development-only.
+# Runtime GLB files are exported into res://assets and loaded by Godot.

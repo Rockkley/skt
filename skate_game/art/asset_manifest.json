@@ -1,0 +1,220 @@
+{
+  "generator": "skate_game/art/blender/build_neon_push_assets.py",
+  "blender_scene": "art/NEON_PUSH_ArtSource.blend",
+  "runtime_models": {
+    "skater": "assets/skateboarder.glb",
+    "skateboard": "assets/skateboard.glb",
+    "skate_animation_source": "assets/kenney_mini_skate/Models/GLB format/character-skate-boy.glb",
+    "ground_recovery_source": "assets/animations/kinemiq/GLB/Move_get_up_from_the_ground.glb"
+  },
+  "skate_animation_clips": [
+    "idle",
+    "skate-stand",
+    "skate",
+    "drive",
+    "skate-air",
+    "skate-grab",
+    "jump",
+    "fall",
+    "crouch",
+    "ollie",
+    "kickflip",
+    "heelflip",
+    "pop-shove-it",
+    "boardslide"
+  ],
+  "recovery_animation_clips": [
+    "Move_get_up_from_the_ground"
+  ],
+  "target_skeleton_bones": [
+    "Hips",
+    "Spine",
+    "Spine1",
+    "Spine2",
+    "Neck",
+    "Head",
+    "LeftShoulder",
+    "LeftArm",
+    "LeftForeArm",
+    "LeftHand",
+    "RightShoulder",
+    "RightArm",
+    "RightForeArm",
+    "RightHand",
+    "LeftUpLeg",
+    "LeftLeg",
+    "LeftFoot",
+    "LeftToeBase",
+    "RightUpLeg",
+    "RightLeg",
+    "RightFoot",
+    "RightToeBase"
+  ],
+  "skate_animation_source_bones": [
+    "root",
+    "torso",
+    "head",
+    "arm-left",
+    "arm-right",
+    "leg-left",
+    "leg-right"
+  ],
+  "recovery_source_bones": [
+    "pelvis",
+    "spine01",
+    "spine02",
+    "spine03",
+    "neck01",
+    "head",
+    "claviclel",
+    "upperarml",
+    "lowerarml",
+    "handl",
+    "clavicler",
+    "upperarmr",
+    "lowerarmr",
+    "handr",
+    "thighl",
+    "calfl",
+    "footl",
+    "balll",
+    "thighr",
+    "calfr",
+    "footr",
+    "ballr"
+  ],
+  "environment_models": [
+    "assets/environment/quarterpipe.glb",
+    "assets/environment/kicker.glb",
+    "assets/environment/stair_set.glb",
+    "assets/environment/handrail.glb",
+    "assets/environment/manual_pad.glb",
+    "assets/environment/bench.glb",
+    "assets/environment/street_lamp.glb",
+    "assets/environment/bus_stop.glb",
+    "assets/environment/trash_can.glb",
+    "assets/environment/street_tree.glb",
+    "assets/environment/palm_tree.glb",
+    "assets/environment/urban_apartment.glb",
+    "assets/environment/urban_corner_shop.glb",
+    "assets/environment/urban_warehouse.glb",
+    "assets/environment/urban_residential.glb",
+    "assets/environment/shipping_container.glb",
+    "assets/environment/wood_pallet.glb",
+    "assets/environment/forklift.glb",
+    "assets/environment/road_guardrail.glb",
+    "assets/environment/wind_turbine.glb",
+    "assets/environment/lifeguard_tower.glb",
+    "assets/environment/surfboard_rack.glb"
+  ],
+  "files": [
+    {
+      "path": "art/NEON_PUSH_ArtSource.blend",
+      "bytes": 1377685
+    },
+    {
+      "path": "assets/skateboarder.glb",
+      "bytes": 1022020
+    },
+    {
+      "path": "assets/skateboard.glb",
+      "bytes": 187280
+    },
+    {
+      "path": "assets/kenney_mini_skate/Models/GLB format/character-skate-boy.glb",
+      "bytes": 94040
+    },
+    {
+      "path": "assets/animations/kinemiq/GLB/Move_get_up_from_the_ground.glb",
+      "bytes": 146644
+    },
+    {
+      "path": "assets/environment/quarterpipe.glb",
+      "bytes": 34852
+    },
+    {
+      "path": "assets/environment/kicker.glb",
+      "bytes": 29908
+    },
+    {
+      "path": "assets/environment/stair_set.glb",
+      "bytes": 140232
+    },
+    {
+      "path": "assets/environment/handrail.glb",
+      "bytes": 17092
+    },
+    {
+      "path": "assets/environment/manual_pad.glb",
+      "bytes": 43444
+    },
+    {
+      "path": "assets/environment/bench.glb",
+      "bytes": 151368
+    },
+    {
+      "path": "assets/environment/street_lamp.glb",
+      "bytes": 46328
+    },
+    {
+      "path": "assets/environment/bus_stop.glb",
+      "bytes": 139276
+    },
+    {
+      "path": "assets/environment/trash_can.glb",
+      "bytes": 209428
+    },
+    {
+      "path": "assets/environment/street_tree.glb",
+      "bytes": 51148
+    },
+    {
+      "path": "assets/environment/palm_tree.glb",
+      "bytes": 935236
+    },
+    {
+      "path": "assets/environment/urban_apartment.glb",
+      "bytes": 835740
+    },
+    {
+      "path": "assets/environment/urban_corner_shop.glb",
+      "bytes": 808872
+    },
+    {
+      "path": "assets/environment/urban_warehouse.glb",
+      "bytes": 805524
+    },
+    {
+      "path": "assets/environment/urban_residential.glb",
+      "bytes": 805500
+    },
+    {
+      "path": "assets/environment/shipping_container.glb",
+      "bytes": 755540
+    },
+    {
+      "path": "assets/environment/wood_pallet.glb",
+      "bytes": 96180
+    },
+    {
+      "path": "assets/environment/forklift.glb",
+      "bytes": 151984
+    },
+    {
+      "path": "assets/environment/road_guardrail.glb",
+      "bytes": 82764
+    },
+    {
+      "path": "assets/environment/wind_turbine.glb",
+      "bytes": 63488
+    },
+    {
+      "path": "assets/environment/lifeguard_tower.glb",
+      "bytes": 193852
+    },
+    {
+      "path": "assets/environment/surfboard_rack.glb",
+      "bytes": 107232
+    }
+  ]
+}

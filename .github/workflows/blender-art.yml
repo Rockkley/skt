@@ -1,0 +1,90 @@
+name: Blender Art Assets
+
+on:
+  push:
+    branches:
+      - "art/blender-production-assets"
+    paths:
+      - "skate_game/art/blender/**"
+      - ".github/workflows/blender-art.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: blender-art-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  blender:
+    name: Generate Blender source and Godot GLB assets
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout art branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+          fetch-depth: 0
+
+      - name: Install Blender 5.2.5 LTS
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 "https://download.blender.org/release/Blender5.2/blender-5.2.5-linux-x64.tar.xz" -o blender.tar.xz
+          tar -xJf blender.tar.xz
+          BLENDER_BIN="$PWD/blender-5.2.5-linux-x64/blender"
+          test -x "$BLENDER_BIN"
+          "$BLENDER_BIN" --version
+          echo "BLENDER_BIN=$BLENDER_BIN" >> "$GITHUB_ENV"
+
+      - name: Generate editable Blender scene, rigged character, board and environment
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$BLENDER_BIN" --background --factory-startup --python-exit-code 1 \
+            --python skate_game/art/blender/build_neon_push_assets.py \
+            -- --output-root "$PWD/skate_game"
+
+      - name: Validate GLB meshes, rigs and required animation clips
+        run: python3 skate_game/art/blender/validate_blender_assets.py skate_game
+
+      - name: Commit generated production assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add skate_game/art/NEON_PUSH_ArtSource.blend \
+            skate_game/art/asset_manifest.json \
+            skate_game/assets/skateboarder.glb \
+            skate_game/assets/skateboard.glb \
+            "skate_game/assets/kenney_mini_skate/Models/GLB format/character-skate-boy.glb" \
+            skate_game/assets/animations/kinemiq/GLB/Move_get_up_from_the_ground.glb \
+            skate_game/assets/environment
+          if git diff --cached --quiet; then
+            echo "No generated asset changes."
+          else
+            git commit -m "Generate Blender production art assets [skip ci]"
+            # Other project edits may land while Blender is generating. Rebase
+            # the generated binary assets on the newest branch head before push.
+            git fetch origin "$GITHUB_REF_NAME"
+            git rebase "origin/$GITHUB_REF_NAME"
+            git push origin "HEAD:$GITHUB_REF_NAME"
+          fi
+
+      - name: Upload editable Blender project and GLB deliverables
+        uses: actions/upload-artifact@v4
+        with:
+          name: neon-push-blender-art-${{ github.run_number }}
+          if-no-files-found: error
+          retention-days: 30
+          path: |
+            skate_game/art/NEON_PUSH_ArtSource.blend
+            skate_game/art/asset_manifest.json
+            skate_game/assets/skateboarder.glb
+            skate_game/assets/skateboard.glb
+            skate_game/assets/kenney_mini_skate/Models/GLB format/character-skate-boy.glb
+            skate_game/assets/animations/kinemiq/GLB/Move_get_up_from_the_ground.glb
+            skate_game/assets/environment/*.glb

@@ -15,6 +15,15 @@ func _collect_glb_files(directory_path: String) -> void:
 	for subdirectory in directory.get_directories():
 		_collect_glb_files(directory_path.path_join(subdirectory))
 
+func _load_glb_scene(asset_path: String) -> Node3D:
+	var document := GLTFDocument.new()
+	var state := GLTFState.new()
+	var parse_error := document.append_from_file(asset_path, state)
+	if parse_error != OK:
+		push_warning("GLTFDocument could not parse %s (error %d)" % [asset_path, parse_error])
+		return null
+	return document.generate_scene(state)
+
 func _find_skeleton(node: Node) -> Skeleton3D:
 	if node is Skeleton3D:
 		return node as Skeleton3D
@@ -43,11 +52,12 @@ func _run_test() -> void:
 	var largest_skeleton := 0
 	var invalid_scenes: Array[String] = []
 	for asset_path in glb_paths:
-		var packed := load(asset_path) as PackedScene
-		if packed == null:
+		# Import every pack entry from its GLB bytes. Headless CI and Android
+		# export cannot depend on editor-generated PackedScene sidecar caches.
+		var instance := _load_glb_scene(asset_path)
+		if instance == null:
 			invalid_scenes.append(asset_path)
 			continue
-		var instance := packed.instantiate()
 		root.add_child(instance)
 		await process_frame
 		if asset_path.ends_with("Move_get_up_from_the_ground.glb"):
@@ -80,9 +90,8 @@ func _run_test() -> void:
 		instance.queue_free()
 		await process_frame
 
-	var mannequin_packed := load("res://assets/animations/kinemiq/KinemIQ_Mannequin.glb") as PackedScene
-	if mannequin_packed != null:
-		var mannequin := mannequin_packed.instantiate()
+	var mannequin := _load_glb_scene("res://assets/animations/kinemiq/KinemIQ_Mannequin.glb")
+	if mannequin != null:
 		root.add_child(mannequin)
 		await process_frame
 		var mannequin_skeleton := _find_skeleton(mannequin)
