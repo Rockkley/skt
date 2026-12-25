@@ -106,7 +106,7 @@
   "files": [
     {
       "path": "art/NEON_PUSH_ArtSource.blend",
-      "bytes": 841491
+      "bytes": 853200
     },
     {
       "path": "assets/skateboarder.glb",
@@ -162,7 +162,7 @@
     },
     {
       "path": "assets/environment/street_tree.glb",
-      "bytes": 52308
+      "bytes": 54816
     },
     {
       "path": "assets/environment/palm_tree.glb",
