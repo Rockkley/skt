@@ -2357,7 +2357,7 @@ func _build_fallback_road_barrier(root: Node3D) -> void:
 	_box(root, Vector3(2.0, 0.68, 0.62), Vector3(0.0, 0.34, 0.0), coral)
 	_box(root, Vector3(2.12, 0.10, 0.70), Vector3(0.0, 0.72, 0.0), metal)
 	for stripe in range(7):
-		_box(root, Vector3(0.12, 0.60, 0.035), Vector3(-0.75 + float(stripe) * 0.25, 0.35, -0.325), Color.WHITE, Vector3(0.0, 0.0, 0.20))
+		_box(root, Vector3(0.12, 0.60, 0.035), Vector3(-0.75 + float(stripe) * 0.25, 0.35, -0.325), _mat(Color.WHITE, 0.35), Vector3(0.0, 0.0, 0.20))
 
 func _build_fallback_rail_visual(root: Node3D) -> void:
 	_cylinder(root, 0.065, 4.0, Vector3(0.0, 0.48, -0.10), gold, Vector3(PI * 0.5, 0.0, 0.0))
