@@ -268,6 +268,50 @@ def build_traffic_cone_asset(output_root: Path):
     parts.append(add_cylinder("ConeTopCap", (0.0, 0.0, 0.665), 0.045, 0.02, orange, 20))
     export_collection_as_glb(parts, output_root / "traffic-cone.glb")
 
+
+def build_street_lamp_asset(output_root: Path):
+    pole = make_material("Street lamp graphite enamel", (0.065, 0.085, 0.105), 0.34, 0.82)
+    steel = make_material("Street lamp brushed alloy", (0.34, 0.40, 0.43), 0.28, 0.86)
+    lens = make_material("Street lamp warm LED diffuser", (1.0, 0.73, 0.42), 0.24, 0.06)
+    shader = lens.node_tree.nodes.get("Principled BSDF")
+    shader.inputs["Emission Color"].default_value = (1.0, 0.48, 0.16, 1.0)
+    shader.inputs["Emission Strength"].default_value = 1.35
+    parts = []
+    parts.append(add_cylinder("LampPole_Main", (0.0, 0.0, 1.88), 0.058, 3.72, pole, 24))
+    parts.append(add_cylinder("LampBase_Foot", (0.0, 0.0, 0.055), 0.17, 0.11, steel, 24))
+    parts.append(add_cylinder("LampBase_Collar", (0.0, 0.0, 0.16), 0.115, 0.12, pole, 24))
+    arm = add_cylinder("LampArm_Cantilever", (-0.30, 0.0, 3.53), 0.035, 0.66, pole, 16)
+    arm.rotation_euler[1] = 1.57079632679
+    parts.append(arm)
+    parts.append(add_beveled_box("LampHead_Housing", (-0.62, 0.0, 3.42), (0.43, 0.22, 0.14), steel, 0.045))
+    parts.append(add_beveled_box("LampHead_Reflector", (-0.62, 0.0, 3.335), (0.34, 0.18, 0.035), pole, 0.025))
+    parts.append(add_beveled_box("LampHead_LEDPanel", (-0.62, 0.0, 3.305), (0.29, 0.14, 0.025), lens, 0.018))
+    parts.append(add_beveled_box("LampHead_TopCap", (-0.62, 0.0, 3.505), (0.39, 0.20, 0.035), pole, 0.018))
+    for bolt_x in (-0.79, -0.45):
+        parts.append(add_cylinder("LampHead_Bolt", (bolt_x, -0.116, 3.42), 0.018, 0.018, steel, 12))
+    export_collection_as_glb(parts, output_root / "street-lamp.glb")
+
+def build_street_cabinet_asset(output_root: Path):
+    shell = make_material("Street cabinet powder-coated steel", (0.16, 0.20, 0.22), 0.58, 0.72)
+    door = make_material("Street cabinet service door", (0.22, 0.29, 0.31), 0.48, 0.68)
+    trim = make_material("Street cabinet galvanized trim", (0.42, 0.48, 0.50), 0.30, 0.86)
+    warning = make_material("Street cabinet safety label", (0.92, 0.63, 0.12), 0.5, 0.15)
+    parts = []
+    parts.append(add_beveled_box("Cabinet_MainShell", (0.0, 0.0, 0.36), (0.72, 0.68, 0.58), shell, 0.045))
+    parts.append(add_beveled_box("Cabinet_BasePlinth", (0.0, 0.0, 0.065), (0.76, 0.72, 0.13), trim, 0.025))
+    parts.append(add_beveled_box("Cabinet_TopCover", (0.0, 0.0, 0.685), (0.78, 0.72, 0.07), trim, 0.025))
+    parts.append(add_beveled_box("Cabinet_ServiceDoor", (0.0, -0.349, 0.37), (0.59, 0.025, 0.43), door, 0.018))
+    for z in (0.25, 0.31, 0.37, 0.43, 0.49):
+        parts.append(add_beveled_box("Cabinet_VentSlat", (0.0, -0.369, z), (0.33, 0.018, 0.018), trim, 0.006))
+    for x in (-0.27, 0.27):
+        for z in (0.20, 0.55):
+            parts.append(add_cylinder("Cabinet_Fastener", (x, -0.372, z), 0.014, 0.012, trim, 12))
+    parts.append(add_beveled_box("Cabinet_Handle", (0.225, -0.385, 0.38), (0.035, 0.035, 0.13), trim, 0.012))
+    parts.append(add_beveled_box("Cabinet_WarningLabel", (-0.17, -0.37, 0.55), (0.14, 0.012, 0.045), warning, 0.006))
+    for x in (-0.31, 0.31):
+        parts.append(add_beveled_box("Cabinet_Hinge", (x, -0.372, 0.38), (0.045, 0.025, 0.12), trim, 0.01))
+    export_collection_as_glb(parts, output_root / "street-cabinet.glb")
+
 def save_blender_source(output_root: Path):
     source_path = output_root.parents[2] / "artifacts" / "bench_models.blend"
     source_path.parent.mkdir(parents=True, exist_ok=True)
@@ -293,8 +337,10 @@ def main():
     build_bench_models(output_root)
     build_road_barrier_asset(output_root)
     build_traffic_cone_asset(output_root)
+    build_street_lamp_asset(output_root)
+    build_street_cabinet_asset(output_root)
     save_blender_source(output_root)
-    print(f"BLENDER_BATCH_OK assets={len(names) + 5} version={bpy.app.version_string}")
+    print(f"BLENDER_BATCH_OK assets={len(names) + 7} version={bpy.app.version_string}")
 
 if __name__ == "__main__":
     main()
