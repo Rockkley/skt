@@ -819,6 +819,109 @@ def create_environment_assets():
             parent_preserve_world(leaf2, r)
     assets.append(("palm_tree", r))
 
+    def create_urban_block(asset_name, wall_material, trim_material, accent_material, glass_material, style):
+        r = root_for(asset_name)
+        width = 4.22
+        height = 7.85
+        length = 30.0
+        # A real volumetric shell, with a deeper ground-floor commercial base.
+        env_cube(r, asset_name + " | structural shell", (0, height * 0.5, 0),
+                 (width, height, length), wall_material, 0.045)
+        env_cube(r, asset_name + " | ground plinth", (0, 0.42, 0),
+                 (width + 0.12, 0.84, length + 0.10), trim_material, 0.025)
+        # Sidewalk-facing façades are modelled on both long sides: the same
+        # asset works on the left and right street edges without mirroring.
+        for side in (-1.0, 1.0):
+            face_x = side * (width * 0.5 + 0.035)
+            env_cube(r, asset_name + " | continuous sill band", (face_x, 0.91, 0),
+                     (0.10, 0.08, length), trim_material, 0.012)
+            for floor_index, window_y in enumerate((1.75, 3.82, 5.90)):
+                env_cube(r, asset_name + " | floor belt", (face_x, window_y + 0.70, 0),
+                         (0.12, 0.075, length), trim_material, 0.012)
+                for column in range(6):
+                    z = -12.25 + float(column) * 4.90
+                    if floor_index == 0 and column in (2, 3):
+                        # Ground-level shop display with recessed glazed panels.
+                        env_cube(r, asset_name + " | storefront reveal", (face_x, 1.48, z),
+                                 (0.16, 1.62, 3.80), trim_material, 0.018)
+                        env_cube(r, asset_name + " | storefront glass", (face_x + side * 0.095, 1.49, z),
+                                 (0.045, 1.34, 3.50), glass_material, 0.008)
+                        env_cube(r, asset_name + " | shop kickplate", (face_x + side * 0.13, 0.78, z),
+                                 (0.055, 0.12, 3.55), accent_material, 0.012)
+                        continue
+                    # Deep-set window assembly: outer reveal, glazing, sill,
+                    # lintel and two side jambs are separate physical pieces.
+                    env_cube(r, asset_name + " | window reveal", (face_x, window_y, z),
+                             (0.15, 1.18, 1.55), trim_material, 0.012)
+                    env_cube(r, asset_name + " | window glass", (face_x + side * 0.092, window_y, z),
+                             (0.045, 0.91, 1.25), glass_material, 0.006)
+                    env_cube(r, asset_name + " | window sill", (face_x + side * 0.14, window_y - 0.57, z),
+                             (0.20, 0.09, 1.68), accent_material, 0.012)
+                    env_cube(r, asset_name + " | window lintel", (face_x + side * 0.12, window_y + 0.57, z),
+                             (0.16, 0.085, 1.66), trim_material, 0.012)
+                    for jamb in (-1.0, 1.0):
+                        env_cube(r, asset_name + " | window jamb", (face_x + side * 0.12, window_y, z + jamb * 0.73),
+                                 (0.16, 1.12, 0.095), trim_material, 0.010)
+                    if style == 0 and floor_index == 1 and column in (1, 4):
+                        # A projecting balcony with solid slab and metal balustrade.
+                        balcony_x = face_x + side * 0.38
+                        env_cube(r, asset_name + " | balcony slab", (balcony_x, window_y - 0.46, z),
+                                 (0.78, 0.14, 2.05), trim_material, 0.022)
+                        env_cube(r, asset_name + " | balcony top rail", (balcony_x + side * 0.29, window_y - 0.02, z),
+                                 (0.055, 0.055, 2.00), M["metal"], 0.012)
+                        env_cube(r, asset_name + " | balcony lower rail", (balcony_x + side * 0.29, window_y - 0.40, z),
+                                 (0.05, 0.05, 2.00), M["metal"], 0.010)
+                        for post in range(6):
+                            pz = z - 0.88 + float(post) * 0.35
+                            env_cube(r, asset_name + " | balcony baluster", (balcony_x + side * 0.29, window_y - 0.21, pz),
+                                     (0.045, 0.40, 0.045), M["metal"], 0.008)
+                    if style == 1 and floor_index == 1 and column in (0, 5):
+                        # Deep awnings break up the shop's long elevation.
+                        env_cube(r, asset_name + " | shop awning", (face_x + side * 0.32, window_y - 0.05, z),
+                                 (0.62, 0.12, 1.75), accent_material, 0.025)
+            # External condenser units, conduits and rainwater downpipes.
+            for ac_index, ac_z in enumerate((-8.5, 8.5)):
+                env_cube(r, asset_name + " | AC casing", (face_x + side * 0.22, 3.12, ac_z),
+                         (0.38, 0.34, 0.72), M["steel_dark"], 0.025)
+                env_cube(r, asset_name + " | AC grille", (face_x + side * 0.425, 3.12, ac_z),
+                         (0.025, 0.22, 0.50), trim_material, 0.008)
+            env_cube(r, asset_name + " | downpipe", (face_x + side * 0.10, 3.95, -14.25),
+                     (0.075, 7.6, 0.075), M["metal"], 0.015)
+            # A readable entry bay, with a dark recessed door and framed glass.
+            env_cube(r, asset_name + " | entrance recess", (face_x + side * 0.10, 1.30, -0.15),
+                     (0.16, 2.60, 1.42), M["steel_dark"], 0.018)
+            env_cube(r, asset_name + " | entrance glazing", (face_x + side * 0.19, 1.34, -0.15),
+                     (0.06, 2.12, 0.92), glass_material, 0.012)
+            env_cube(r, asset_name + " | entrance header", (face_x + side * 0.18, 2.72, -0.15),
+                     (0.24, 0.18, 1.62), accent_material, 0.022)
+        # End elevations, parapet, roof access and HVAC plant give the block
+        # a complete silhouette when seen from above or from crossing streets.
+        for end in (-1.0, 1.0):
+            end_z = end * (length * 0.5 + 0.035)
+            env_cube(r, asset_name + " | end corner pilaster", (0, 3.9, end_z),
+                     (width + 0.10, 7.8, 0.16), trim_material, 0.025)
+            for floor_y in (1.8, 3.9, 6.0):
+                env_cube(r, asset_name + " | end window", (0, floor_y, end_z + end * 0.095),
+                         (1.28, 1.05, 0.045), glass_material, 0.012)
+                env_cube(r, asset_name + " | end window sill", (0, floor_y - 0.56, end_z + end * 0.12),
+                         (1.48, 0.09, 0.12), accent_material, 0.010)
+        env_cube(r, asset_name + " | roof parapet inner", (0, 8.02, 0), (4.36, 0.34, 30.18), trim_material, 0.025)
+        for side in (-1.0, 1.0):
+            env_cube(r, asset_name + " | roof parapet side", (side * 2.14, 8.02, 0), (0.16, 0.36, 30.25), accent_material, 0.020)
+        env_cube(r, asset_name + " | rooftop service room", (0, 8.60, 8.4), (1.65, 1.12, 2.15), wall_material, 0.035)
+        for vent_z in (-6.5, -2.8, 1.0):
+            env_cube(r, asset_name + " | roof ventilation unit", (0.9, 8.38, vent_z),
+                     (0.75, 0.52, 0.85), M["metal"], 0.045)
+        env_cylinder(r, asset_name + " | roof water tank", (-1.05, 8.72, -10.8), 0.52, 1.10, M["steel_dark"], vertices=24, bevel=0.025)
+        root = r
+        root["building_height"] = height
+        assets.append((asset_name, root))
+
+    create_urban_block("urban_apartment", M["brick"], M["concrete_light"], M["paint_coral"], M["glass"], 0)
+    create_urban_block("urban_corner_shop", M["concrete"], M["paint_teal"], M["paint_yellow"], M["glass"], 1)
+    create_urban_block("urban_warehouse", M["container"], M["container_rib"], M["paint_yellow"], M["glass"], 2)
+    create_urban_block("urban_residential", M["concrete"], M["wood_light"], M["paint_coral"], M["glass"], 3)
+
     r = root_for("ShippingContainer")
     env_cube(r, "Container | shell", (0, 1.30, 0), (2.42, 2.60, 6.05), M["container"], 0.06)
     for side in (-1.0, 1.0):
