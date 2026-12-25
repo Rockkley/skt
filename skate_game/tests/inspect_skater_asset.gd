@@ -4,12 +4,18 @@ func _initialize() -> void:
 	call_deferred("_inspect")
 
 func _inspect() -> void:
-	var packed := load("res://assets/skateboarder.glb") as PackedScene
-	if packed == null:
-		push_error("ASSET_INSPECT: skateboarder.glb did not import as PackedScene")
+	var document := GLTFDocument.new()
+	var state := GLTFState.new()
+	var parse_error := document.append_from_file("res://assets/skateboarder.glb", state)
+	if parse_error != OK:
+		push_error("ASSET_INSPECT: could not parse Blender skateboarder.glb, error=" + str(parse_error))
 		quit(1)
 		return
-	var instance := packed.instantiate()
+	var instance := document.generate_scene(state)
+	if instance == null:
+		push_error("ASSET_INSPECT: skateboarder.glb did not generate a scene")
+		quit(1)
+		return
 	root.add_child(instance)
 	await process_frame
 	_dump_tree(instance, 0)
