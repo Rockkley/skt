@@ -135,6 +135,9 @@ jobs:
         run: |
           "$GODOT_BIN" --headless --editor --path skate_game --quit --import
 
+      - name: Smoke-test Blender-processed runtime models
+        run: timeout 45s "$GODOT_BIN" --headless --path skate_game --script res://tests/blender_runtime_assets_smoke.gd
+
       - name: Parse gameplay scripts before scene tests
         run: timeout 30s "$GODOT_BIN" --headless --path skate_game --script res://tests/script_parse_smoke.gd
 
