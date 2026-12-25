@@ -38,6 +38,12 @@ func _run() -> void:
 		if mesh_count == 0 or not has_bounds or combined.size.length() < 0.05:
 			_fail("Blender output has no usable visible geometry: " + asset_name)
 			return
+		if asset_name == "street-bench.glb" and (combined.size.y < 0.85 or combined.size.y > 1.35 or combined.size.z > 0.85):
+			_fail("Street bench is not Z-up authored / Y-up exported: " + str(combined.size))
+			return
+		if asset_name == "grind-bench.glb" and (combined.size.y < 0.40 or combined.size.y > 0.85 or combined.size.z < 3.0):
+			_fail("Grind bench axes or proportions are invalid: " + str(combined.size))
+			return
 		print("BLENDER_RUNTIME_ASSET_OK ", asset_name,
 			" meshes=", mesh_count, " bounds=", combined.size)
 		instance.queue_free()
