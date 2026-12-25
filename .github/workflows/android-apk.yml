@@ -204,7 +204,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: neon-push-blender-art
-          path: skate_game/assets/blender/
+          path: |
+            skate_game/assets/blender/
+            artifacts/bench_models.blend
           if-no-files-found: error
           retention-days: 30
 
