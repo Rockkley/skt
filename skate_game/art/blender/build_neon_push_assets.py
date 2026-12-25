@@ -48,7 +48,6 @@ def clear_scene():
                 except RuntimeError:
                     pass
     scene = bpy.context.scene
-    scene.collection.name = "NEON PUSH | Blender Production Scene"
 
 
 def make_collection(name):
