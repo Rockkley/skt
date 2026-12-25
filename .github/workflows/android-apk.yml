@@ -73,13 +73,27 @@ jobs:
           echo "GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey" >> "$GITHUB_ENV"
           echo "GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android" >> "$GITHUB_ENV"
 
-      - name: Download CC0 skater and skateboard models
+      - name: Prepare skater and skateboard models
         run: |
+          set -euo pipefail
           mkdir -p skate_game/assets
-          curl -fL --retry 3 "https://assets.stoicsoft.com/1designtool/3d/models/skateboarder/210760ebb5/model.glb" -o skate_game/assets/skateboarder.glb
-          curl -fL --retry 3 "https://grab3d.com/dl/skateboard/skateboard.glb" -o skate_game/assets/skateboard.glb
-          test "$(stat -c%s skate_game/assets/skateboarder.glb)" -gt 500000
-          test "$(stat -c%s skate_game/assets/skateboard.glb)" -gt 500000
+          # Prefer the committed Blender-authored, rigged assets. Download the
+          # old CC0 fallback only when a generated model is not present.
+          if [ ! -s skate_game/assets/skateboarder.glb ]; then
+            curl -fL --retry 6 --retry-all-errors --retry-delay 3 --retry-max-time 120 \
+              "https://assets.stoicsoft.com/1designtool/3d/models/skateboarder/210760ebb5/model.glb" \
+              -o skate_game/assets/skateboarder.glb
+          else
+            echo "Using Blender-authored skinned skater"
+          fi
+          if [ ! -s skate_game/assets/skateboard.glb ]; then
+            curl -fL --retry 6 --retry-all-errors --retry-delay 3 --retry-max-time 120 \
+              "https://grab3d.com/dl/skateboard/skateboard.glb" -o skate_game/assets/skateboard.glb
+          else
+            echo "Using Blender-authored skateboard"
+          fi
+          test "$(stat -c%s skate_game/assets/skateboarder.glb)" -gt 1000
+          test "$(stat -c%s skate_game/assets/skateboard.glb)" -gt 1000
 
       - name: Download CC0 humanoid animation library
         run: |
