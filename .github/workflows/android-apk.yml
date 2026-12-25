@@ -124,13 +124,14 @@ jobs:
       - name: Install Blender for production GLB processing
         run: |
           sudo apt-get update
-          sudo apt-get install -y blender
-          blender --background --python-expr "import bpy; print('BLENDER_VERSION=' + bpy.app.version_string)"
+          sudo apt-get install -y blender python3-numpy
+          export PYTHONPATH="/usr/lib/python3/dist-packages:${PYTHONPATH:-}"
+          blender --background --python-expr "import bpy, numpy; print('BLENDER_VERSION=' + bpy.app.version_string); print('NUMPY_VERSION=' + numpy.__version__)"
 
       - name: Process skatepark models in Blender
         run: |
           set -euo pipefail
-          blender --background --python skate_game/art/blender/process_skatepark_assets.py -- \
+          PYTHONPATH="/usr/lib/python3/dist-packages:${PYTHONPATH:-}" blender --background --python skate_game/art/blender/process_skatepark_assets.py -- \
             "skate_game/assets/kenney_mini_skate/Models/GLB format" \
             "skate_game/assets/blender"
           test "$(find skate_game/assets/blender -maxdepth 1 -type f -name '*.glb' | wc -l)" -eq 16
