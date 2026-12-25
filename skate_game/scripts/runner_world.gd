@@ -1666,6 +1666,10 @@ func _build_open_trash_bin(
 			bin.add_child(blender_bin)
 			for art_child in blender_bin.get_children():
 				blender_bin.remove_child(art_child)
+				if art_child.name == "BinLid_00":
+					art_child.name = "BinLid_%02d" % bin_index
+				elif art_child.name == "BinTrash_00":
+					art_child.name = "BinTrash_%02d" % bin_index
 				bin.add_child(art_child)
 			blender_bin.queue_free()
 			bin.set_meta("blender_art_model", true)
