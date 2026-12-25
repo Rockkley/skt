@@ -2327,6 +2327,20 @@ func _add_static_obstacle_collision(root: Node3D, exact_mesh_shapes: bool = fals
 				"transform": root_inverse * mesh_instance.global_transform,
 				"source": mesh_instance.name
 			})
+		# The imported low rail is a single connected GLB mesh. Add two
+		# transformed convex support colliders so the empty span below the rail
+		# stays traversable instead of becoming one oversized AABB wall.
+		if root.name == "rail" and exact_shapes.size() == 1:
+			for support_z in [-1.8, 1.6]:
+				var support_mesh := BoxMesh.new()
+				support_mesh.size = Vector3(0.28, 0.32, 0.30)
+				var support_shape := support_mesh.create_convex_shape()
+				if support_shape != null:
+					exact_shapes.append({
+						"shape": support_shape,
+						"transform": Transform3D(Basis.IDENTITY, Vector3(0.0, 0.16, support_z)),
+						"source": "rail_support"
+					})
 		if exact_shapes.size() >= 2:
 			var exact_body := StaticBody3D.new()
 			exact_body.name = "VisualBoundsCollision"
