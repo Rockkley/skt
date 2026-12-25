@@ -1125,14 +1125,28 @@ func _add_facade_edge_decals(parent: Node3D, center_x: float, width: float, heig
 		parent.add_child(side_decal)
 
 
+func _load_gltf_scene_runtime(asset_path: String) -> Node3D:
+	# Parse source GLB files directly instead of relying on editor-generated
+	# import sidecars. This also works in headless smoke tests and Android export.
+	var document := GLTFDocument.new()
+	var state := GLTFState.new()
+	var error := document.append_from_file(asset_path, state)
+	if error != OK:
+		push_warning("Could not parse Blender GLB asset %s (error %d)" % [asset_path, error])
+		return null
+	var scene := document.generate_scene(state)
+	if scene == null:
+		push_warning("Could not generate scene from Blender GLB asset: " + asset_path)
+	return scene
+
 func _instance_environment_asset(parent: Node3D, asset_name: String, local_position: Vector3, local_rotation: Vector3 = Vector3.ZERO, local_scale: Vector3 = Vector3.ONE) -> Node3D:
-	var packed := environment_asset_cache.get(asset_name) as PackedScene
-	if packed == null:
-		packed = load("res://assets/environment/%s.glb" % asset_name) as PackedScene
-		if packed == null:
+	var template := environment_asset_cache.get(asset_name) as Node3D
+	if template == null:
+		template = _load_gltf_scene_runtime("res://assets/environment/%s.glb" % asset_name)
+		if template == null:
 			return null
-		environment_asset_cache[asset_name] = packed
-	var instance := packed.instantiate() as Node3D
+		environment_asset_cache[asset_name] = template
+	var instance := template.duplicate() as Node3D
 	if instance == null:
 		return null
 	instance.name = "BlenderArt_" + asset_name
