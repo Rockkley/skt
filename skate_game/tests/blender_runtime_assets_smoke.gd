@@ -63,6 +63,14 @@ func _run() -> void:
 			var rim := instance.find_child("BinOpenRim", true, false) as MeshInstance3D
 			var lid := instance.find_child("LidDisk", true, false) as MeshInstance3D
 			var litter := instance.find_child("BinTrash_00", true, false)
+			print("TRASH_BIN_DIAGNOSTIC bounds=", combined.size,
+				" shell=", shell != null,
+				" shell_bounds=", shell.get_aabb().size if shell != null else Vector3.ZERO,
+				" rim=", rim != null,
+				" lid=", lid != null,
+				" litter=", litter != null,
+				" litter_meshes=", litter.find_children("*", "MeshInstance3D", true, false).size() if litter != null else -1,
+				" root_children=", instance.get_children().map(func(child: Node): return child.name))
 			if combined.size.x < 0.55 or combined.size.y < 0.40 or combined.size.z < 0.55 or shell == null or rim == null or lid == null or litter == null or litter.find_children("*", "MeshInstance3D", true, false).size() < 7:
 				_fail("Open trash bin assembly is incomplete or incorrectly oriented")
 				return
