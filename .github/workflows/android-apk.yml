@@ -200,6 +200,14 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      - name: Upload Blender source and processed models
+        uses: actions/upload-artifact@v4
+        with:
+          name: neon-push-blender-art
+          path: skate_game/assets/blender/
+          if-no-files-found: error
+          retention-days: 30
+
       - name: Publish APK as public release asset
         if: github.ref == 'refs/heads/main'
         env:
