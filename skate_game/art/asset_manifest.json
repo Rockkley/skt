@@ -95,6 +95,10 @@
     "assets/environment/trash_can.glb",
     "assets/environment/street_tree.glb",
     "assets/environment/palm_tree.glb",
+    "assets/environment/urban_apartment.glb",
+    "assets/environment/urban_corner_shop.glb",
+    "assets/environment/urban_warehouse.glb",
+    "assets/environment/urban_residential.glb",
     "assets/environment/shipping_container.glb",
     "assets/environment/wood_pallet.glb",
     "assets/environment/forklift.glb",
@@ -106,7 +110,7 @@
   "files": [
     {
       "path": "art/NEON_PUSH_ArtSource.blend",
-      "bytes": 853200
+      "bytes": 1740446
     },
     {
       "path": "assets/skateboarder.glb",
@@ -169,32 +173,48 @@
       "bytes": 958064
     },
     {
+      "path": "assets/environment/urban_apartment.glb",
+      "bytes": 3902828
+    },
+    {
+      "path": "assets/environment/urban_corner_shop.glb",
+      "bytes": 3470756
+    },
+    {
+      "path": "assets/environment/urban_warehouse.glb",
+      "bytes": 3425640
+    },
+    {
+      "path": "assets/environment/urban_residential.glb",
+      "bytes": 3442352
+    },
+    {
       "path": "assets/environment/shipping_container.glb",
-      "bytes": 741440
+      "bytes": 750392
     },
     {
       "path": "assets/environment/wood_pallet.glb",
-      "bytes": 99172
+      "bytes": 95372
     },
     {
       "path": "assets/environment/forklift.glb",
-      "bytes": 155608
+      "bytes": 155600
     },
     {
       "path": "assets/environment/road_guardrail.glb",
-      "bytes": 84836
+      "bytes": 83612
     },
     {
       "path": "assets/environment/wind_turbine.glb",
-      "bytes": 66208
+      "bytes": 64972
     },
     {
       "path": "assets/environment/lifeguard_tower.glb",
-      "bytes": 192172
+      "bytes": 193496
     },
     {
       "path": "assets/environment/surfboard_rack.glb",
-      "bytes": 107608
+      "bytes": 106364
     }
   ]
 }
