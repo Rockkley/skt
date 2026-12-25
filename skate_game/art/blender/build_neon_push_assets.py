@@ -100,6 +100,7 @@ M = {
     "deck_graphic": mat("GRAPHIC | oxblood enamel", (0.40, 0.07, 0.09), 0.42),
     "deck_cream": mat("GRAPHIC | warm cream", (0.91, 0.72, 0.48), 0.5),
     "concrete": mat("CONCRETE | warm skatepark", (0.42, 0.43, 0.41), 0.94),
+    "brick": mat("MASONRY | kiln-fired red brick", (0.32, 0.16, 0.12), 0.91),
     "concrete_light": mat("CONCRETE | coping edge", (0.59, 0.59, 0.55), 0.88),
     "asphalt": mat("ASPHALT | dark aggregate", (0.11, 0.13, 0.14), 0.98),
     "wood": mat("WOOD | weathered cedar", (0.31, 0.20, 0.12), 0.88),
