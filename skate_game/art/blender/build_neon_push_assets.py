@@ -1074,7 +1074,25 @@ def export_environment_asset(name, root):
     old_location = root.location.copy()
     root.location = (0, 0, 0)
     bpy.context.view_layer.update()
-    objects = [root] + list(root.children_recursive)
+    # Merge static prop meshes by material into one renderable per asset.
+    # This removes hundreds of tiny GLTF nodes from dense architecture while
+    # preserving all material slots and the Blender source scene hierarchy.
+    mesh_objects = [obj for obj in root.children_recursive if obj.type == "MESH"]
+    if mesh_objects:
+        ensure_object_mode()
+        bpy.ops.object.select_all(action="DESELECT")
+        for obj in mesh_objects:
+            obj.select_set(True)
+        bpy.context.view_layer.objects.active = mesh_objects[0]
+        bpy.ops.object.join()
+        merged = bpy.context.object
+        merged.name = "ENV_Mesh_" + name
+        if merged.parent != root:
+            parent_preserve_world(merged, root)
+        objects = [root, merged] + [obj for obj in root.children_recursive if obj.type != "MESH"]
+        print("ENV_MESH_MERGED", name, "source_meshes=", len(mesh_objects), "materials=", len(merged.data.materials))
+    else:
+        objects = [root] + list(root.children_recursive)
     path = os.path.join(ENV_DIR, name + ".glb")
     export_selected(path, objects, animations=False)
     root.location = old_location
