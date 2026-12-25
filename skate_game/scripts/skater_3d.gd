@@ -62,6 +62,8 @@ var recovery_animation_player: AnimationPlayer
 var recovery_source_nodes: Dictionary = {}
 var recovery_source_local_rests: Dictionary = {}
 var recovery_source_parent_rests: Dictionary = {}
+var recovery_source_skeleton: Skeleton3D
+var recovery_source_bone_indices: Dictionary = {}
 var recovery_animation_ready := false
 var recovery_active := false
 var recovery_clock := 0.0
@@ -434,6 +436,27 @@ func _setup_ground_getup_animation_source() -> void:
 	recovery_source_nodes.clear()
 	recovery_source_local_rests.clear()
 	recovery_source_parent_rests.clear()
+	recovery_source_bone_indices.clear()
+	recovery_source_skeleton = _find_skeleton(source)
+	if is_instance_valid(recovery_source_skeleton):
+		for source_bone_name in RECOVERY_SOURCE_TO_TARGET.keys():
+			var source_index := recovery_source_skeleton.find_bone(str(source_bone_name))
+			var target_bone_name := str(RECOVERY_SOURCE_TO_TARGET[source_bone_name])
+			if source_index >= 0 and hero_bones.has(target_bone_name):
+				recovery_source_bone_indices[target_bone_name] = source_index
+		var required_skeleton_targets := ["hips", "spine", "spine1", "spine2", "head", "leftarm", "rightarm", "leftupleg", "rightupleg", "leftleg", "rightleg"]
+		var missing_skeleton_targets: Array[String] = []
+		for target_name in required_skeleton_targets:
+			if not recovery_source_bone_indices.has(target_name):
+				missing_skeleton_targets.append(target_name)
+		if recovery_animation_player.has_animation(RECOVERY_ANIMATION_NAME) and missing_skeleton_targets.is_empty():
+			recovery_duration = recovery_animation_player.get_animation(RECOVERY_ANIMATION_NAME).length
+			recovery_animation_ready = true
+			print("BLENDER_GROUND_RECOVERY_BRIDGE_READY clip=", RECOVERY_ANIMATION_NAME,
+				" duration=", recovery_duration,
+				" mapped_bones=", recovery_source_bone_indices.size())
+			return
+		push_warning("Blender recovery skeleton is incomplete. Missing target bones: " + str(missing_skeleton_targets))
 	for node in source.find_children("*", "Node3D", true, false):
 		if not node is Node3D:
 			continue
@@ -466,6 +489,27 @@ func _setup_ground_getup_animation_source() -> void:
 
 func _apply_ground_getup_animation_pose() -> void:
 	if not recovery_animation_ready or not recovery_active or not is_instance_valid(recovery_animation_player) or not is_instance_valid(hero_skeleton):
+		return
+	if is_instance_valid(recovery_source_skeleton):
+		for target_bone_name in recovery_source_bone_indices.keys():
+			if not hero_bones.has(target_bone_name):
+				continue
+			var source_index := int(recovery_source_bone_indices[target_bone_name])
+			var target_index := int(hero_bones[target_bone_name])
+			var source_parent := recovery_source_skeleton.get_bone_parent(source_index)
+			var target_parent := hero_skeleton.get_bone_parent(target_index)
+			var source_parent_rest := Transform3D.IDENTITY
+			var target_parent_rest := Transform3D.IDENTITY
+			if source_parent >= 0:
+				source_parent_rest = recovery_source_skeleton.get_bone_global_rest(source_parent)
+			if target_parent >= 0:
+				target_parent_rest = hero_skeleton.get_bone_global_rest(target_parent)
+			var source_rest := recovery_source_skeleton.get_bone_rest(source_index)
+			var target_rest := hero_skeleton.get_bone_rest(target_index)
+			var pre_basis := target_parent_rest.basis.inverse() * source_parent_rest.basis
+			var post_basis := source_rest.basis.inverse() * source_parent_rest.basis.inverse() * target_parent_rest.basis * target_rest.basis
+			var pose_basis := pre_basis * recovery_source_skeleton.get_bone_pose(source_index).basis * post_basis
+			hero_skeleton.set_bone_pose_rotation(target_index, pose_basis.get_rotation_quaternion())
 		return
 	for target_bone_name in recovery_source_nodes.keys():
 		if not hero_bones.has(target_bone_name):
