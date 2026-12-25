@@ -2,15 +2,14 @@ name: Build Android APK
 
 on:
   push:
-    branches: ["feature/**"]
+    branches: ["feature/**", "art/**"]
     paths:
       - "skate_game/**"
       - ".github/workflows/android-apk.yml"
   workflow_dispatch:
 
-# Source and level changes always run the full parse, gameplay smoke tests and APK export.
-# The artifact is built from the exact main-branch commit being validated.
-# Keep APK export and all smoke tests on every main-branch workflow revision.
+# Every feature/art branch build is tied to its exact checked-out commit.
+# APK artifacts include build provenance; never infer version or source branch from a filename.
 permissions:
   contents: write
 
@@ -134,6 +133,9 @@ jobs:
       - name: Inspect imported skater rig and animation clips
         run: timeout 30s "$GODOT_BIN" --headless --path skate_game --script res://tests/inspect_skater_asset.gd
 
+      - name: Enforce production skater asset contract
+        run: timeout 30s "$GODOT_BIN" --headless --path skate_game --script res://tests/production_art_contract.gd
+
       - name: Inspect imported CC0 humanoid animation library
         run: timeout 60s "$GODOT_BIN" --headless --path skate_game --script res://tests/inspect_animation_library.gd
 
@@ -158,12 +160,21 @@ jobs:
           "$GODOT_BIN" --headless --path skate_game --export-debug "Android" build/neon_push.apk
           test -s skate_game/build/neon_push.apk
           ls -lh skate_game/build/neon_push.apk
+          {
+            echo "commit=${GITHUB_SHA}"
+            echo "ref=${GITHUB_REF}"
+            echo "run_id=${GITHUB_RUN_ID}"
+            echo "run_attempt=${GITHUB_RUN_ATTEMPT}"
+            echo "apk_sha256=$(sha256sum skate_game/build/neon_push.apk | cut -d \" \" -f1)"
+          } > skate_game/build/build-info.txt
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: neon-push-apk
-          path: skate_game/build/neon_push.apk
+          path: |
+            skate_game/build/neon_push.apk
+            skate_game/build/build-info.txt
           if-no-files-found: error
           retention-days: 30
 
