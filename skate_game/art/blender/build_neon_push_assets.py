@@ -277,9 +277,14 @@ def create_character():
         mid = (Vector(a) + Vector(b)) * 0.5
         length = (Vector(b) - Vector(a)).length
         obj = sphere(name, mid, (radius, length * 0.58 + radius * 0.42, radius * depth_scale), material, collection, bone)
-        # Keep the elongated volume centred on the actual joint segment.
-        # This mesh is already in armature space; rotating its object after
-        # applying world-space location would spin it around the scene origin.
+        # Rotate the elongated mesh around its own joint-centred origin so
+        # sleeves and trouser segments follow the actual bone direction.
+        obj.rotation_mode = "QUATERNION"
+        obj.rotation_quaternion = (Vector(b) - Vector(a)).to_track_quat("Y", "Z")
+        bpy.ops.object.select_all(action="DESELECT")
+        obj.select_set(True)
+        bpy.context.view_layer.objects.active = obj
+        bpy.ops.object.transform_apply(location=False, rotation=True, scale=False)
         return obj
 
     # Layered hoodie torso, with a forward chest and a dropped hem.
