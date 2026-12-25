@@ -326,8 +326,8 @@ func _run_runner_smoke() -> void:
 	var ramp_material := ramp_deck.mesh.surface_get_material(0) as StandardMaterial3D if ramp_deck != null and ramp_deck.mesh != null else null
 	var ramp_arrays := ramp_deck.mesh.surface_get_arrays(0) if ramp_deck != null and ramp_deck.mesh != null else []
 	var ramp_uvs: PackedVector2Array = ramp_arrays[Mesh.ARRAY_TEX_UV] if not ramp_arrays.is_empty() else PackedVector2Array()
-	print("RAMP_ASSET_DIAGNOSTIC deck=", ramp_deck != null, " surfaces=", ramp_deck.mesh.get_surface_count() if ramp_deck != null and ramp_deck.mesh != null else -1, " material=", ramp_material, " texture=", ramp_material.albedo_texture if ramp_material != null else null, " uv_count=", ramp_uvs.size(), " uv_meta=", ramp_deck.get_meta("has_uv_mapped_deck", false) if ramp_deck != null else false)
-	if ramp_deck == null or ramp_material == null or ramp_material.albedo_texture == null or ramp_uvs.size() < 6 or not bool(ramp_deck.get_meta("has_uv_mapped_deck", false)):
+	var ramp_indices: PackedInt32Array = ramp_arrays[Mesh.ARRAY_INDEX] if not ramp_arrays.is_empty() else PackedInt32Array()
+	if ramp_deck == null or ramp_material == null or ramp_material.albedo_texture == null or ramp_uvs.size() < 4 or ramp_indices.size() < 6 or not bool(ramp_deck.get_meta("has_uv_mapped_deck", false)):
 		push_error("RUNNER_SMOKE_FAILED: ramp's upper ride surface has no real texture or UVs")
 		quit(1)
 		return
