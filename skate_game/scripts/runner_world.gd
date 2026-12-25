@@ -1262,8 +1262,8 @@ func _build_city_edge_side(parent: Node3D, side: float) -> void:
 	var height: float = rng.randf_range(5.2, 9.2)
 	var building_material: StandardMaterial3D = facade_materials[theme]
 	var building_asset_names := ["urban_apartment", "urban_corner_shop", "urban_warehouse", "urban_residential"]
-	var inner_face_x: float = x - side * (width * 0.5 + 0.035)
-	parent.set_meta("building_inner_left_x" if side < 0.0 else "building_inner_right_x", inner_face_x)
+	var authored_inner_face_x: float = x - side * (width * 0.5 + 0.035)
+	parent.set_meta("building_inner_left_x" if side < 0.0 else "building_inner_right_x", authored_inner_face_x)
 	var authored_building := _instance_environment_asset(
 		parent,
 		building_asset_names[theme],
