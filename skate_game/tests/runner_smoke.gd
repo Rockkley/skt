@@ -1695,9 +1695,10 @@ func _run_runner_smoke() -> void:
 		push_error("RUNNER_SMOKE_FAILED: ramp wedge is missing its road-flush grounded base or early trigger")
 		quit(1)
 		return
-	var ramp_bounds := ramp_wedge.mesh.get_aabb()
+	var ramp_root_inverse := ramp_test_node.global_transform.affine_inverse()
+	var ramp_bounds := (ramp_root_inverse * ramp_wedge.global_transform) * ramp_wedge.get_aabb()
 	var ramp_body := ramp_test_node.find_child("RampWedgeBody", true, false) as MeshInstance3D
-	var body_bounds := ramp_body.mesh.get_aabb() if ramp_body != null and ramp_body.mesh != null else AABB()
+	var body_bounds := (ramp_root_inverse * ramp_body.global_transform) * ramp_body.get_aabb() if ramp_body != null and ramp_body.mesh != null else AABB()
 	var ramp_rise := float(ramp_test_node.get_meta("ramp_rise", 0.0))
 	var ramp_deck_material := ramp_wedge.mesh.surface_get_material(0) as StandardMaterial3D
 	var ramp_deck_arrays := ramp_wedge.mesh.surface_get_arrays(0)
