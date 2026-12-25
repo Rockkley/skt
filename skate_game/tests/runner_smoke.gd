@@ -334,15 +334,17 @@ func _run_runner_smoke() -> void:
 	# The new low bench runs parallel to the road and is registered as a
 	# dedicated Bluntslide grind target rather than a generic collision.
 	var bench_preview := feature_preview.get_child(1) as Node3D
-	var bench_art := bench_preview.get_node_or_null("BluntSlideBench") as Node3D
-	var bench_slats := bench_art.find_children("GrindSeatSlat_*", "MeshInstance3D", true, false) if bench_art != null else []
-	if str(bench_preview.get_meta("grind_style", "")) != "BLUNTSLIDE" or absf(float(bench_preview.get_meta("grind_deck_height", 0.0)) - 0.42) > 0.01 or absf(float(bench_preview.get_meta("grind_trigger_range", 0.0)) - 2.35) > 0.01 or bench_art == null or absf(bench_art.rotation.y) > 0.001 or bench_slats.size() != 5:
-		push_error("RUNNER_SMOKE_FAILED: parallel bench does not expose its Bluntslide grind deck")
+	var bench_art := bench_preview.get_node_or_null("BlenderGrindBench") as Node3D
+	var authored_bench := bench_art.get_node_or_null("BlenderModeledGrindBench") as Node3D if bench_art != null else null
+	var bench_meshes := authored_bench.find_children("*", "MeshInstance3D", true, false) if authored_bench != null else []
+	if str(bench_preview.get_meta("grind_style", "")) != "BLUNTSLIDE" or absf(float(bench_preview.get_meta("grind_deck_height", 0.0)) - 0.42) > 0.01 or absf(float(bench_preview.get_meta("grind_trigger_range", 0.0)) - 2.35) > 0.01 or bench_art == null or absf(bench_art.rotation.y) > 0.001 or authored_bench == null or bench_meshes.size() < 12:
+		push_error("RUNNER_SMOKE_FAILED: Blender-modeled parallel bench does not expose its Bluntslide grind deck")
 		quit(1)
 		return
 	var rail_preview := feature_preview.get_child(2) as Node3D
-	if str(rail_preview.get_meta("grind_style", "")) != "BOARDSLIDE":
-		push_error("RUNNER_SMOKE_FAILED: standard street rail does not restore Boardslide as its grind style")
+	var authored_rail := rail_preview.find_child("BlenderProcessedStreetRail", true, false) as Node3D
+	if str(rail_preview.get_meta("grind_style", "")) != "BOARDSLIDE" or authored_rail == null:
+		push_error("RUNNER_SMOKE_FAILED: Blender-processed street rail or Boardslide metadata is missing")
 		quit(1)
 		return
 	instance.set("trick_active", false)
