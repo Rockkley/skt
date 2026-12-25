@@ -1398,11 +1398,12 @@ func _build_street_details_side(parent: Node3D, side: float, theme: int) -> void
 	for lamp_index in range(2):
 		var z := -6.0 - float(lamp_index) * 22.0
 		var x: float = side * 6.8
-		if _instance_environment_asset(parent, "street_lamp", Vector3(x, 0.0, z)) == null:
-			var lamp_post := Node3D.new()
-			lamp_post.name = "StreetLamp_%s_%02d" % [str(side), lamp_index]
-			lamp_post.position = Vector3(x, 0.0, z)
-			parent.add_child(lamp_post)
+		# Preserve the stable game-scene node name around the Blender prop.
+		var lamp_post := Node3D.new()
+		lamp_post.name = "StreetLamp_%s_%02d" % [str(side), lamp_index]
+		lamp_post.position = Vector3(x, 0.0, z)
+		parent.add_child(lamp_post)
+		if _instance_environment_asset(lamp_post, "street_lamp", Vector3.ZERO) == null:
 			_cylinder(lamp_post, 0.075, 3.8, Vector3(0.0, 1.82, 0.0), metal)
 			_box(lamp_post, Vector3(0.48, 0.10, 0.18), Vector3(-side * 0.20, 3.65, 0.0), metal, Vector3(0.0, 0.0, side * 0.16))
 			_box(lamp_post, Vector3(0.34, 0.08, 0.20), Vector3(-side * 0.36, 3.55, 0.0), lamp_glow)
