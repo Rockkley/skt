@@ -216,8 +216,10 @@ def build_bench_models(output_root: Path):
         obj.parent = grind
     export_collection_as_glb(grind_parts, output_root / "grind-bench.glb")
     build_ramp_asset(output_root)
-    bpy.ops.wm.save_as_mainfile(filepath=str(output_root / "bench_models.blend"))
-    print("BLENDER_BENCH_SOURCE_SAVED", output_root / "bench_models.blend")
+    source_path = output_root.parents[2] / "artifacts" / "bench_models.blend"
+    source_path.parent.mkdir(parents=True, exist_ok=True)
+    bpy.ops.wm.save_as_mainfile(filepath=str(source_path))
+    print("BLENDER_BENCH_SOURCE_SAVED", source_path)
 
 def main():
     argv = args_after_separator()
