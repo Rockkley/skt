@@ -43,7 +43,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          "$BLENDER_BIN" --background --factory-startup \
+          "$BLENDER_BIN" --background --factory-startup --python-exit-code 1 \
             --python skate_game/art/blender/build_neon_push_assets.py \
             -- --output-root "$PWD/skate_game"
 
