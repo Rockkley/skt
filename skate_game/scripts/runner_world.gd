@@ -1983,6 +1983,10 @@ func _build_grounded_ramp_wedge(
 				deck_arrays[Mesh.ARRAY_VERTEX] = deck_vertices
 				var deck_mesh := ArrayMesh.new()
 				deck_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, deck_arrays)
+				var deck_tool := SurfaceTool.new()
+				deck_tool.create_from(deck_mesh, 0)
+				deck_tool.generate_normals()
+				deck_mesh = deck_tool.commit()
 				deck_mesh.surface_set_material(0, top_material if top_material != null else material)
 				authored_deck.mesh = deck_mesh
 				var body_arrays := authored_body.mesh.surface_get_arrays(0)
@@ -1994,6 +1998,10 @@ func _build_grounded_ramp_wedge(
 				body_arrays[Mesh.ARRAY_VERTEX] = body_vertices
 				var body_mesh := ArrayMesh.new()
 				body_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, body_arrays)
+				var body_tool := SurfaceTool.new()
+				body_tool.create_from(body_mesh, 0)
+				body_tool.generate_normals()
+				body_mesh = body_tool.commit()
 				body_mesh.surface_set_material(0, material)
 				authored_body.mesh = body_mesh
 				authored_deck.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
