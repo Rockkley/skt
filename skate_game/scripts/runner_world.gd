@@ -2040,10 +2040,20 @@ func _add_obstacle(parent: Node3D, lane: int, z: float, kind: String) -> void:
 			_box(root, Vector3(0.20, 1.82, 0.05), Vector3(-0.52, 0.95, -0.44), gold)
 			_box(root, Vector3(0.20, 1.82, 0.05), Vector3(0.52, 0.95, -0.44), gold)
 		"rail":
-			_cylinder(root, 0.065, 4.0, Vector3(0.0, 0.48, -0.10), gold, Vector3(PI * 0.5, 0.0, 0.0))
-			for support_z in [-1.8, 1.6]:
-				_cylinder(root, 0.055, 0.42, Vector3(0.0, 0.22, support_z), metal)
-				_box(root, Vector3(0.44, 0.08, 0.32), Vector3(0.0, 0.04, support_z), metal)
+			# The runtime grind target now uses the Blender-processed, licensed Kenney
+			# rail mesh. Collision and grind metadata remain owned by this obstacle root.
+			var authored_rail_scene := load("res://assets/blender/rail-low.glb") as PackedScene
+			if authored_rail_scene != null:
+				var authored_rail := authored_rail_scene.instantiate() as Node3D
+				if authored_rail != null:
+					authored_rail.name = "BlenderProcessedStreetRail"
+					authored_rail.position = Vector3(0.0, 0.07, 0.0)
+					authored_rail.scale = Vector3(1.0, 1.0, 4.0)
+					root.add_child(authored_rail)
+				else:
+					_build_fallback_rail_visual(root)
+			else:
+				_build_fallback_rail_visual(root)
 		"bin":
 			# The bin is built upright in its own local space, then laid on its side
 			# with its long axis explicitly spanning the road (world X), not travel Z.
@@ -2230,6 +2240,13 @@ func _add_obstacle(parent: Node3D, lane: int, z: float, kind: String) -> void:
 	root.set_meta("runner_previous_z", root.global_position.z)
 	obstacle_records.append({"node": root, "chunk": parent.get_parent(), "lane": record_lane, "kind": kind})
 
+
+
+func _build_fallback_rail_visual(root: Node3D) -> void:
+	_cylinder(root, 0.065, 4.0, Vector3(0.0, 0.48, -0.10), gold, Vector3(PI * 0.5, 0.0, 0.0))
+	for support_z in [-1.8, 1.6]:
+		_cylinder(root, 0.055, 0.42, Vector3(0.0, 0.22, support_z), metal)
+		_box(root, Vector3(0.44, 0.08, 0.32), Vector3(0.0, 0.04, support_z), metal)
 
 func _on_stroller_body_entered(body: Node3D, stroller: Node3D) -> void:
 	if not is_instance_valid(body) or not is_instance_valid(stroller) or body.name != "RunnerSkater":
