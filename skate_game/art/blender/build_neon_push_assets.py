@@ -349,7 +349,7 @@ def create_character():
     add_c("Hoodie | kangaroo pocket", (0, 1.12, -0.125), (0.19, 0.075, 0.018), M["hoodie_dark"], "Spine1", 0.012)
     for side in [-1, 1]:
         between("Hoodie | drawstring", (side * 0.045, 1.39, -0.112), (side * 0.050, 1.235, -0.135), 0.004, M["deck_cream"], collection)
-        add_s("Hoodie | drawstring tip", (side * 0.05, 1.228, -0.136), (0.008, 0.018, 0.008), M["deck_cream"], "Spine1", 12, 8)
+        add_s("Hoodie | drawstring tip", (side * 0.05, 1.228, -0.136), (0.008, 0.018, 0.008), M["deck_cream"], "Spine1")
     add_c("Hoodie | chest label", (0.12, 1.34, -0.126), (0.055, 0.028, 0.009), M["deck_cream"], "Spine2", 0.002)
 
     # Join deforming pieces into a single skinned draw call; material slots and weights are preserved.
