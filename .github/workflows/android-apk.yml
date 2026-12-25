@@ -111,12 +111,23 @@ jobs:
             skateboard steps structure-platform structure-wood
           )
           BASE_URL="https://raw.githubusercontent.com/lalomorales22/threejskate/main/mini-skate/Models/GLB%20format"
+          CDN_BASE_URL="https://cdn.jsdelivr.net/gh/lalomorales22/threejskate@main/mini-skate/Models/GLB%20format"
+          fetch_asset() {
+            local relative_path="$1"
+            local destination="$2"
+            if ! curl -fL --connect-timeout 20 --max-time 90 --retry 5 --retry-all-errors --retry-delay 2 "$BASE_URL/$relative_path" -o "$destination"; then
+              echo "Primary raw GitHub source failed; retrying through jsDelivr: $relative_path"
+              curl -fL --connect-timeout 20 --max-time 90 --retry 5 --retry-all-errors --retry-delay 2 "$CDN_BASE_URL/$relative_path" -o "$destination"
+            fi
+          }
           for MODEL in "${MODELS[@]}"; do
-            curl -fL --retry 3 "$BASE_URL/$MODEL.glb" -o "$MODEL_DIR/$MODEL.glb"
+            fetch_asset "$MODEL.glb" "$MODEL_DIR/$MODEL.glb"
             test "$(stat -c%s "$MODEL_DIR/$MODEL.glb")" -gt 1000
           done
-          curl -fL --retry 3 "$BASE_URL/Textures/colormap.png" -o "$MODEL_DIR/Textures/colormap.png"
-          curl -fL --retry 3 "https://raw.githubusercontent.com/lalomorales22/threejskate/main/mini-skate/License.txt" -o "$ASSET_ROOT/License.txt"
+          fetch_asset "Textures/colormap.png" "$MODEL_DIR/Textures/colormap.png"
+          if ! curl -fL --connect-timeout 20 --max-time 90 --retry 5 --retry-all-errors --retry-delay 2 "https://raw.githubusercontent.com/lalomorales22/threejskate/main/mini-skate/License.txt" -o "$ASSET_ROOT/License.txt"; then
+            curl -fL --connect-timeout 20 --max-time 90 --retry 5 --retry-all-errors --retry-delay 2 "https://cdn.jsdelivr.net/gh/lalomorales22/threejskate@main/mini-skate/License.txt" -o "$ASSET_ROOT/License.txt"
+          fi
           test "$(find "$MODEL_DIR" -maxdepth 1 -type f -name '*.glb' | wc -l)" -eq "${#MODELS[@]}"
           echo "Kenney Mini Skate GLB models downloaded: ${#MODELS[@]}"
           echo "License: CC0, original pack by Kenney"
