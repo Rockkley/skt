@@ -1745,18 +1745,32 @@ func _build_street_details_side(parent: Node3D, side: float, theme: int) -> void
 		lamp_post.name = "StreetLamp_%s_%02d" % [str(side), lamp_index]
 		lamp_post.position = Vector3(x, 0.0, z)
 		parent.add_child(lamp_post)
-		_cylinder(lamp_post, 0.075, 3.8, Vector3(0.0, 1.82, 0.0), metal)
-		_box(lamp_post, Vector3(0.48, 0.10, 0.18), Vector3(-side * 0.20, 3.65, 0.0), metal, Vector3(0.0, 0.0, side * 0.16))
-		_box(lamp_post, Vector3(0.34, 0.08, 0.20), Vector3(-side * 0.36, 3.55, 0.0), lamp_glow)
-		_cylinder(lamp_post, 0.045, 0.24, Vector3(0.0, 3.45, 0.0), gold)
+		var lamp_scene := load("res://assets/blender/street-lamp.glb") as PackedScene
+		var authored_lamp := lamp_scene.instantiate() as Node3D if lamp_scene != null else null
+		if authored_lamp != null:
+			authored_lamp.name = "BlenderStreetLamp"
+			if side < 0.0:
+				authored_lamp.rotation.y = PI
+			lamp_post.add_child(authored_lamp)
+		else:
+			_cylinder(lamp_post, 0.075, 3.8, Vector3(0.0, 1.82, 0.0), metal)
+			_box(lamp_post, Vector3(0.48, 0.10, 0.18), Vector3(-side * 0.20, 3.65, 0.0), metal, Vector3(0.0, 0.0, side * 0.16))
+			_box(lamp_post, Vector3(0.34, 0.08, 0.20), Vector3(-side * 0.36, 3.55, 0.0), lamp_glow)
+			_cylinder(lamp_post, 0.045, 0.24, Vector3(0.0, 3.45, 0.0), gold)
 		_apply_decorative_hlod(lamp_post, 128.0, 12.0)
 	var prop_z := -13.0 - float(side > 0.0) * 10.0
 	var street_fixture := Node3D.new()
 	street_fixture.name = "StreetFixture_Left" if side < 0.0 else "StreetFixture_Right"
 	street_fixture.position = Vector3(side * 7.35, 0.0, prop_z)
 	parent.add_child(street_fixture)
-	_box(street_fixture, Vector3(0.72, 0.74, 0.68), Vector3(0.0, 0.27, 0.0), metal)
-	_box(street_fixture, Vector3(0.76, 0.08, 0.72), Vector3(0.0, 0.68, 0.0), [coral, teal, gold, violet][theme])
+	var cabinet_scene := load("res://assets/blender/street-cabinet.glb") as PackedScene
+	var authored_cabinet := cabinet_scene.instantiate() as Node3D if cabinet_scene != null else null
+	if authored_cabinet != null:
+		authored_cabinet.name = "BlenderStreetCabinet"
+		street_fixture.add_child(authored_cabinet)
+	else:
+		_box(street_fixture, Vector3(0.72, 0.74, 0.68), Vector3(0.0, 0.27, 0.0), metal)
+		_box(street_fixture, Vector3(0.76, 0.08, 0.72), Vector3(0.0, 0.68, 0.0), [coral, teal, gold, violet][theme])
 	_apply_decorative_hlod(street_fixture, 112.0, 10.0)
 	var street_bench := Node3D.new()
 	street_bench.name = "StreetBench_Left" if side < 0.0 else "StreetBench_Right"
