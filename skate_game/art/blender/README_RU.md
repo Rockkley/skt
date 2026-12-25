@@ -17,7 +17,7 @@ python3 skate_game/art/blender/validate_blender_assets.py skate_game
 - assets/skateboard.glb — деку, гриптейп, графику, траки, оси, колёса и ступицы;
 - assets/kenney_mini_skate/Models/GLB format/character-skate-boy.glb — источник авторских skate-клипов с семью управляющими костями;
 - assets/animations/kinemiq/GLB/Move_get_up_from_the_ground.glb — источник восстановления с 22 костями;
-- assets/environment/*.glb — отдельные игровые пропы и препятствия.
+- assets/environment/*.glb — отдельные игровые пропы, препятствия и четыре объёмных варианта городских зданий.
 
 ## Анимации
 
