@@ -1959,6 +1959,29 @@ func _build_grounded_ramp_wedge(
 	material: Material,
 	top_material: Material = null
 ) -> MeshInstance3D:
+	var authored_scene := load("res://assets/blender/ramp-kicker.glb") as PackedScene
+	if authored_scene != null:
+		var assembly := authored_scene.instantiate() as Node3D
+		if assembly != null:
+			assembly.name = "BlenderRampAssembly"
+			assembly.scale = Vector3(width / 2.85, rise / 0.64, length / 2.80)
+			parent.add_child(assembly)
+			var authored_deck := assembly.find_child("RideDeck", true, false) as MeshInstance3D
+			var authored_body := assembly.find_child("RampWedgeBody", true, false) as MeshInstance3D
+			if authored_deck != null and authored_body != null and authored_deck.mesh != null and authored_body.mesh != null:
+				authored_deck.name = "GroundedRampWedge"
+				authored_body.name = "RampWedgeBody"
+				var deck_mesh := authored_deck.mesh.duplicate() as ArrayMesh
+				deck_mesh.surface_set_material(0, top_material if top_material != null else material)
+				authored_deck.mesh = deck_mesh
+				var body_mesh := authored_body.mesh.duplicate() as ArrayMesh
+				body_mesh.surface_set_material(0, material)
+				authored_body.mesh = body_mesh
+				authored_deck.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+				authored_body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+				authored_deck.set_meta("has_uv_mapped_deck", true)
+				return authored_deck
+			assembly.queue_free()
 	var half_width := width * 0.5
 	var half_length := length * 0.5
 	# Entry is flush with the road. The far edge rises to the kicker crown.
