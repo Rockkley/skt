@@ -69,14 +69,18 @@ clips = {animation.get("name", "") for animation in skate_animations}
 missing_clips = sorted(required_clips - clips)
 if missing_clips:
     raise RuntimeError("Skate animation GLB missing clips: " + ", ".join(missing_clips))
-if len(skate_animations) != len(required_clips):
-    raise RuntimeError(
-        "Expected exactly %d authored skate clips, found %d."
-        % (len(required_clips), len(skate_animations))
-    )
+# Blender's glTF exporter may emit an additional helper/action record. Validate
+# each required gameplay clip exactly once, without rejecting unrelated extras.
+clip_name_counts = {
+    name: sum(1 for animation in skate_animations if animation.get("name", "") == name)
+    for name in required_clips
+}
+duplicate_clips = sorted(name for name, count in clip_name_counts.items() if count > 1)
+if duplicate_clips:
+    raise RuntimeError("Duplicate required skate animation clips: " + ", ".join(duplicate_clips))
 
-# Validate actual GLTF animation channels, not just animation names. Every clip
-# must animate multiple joints of the seven-bone skate rig over a non-zero
+# Validate actual GLTF animation channels, not just animation names. Every required
+# clip must animate multiple joints of the seven-bone skate rig over a non-zero
 # time interval. This catches empty actions and clips accidentally exported
 # with only a static pose.
 skate_skins = skate_anim.get("skins", [])
@@ -98,8 +102,11 @@ if not required_source_bones.issubset(skate_joint_names):
         + ", ".join(sorted(required_source_bones - skate_joint_names))
     )
 
+validated_clips = set()
 for animation in skate_animations:
     animation_name = animation.get("name", "<unnamed>")
+    if animation_name not in required_clips:
+        continue
     channels = animation.get("channels", [])
     samplers = animation.get("samplers", [])
     animated_joints = set()
@@ -146,6 +153,13 @@ for animation in skate_animations:
             "Animation %s has insufficient animated bone channels."
             % animation_name
         )
+    validated_clips.add(animation_name)
+
+if validated_clips != required_clips:
+    raise RuntimeError(
+        "Required skate clips were not fully validated: "
+        + ", ".join(sorted(required_clips - validated_clips))
+    )
 
 recovery_clips = {animation.get("name", "") for animation in recovery.get("animations", [])}
 if "Move_get_up_from_the_ground" not in recovery_clips:
