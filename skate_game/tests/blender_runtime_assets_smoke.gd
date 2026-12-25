@@ -14,7 +14,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	for asset_name in ASSETS:
-		var path := "res://assets/blender/" + asset_name
+		var path: String = "res://assets/blender/" + str(asset_name)
 		var packed := load(path) as PackedScene
 		if packed == null:
 			_fail("Blender output did not import as PackedScene: " + asset_name)
