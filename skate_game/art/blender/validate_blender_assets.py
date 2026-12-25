@@ -59,11 +59,93 @@ missing = sorted(required_bones - bone_names)
 if missing:
     raise RuntimeError("Skater GLB missing required rig bones: " + ", ".join(missing))
 
-clips = {animation.get("name", "") for animation in skate_anim.get("animations", [])}
-required_clips = {"drive", "skate", "skate-air", "skate-grab", "skate-stand", "fall", "jump"}
+required_clips = {
+    "idle", "skate-stand", "skate", "drive", "skate-air", "skate-grab",
+    "jump", "fall", "crouch", "ollie", "kickflip", "heelflip",
+    "pop-shove-it", "boardslide",
+}
+skate_animations = skate_anim.get("animations", [])
+clips = {animation.get("name", "") for animation in skate_animations}
 missing_clips = sorted(required_clips - clips)
 if missing_clips:
     raise RuntimeError("Skate animation GLB missing clips: " + ", ".join(missing_clips))
+if len(skate_animations) != len(required_clips):
+    raise RuntimeError(
+        "Expected exactly %d authored skate clips, found %d."
+        % (len(required_clips), len(skate_animations))
+    )
+
+# Validate actual GLTF animation channels, not just animation names. Every clip
+# must animate multiple joints of the seven-bone skate rig over a non-zero
+# time interval. This catches empty actions and clips accidentally exported
+# with only a static pose.
+skate_skins = skate_anim.get("skins", [])
+if not skate_skins:
+    raise RuntimeError("Skate animation source must contain a skinned rig.")
+skate_nodes = skate_anim.get("nodes", [])
+skate_joint_indices = set(skate_skins[0].get("joints", []))
+skate_joint_names = {
+    skate_nodes[index].get("name", "")
+    for index in skate_joint_indices
+    if index < len(skate_nodes)
+}
+required_source_bones = {
+    "root", "torso", "head", "arm-left", "arm-right", "leg-left", "leg-right",
+}
+if not required_source_bones.issubset(skate_joint_names):
+    raise RuntimeError(
+        "Skate animation source rig is missing bones: "
+        + ", ".join(sorted(required_source_bones - skate_joint_names))
+    )
+
+for animation in skate_animations:
+    animation_name = animation.get("name", "<unnamed>")
+    channels = animation.get("channels", [])
+    samplers = animation.get("samplers", [])
+    animated_joints = set()
+    animated_paths = set()
+    time_intervals = []
+    for channel in channels:
+        target = channel.get("target", {})
+        node_index = target.get("node")
+        if node_index is None or node_index >= len(skate_nodes):
+            continue
+        node_name = skate_nodes[node_index].get("name", "")
+        if node_index in skate_joint_indices:
+            animated_joints.add(node_name)
+            animated_paths.add((node_name, target.get("path", "")))
+        sampler_index = channel.get("sampler")
+        if sampler_index is None or sampler_index >= len(samplers):
+            raise RuntimeError(
+                "Animation %s references a missing sampler." % animation_name
+            )
+        input_index = samplers[sampler_index].get("input")
+        accessors = skate_anim.get("accessors", [])
+        if input_index is None or input_index >= len(accessors):
+            raise RuntimeError(
+                "Animation %s has a missing time accessor." % animation_name
+            )
+        time_accessor = accessors[input_index]
+        if time_accessor.get("count", 0) < 2:
+            raise RuntimeError(
+                "Animation %s contains a single-sample track." % animation_name
+            )
+        bounds = time_accessor.get("min", []) + time_accessor.get("max", [])
+        if len(bounds) < 2 or bounds[1] <= bounds[0]:
+            raise RuntimeError(
+                "Animation %s has no non-zero time range." % animation_name
+            )
+        time_intervals.append((bounds[0], bounds[1]))
+    if len(animated_joints) < 3:
+        raise RuntimeError(
+            "Animation %s only animates %d rig joints; expected at least 3."
+            % (animation_name, len(animated_joints))
+        )
+    if len(animated_paths) < 3 or not time_intervals:
+        raise RuntimeError(
+            "Animation %s has insufficient animated bone channels."
+            % animation_name
+        )
 
 recovery_clips = {animation.get("name", "") for animation in recovery.get("animations", [])}
 if "Move_get_up_from_the_ground" not in recovery_clips:
@@ -98,6 +180,9 @@ with open(manifest_path, "r", encoding="utf-8") as stream:
     manifest = json.load(stream)
 if len(manifest.get("environment_models", [])) != len(environment):
     raise RuntimeError("Asset manifest environment model count does not match.")
+manifest_clips = set(manifest.get("skate_animation_clips", []))
+if manifest_clips != required_clips:
+    raise RuntimeError("Asset manifest skate clip list does not match exported GLB animations.")
 
 print("BLENDER_ASSET_SMOKE_OK")
 print("Hero mesh: %d meshes, %d bones" % (len(hero.get("meshes", [])), len(bone_names)))
