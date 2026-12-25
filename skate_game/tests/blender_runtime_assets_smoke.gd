@@ -6,7 +6,6 @@ const ASSETS := [
 	"obstacle-middle.glb", "structure-platform.glb", "structure-wood.glb",
 	"bowl-corner-inner.glb", "bowl-corner-outer.glb", "bowl-side.glb",
 	"street-bench.glb", "grind-bench.glb", "ramp-kicker.glb",
-	"street-bench.glb", "grind-bench.glb"
 ]
 
 func _initialize() -> void:
