@@ -433,6 +433,14 @@ func _setup_ground_getup_animation_source() -> void:
 	recovery_animation_player = players[0] as AnimationPlayer
 	recovery_animation_player.process_priority = -11
 	recovery_animation_player.stop()
+	# Recovery source is an animation-only skeleton with a tiny skinned proxy.
+	# Keep that proxy hidden so only the production character is rendered.
+	for node in source.find_children("*", "VisualInstance3D", true, false):
+		if node is VisualInstance3D:
+			var visual := node as VisualInstance3D
+			visual.visible = false
+			visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			visual.layers = 0
 	recovery_source_nodes.clear()
 	recovery_source_local_rests.clear()
 	recovery_source_parent_rests.clear()
