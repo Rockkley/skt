@@ -1981,12 +1981,13 @@ func _build_grounded_ramp_wedge(
 					deck_vertex.y *= rise / 0.64
 					deck_vertices[vertex_index] = deck_vertex
 				deck_arrays[Mesh.ARRAY_VERTEX] = deck_vertices
+				var deck_normals := PackedVector3Array()
+				var deck_normal := Vector3(0.0, 1.0, rise / maxf(length, 0.001)).normalized()
+				for vertex_index in range(deck_vertices.size()):
+					deck_normals.append(deck_normal)
+				deck_arrays[Mesh.ARRAY_NORMAL] = deck_normals
 				var deck_mesh := ArrayMesh.new()
 				deck_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, deck_arrays)
-				var deck_tool := SurfaceTool.new()
-				deck_tool.create_from(deck_mesh, 0)
-				deck_tool.generate_normals()
-				deck_mesh = deck_tool.commit()
 				deck_mesh.surface_set_material(0, top_material if top_material != null else material)
 				authored_deck.mesh = deck_mesh
 				var body_arrays := authored_body.mesh.surface_get_arrays(0)
