@@ -6,6 +6,7 @@ const ASSETS := [
 	"obstacle-middle.glb", "structure-platform.glb", "structure-wood.glb",
 	"bowl-corner-inner.glb", "bowl-corner-outer.glb", "bowl-side.glb",
 	"street-bench.glb", "grind-bench.glb", "ramp-kicker.glb",
+	"road-barrier.glb", "traffic-cone.glb",
 ]
 
 func _initialize() -> void:
@@ -43,6 +44,12 @@ func _run() -> void:
 			return
 		if asset_name == "grind-bench.glb" and (combined.size.y < 0.40 or combined.size.y > 0.85 or combined.size.z < 3.0):
 			_fail("Grind bench axes or proportions are invalid: " + str(combined.size))
+			return
+		if asset_name == "road-barrier.glb" and (combined.size.x < 1.8 or combined.size.y < 0.55 or combined.size.z < 0.45):
+			_fail("Road barrier dimensions are invalid: " + str(combined.size))
+			return
+		if asset_name == "traffic-cone.glb" and (combined.size.x < 0.45 or combined.size.y < 0.60 or combined.size.z < 0.45):
+			_fail("Traffic cone dimensions are invalid: " + str(combined.size))
 			return
 		print("BLENDER_RUNTIME_ASSET_OK ", asset_name,
 			" meshes=", mesh_count, " bounds=", combined.size)
