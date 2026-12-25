@@ -1247,6 +1247,19 @@ func _build_city_edge_side(parent: Node3D, side: float) -> void:
 	var width: float = rng.randf_range(4.20, 4.24)
 	var height: float = rng.randf_range(5.2, 9.2)
 	var building_material: StandardMaterial3D = facade_materials[theme]
+	var building_asset_names := ["urban_apartment", "urban_corner_shop", "urban_warehouse", "urban_residential"]
+	var inner_face_x: float = x - side * (width * 0.5 + 0.035)
+	parent.set_meta("building_inner_left_x" if side < 0.0 else "building_inner_right_x", inner_face_x)
+	var authored_building := _instance_environment_asset(
+		parent,
+		building_asset_names[theme],
+		Vector3(x, -0.12, -18.0),
+		Vector3.ZERO,
+		Vector3(1.0, height / 7.85, 1.0)
+	)
+	if authored_building != null:
+		_build_graffiti_tag(parent, Vector3(x - side * width * 0.22, 1.08, -2.875))
+		return
 	var building_wall := _box(parent, Vector3(width, height, 30.0), Vector3(x, height * 0.5 - 0.12, -18.0), building_material)
 	building_wall.name = "BuildingFacade_Left" if side < 0.0 else "BuildingFacade_Right"
 	# Street-facing facade: shopfront glazing, window reveals, lintels and sills.
@@ -1603,24 +1616,25 @@ func _add_obstacle(parent: Node3D, lane: int, z: float, kind: String) -> void:
 			var ramp_color: Material = [teal, coral, violet][variant]
 			match variant:
 				0:
-					_box(root, Vector3(2.85, 0.72, 2.8), Vector3(0.0, 0.34, -0.22), ramp_color, Vector3(0.28, 0.0, 0.0))
-					_box(root, Vector3(2.78, 0.08, 2.55), Vector3(0.0, 0.70, -0.42), gold, Vector3(0.28, 0.0, 0.0))
-					for side in [-1.0, 1.0]:
-						_box(root, Vector3(0.15, 0.78, 2.65), Vector3(side * 1.40, 0.33, -0.22), metal, Vector3(0.28, 0.0, 0.0))
-					_cylinder(root, 0.07, 2.52, Vector3(0.0, 0.79, -1.55), metal, Vector3(PI * 0.5, 0.0, 0.0))
+					if _instance_environment_asset(root, "quarterpipe", Vector3.ZERO) == null:
+						_box(root, Vector3(2.85, 0.72, 2.8), Vector3(0.0, 0.34, -0.22), ramp_color, Vector3(0.28, 0.0, 0.0))
+						_box(root, Vector3(2.78, 0.08, 2.55), Vector3(0.0, 0.70, -0.42), gold, Vector3(0.28, 0.0, 0.0))
+						for ramp_side in [-1.0, 1.0]:
+							_box(root, Vector3(0.15, 0.78, 2.65), Vector3(ramp_side * 1.40, 0.33, -0.22), metal, Vector3(0.28, 0.0, 0.0))
+						_cylinder(root, 0.07, 2.52, Vector3(0.0, 0.79, -1.55), metal, Vector3(PI * 0.5, 0.0, 0.0))
 				1:
-					# DIY plywood plank laid over two fallen waste bins.
-					_cylinder(root, 0.34, 0.84, Vector3(-0.48, 0.42, 0.22), metal)
-					_cylinder(root, 0.34, 0.84, Vector3(0.48, 0.42, 0.22), metal)
-					_box(root, Vector3(2.65, 0.16, 2.85), Vector3(0.0, 0.74, -0.12), brick, Vector3(0.20, 0.0, 0.0))
-					_box(root, Vector3(2.50, 0.025, 2.62), Vector3(0.0, 0.84, -0.22), gold, Vector3(0.20, 0.0, 0.0))
-					for stripe in range(6):
-						_box(root, Vector3(2.30, 0.016, 0.035), Vector3(0.0, 0.86, -1.20 + float(stripe) * 0.39), metal)
+					# Low manual pad variant, imported from the authored Blender kit.
+					if _instance_environment_asset(root, "manual_pad", Vector3.ZERO, Vector3.ZERO, Vector3(1.0, 1.0, 2.35)) == null:
+						_cylinder(root, 0.34, 0.84, Vector3(-0.48, 0.42, 0.22), metal)
+						_cylinder(root, 0.34, 0.84, Vector3(0.48, 0.42, 0.22), metal)
+						_box(root, Vector3(2.65, 0.16, 2.85), Vector3(0.0, 0.74, -0.12), brick, Vector3(0.20, 0.0, 0.0))
+						_box(root, Vector3(2.50, 0.025, 2.62), Vector3(0.0, 0.84, -0.22), gold, Vector3(0.20, 0.0, 0.0))
 				_:
-					_box(root, Vector3(2.85, 0.42, 1.85), Vector3(0.0, 0.20, -0.10), ramp_color, Vector3(0.34, 0.0, 0.0))
-					_box(root, Vector3(2.78, 0.08, 1.56), Vector3(0.0, 0.43, -0.28), gold, Vector3(0.34, 0.0, 0.0))
-					for rib_index in range(5):
-						_box(root, Vector3(2.10, 0.025, 0.035), Vector3(0.0, 0.49, -0.85 + float(rib_index) * 0.32), metal)
+					if _instance_environment_asset(root, "kicker", Vector3.ZERO, Vector3.ZERO, Vector3(1.25, 1.0, 1.65)) == null:
+						_box(root, Vector3(2.85, 0.42, 1.85), Vector3(0.0, 0.20, -0.10), ramp_color, Vector3(0.34, 0.0, 0.0))
+						_box(root, Vector3(2.78, 0.08, 1.56), Vector3(0.0, 0.43, -0.28), gold, Vector3(0.34, 0.0, 0.0))
+						for rib_index in range(5):
+							_box(root, Vector3(2.10, 0.025, 0.035), Vector3(0.0, 0.49, -0.85 + float(rib_index) * 0.32), metal)
 		"pedestrian", "rolling_stroller":
 			record_lane = -1
 			# Both props enter from one randomly selected edge and travel straight
