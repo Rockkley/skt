@@ -187,6 +187,8 @@ jobs:
             echo "ref=${GITHUB_REF}"
             echo "run_id=${GITHUB_RUN_ID}"
             echo "run_attempt=${GITHUB_RUN_ATTEMPT}"
+            echo "version=$(grep '^config/version=' skate_game/project.godot | sed 's/.*="//; s/"//')"
+            echo "version_code=$(grep '^version/code=' skate_game/export_presets.cfg | cut -d= -f2)"
             echo "apk_sha256=$(sha256sum skate_game/build/neon_push.apk | awk '{print $1}')"
           } > skate_game/build/build-info.txt
 
