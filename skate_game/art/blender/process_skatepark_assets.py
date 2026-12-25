@@ -178,21 +178,21 @@ def build_bench_models(output_root: Path):
     for index in range(5):
         x = -0.58 + index * 0.29
         material = wood if index % 2 == 0 else wood_light
-        part = add_beveled_box(f"SeatSlat_{index+1:02d}", (x, 0.505, 0.015), (0.255, 0.065, 0.43), material, 0.018)
+        part = add_beveled_box(f"SeatSlat_{index+1:02d}", (x, 0.015, 0.505), (0.255, 0.43, 0.065), material, 0.018)
         street_parts.append(part)
     for side in (-1, 1):
         x = side * 0.48
-        street_parts.append(add_beveled_box("SideFrame_Leg", (x, 0.245, 0.015), (0.065, 0.49, 0.075), frame, 0.018))
-        street_parts.append(add_beveled_box("SideFrame_Foot", (x, 0.055, 0.015), (0.12, 0.055, 0.54), frame, 0.018))
-        street_parts.append(add_beveled_box("Backrest_Post", (x, 0.725, -0.185), (0.065, 0.91, 0.07), frame, 0.016, (0.12, 0, 0)))
+        street_parts.append(add_beveled_box("SideFrame_Leg", (x, 0.015, 0.245), (0.065, 0.075, 0.49), frame, 0.018))
+        street_parts.append(add_beveled_box("SideFrame_Foot", (x, 0.015, 0.055), (0.12, 0.54, 0.055), frame, 0.018))
+        street_parts.append(add_beveled_box("Backrest_Post", (x, -0.185, 0.725), (0.065, 0.07, 0.91), frame, 0.016, (0.12, 0, 0)))
         for row in range(3):
-            street_parts.append(add_cylinder("SeatBolt", (x, 0.542, -0.12 + row * 0.13), 0.012, 0.008, bolt, 12))
+            street_parts.append(add_cylinder("SeatBolt", (x, -0.12 + row * 0.13, 0.542), 0.012, 0.008, bolt, 12))
     for row in range(3):
         z = -0.245
         y = 0.68 + row * 0.135
-        part = add_beveled_box(f"BackrestSlat_{row+1:02d}", (0.0, y, z), (1.30, 0.095, 0.055), wood if row != 1 else wood_light, 0.018)
+        part = add_beveled_box(f"BackrestSlat_{row+1:02d}", (0.0, z, y), (1.30, 0.055, 0.095), wood if row != 1 else wood_light, 0.018)
         street_parts.append(part)
-    street_parts.append(add_beveled_box("LowerCrossBrace", (0.0, 0.25, 0.015), (1.02, 0.055, 0.055), frame, 0.014))
+    street_parts.append(add_beveled_box("LowerCrossBrace", (0.0, 0.015, 0.25), (1.02, 0.055, 0.055), frame, 0.014))
     for obj in street_parts[1:]:
         obj.parent = street
     export_collection_as_glb(street_parts, output_root / "street-bench.glb")
@@ -204,14 +204,14 @@ def build_bench_models(output_root: Path):
     for index in range(7):
         z = -1.47 + index * 0.49
         material = wood if index % 2 == 0 else wood_light
-        grind_parts.append(add_beveled_box(f"GrindSeatSlat_{index+1:02d}", (0.0, 0.54, z), (0.70, 0.075, 0.43), material, 0.018))
+        grind_parts.append(add_beveled_box(f"GrindSeatSlat_{index+1:02d}", (0.0, z, 0.54), (0.70, 0.43, 0.075), material, 0.018))
     for z in (-1.30, 1.30):
         for side in (-1, 1):
-            grind_parts.append(add_beveled_box("SteelSupportLeg", (side * 0.24, 0.255, z), (0.075, 0.49, 0.075), frame, 0.018))
-        grind_parts.append(add_beveled_box("SteelFootPlate", (0.0, 0.055, z), (0.62, 0.075, 0.20), frame, 0.018))
+            grind_parts.append(add_beveled_box("SteelSupportLeg", (side * 0.24, z, 0.255), (0.075, 0.075, 0.49), frame, 0.018))
+        grind_parts.append(add_beveled_box("SteelFootPlate", (0.0, z, 0.055), (0.62, 0.20, 0.075), frame, 0.018))
     # Continuous stainless coping strips are the actual grindable edge.
     for side in (-1, 1):
-        grind_parts.append(add_beveled_box("GrindCoping", (side * 0.365, 0.585, 0.0), (0.045, 0.035, 3.36), edge, 0.012))
+        grind_parts.append(add_beveled_box("GrindCoping", (side * 0.365, 0.0, 0.585), (0.045, 3.36, 0.035), edge, 0.012))
     for obj in grind_parts[1:]:
         obj.parent = grind
     export_collection_as_glb(grind_parts, output_root / "grind-bench.glb")
