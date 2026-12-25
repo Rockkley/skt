@@ -657,8 +657,8 @@ def env_cube(root, name, loc, size, material, bevel=0.025):
     return obj
 
 
-def env_cylinder(root, name, loc, radius, depth, material, rotation=None, bevel=0.0):
-    obj = cylinder(name, Vector(root.location) + Vector(loc), radius, depth, material, rotation=rotation, bevel=bevel)
+def env_cylinder(root, name, loc, radius, depth, material, rotation=None, bevel=0.0, vertices=24):
+    obj = cylinder(name, Vector(root.location) + Vector(loc), radius, depth, material, rotation=rotation, vertices=vertices, bevel=bevel)
     parent_preserve_world(obj, root)
     return obj
 
