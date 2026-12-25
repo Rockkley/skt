@@ -1,0 +1,49 @@
+extends SceneTree
+
+const ASSETS := [
+	"rail-low.glb", "rail-high.glb", "rail-slope.glb", "rail-curve.glb",
+	"steps.glb", "half-pipe.glb", "obstacle-box.glb", "obstacle-end.glb",
+	"obstacle-middle.glb", "structure-platform.glb", "structure-wood.glb",
+	"bowl-corner-inner.glb", "bowl-corner-outer.glb", "bowl-side.glb"
+]
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+func _run() -> void:
+	for asset_name in ASSETS:
+		var path := "res://assets/blender/" + asset_name
+		var packed := load(path) as PackedScene
+		if packed == null:
+			_fail("Blender output did not import as PackedScene: " + asset_name)
+			return
+		var instance := packed.instantiate() as Node3D
+		if instance == null:
+			_fail("Blender output did not instantiate as Node3D: " + asset_name)
+			return
+		root.add_child(instance)
+		await process_frame
+		var mesh_count := instance.find_children("*", "MeshInstance3D", true, false).size()
+		var combined := AABB()
+		var has_bounds := false
+		for node in instance.find_children("*", "VisualInstance3D", true, false):
+			var visual := node as VisualInstance3D
+			var bounds := visual.transform * visual.get_aabb()
+			if has_bounds:
+				combined = combined.merge(bounds)
+			else:
+				combined = bounds
+				has_bounds = true
+		if mesh_count == 0 or not has_bounds or combined.size.length() < 0.05:
+			_fail("Blender output has no usable visible geometry: " + asset_name)
+			return
+		print("BLENDER_RUNTIME_ASSET_OK ", asset_name,
+			" meshes=", mesh_count, " bounds=", combined.size)
+		instance.queue_free()
+		await process_frame
+	print("BLENDER_RUNTIME_ASSETS_OK count=", ASSETS.size())
+	quit(0)
+
+func _fail(message: String) -> void:
+	push_error("BLENDER_RUNTIME_ASSET_FAILED: " + message)
+	quit(1)
