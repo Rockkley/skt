@@ -1658,6 +1658,19 @@ func _build_open_trash_bin(
 	bin.rotation.y = side * deg_to_rad(7.0 + float(bin_index) * 5.0)
 	parent.add_child(bin)
 
+	var blender_bin_scene := load("res://assets/blender/street-trash-bin.glb") as PackedScene
+	if blender_bin_scene != null:
+		var blender_bin := blender_bin_scene.instantiate() as Node3D
+		if blender_bin != null:
+			blender_bin.name = "BlenderOpenTrashBin"
+			bin.add_child(blender_bin)
+			for art_child in blender_bin.get_children():
+				blender_bin.remove_child(art_child)
+				bin.add_child(art_child)
+			blender_bin.queue_free()
+			bin.set_meta("blender_art_model", true)
+			return bin
+
 	# The bin lies on its side: the missing top cap becomes a clearly visible
 	# open mouth facing the approaching camera instead of a closed upright can.
 	var shell_mesh := CylinderMesh.new()
