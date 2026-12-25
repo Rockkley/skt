@@ -322,12 +322,14 @@ func _run_runner_smoke() -> void:
 	world.call("_add_obstacle", feature_preview, 1, -50.0, "bench_rail")
 	world.call("_add_obstacle", feature_preview, 1, -60.0, "rail")
 	var ramp_preview := feature_preview.get_child(0) as Node3D
+	var ramp_assembly := ramp_preview.find_child("BlenderRampAssembly", true, false) as Node3D
+	var ramp_body := ramp_preview.find_child("RampWedgeBody", true, false) as MeshInstance3D
 	var ramp_deck := ramp_preview.find_child("GroundedRampWedge", true, false) as MeshInstance3D
 	var ramp_material := ramp_deck.mesh.surface_get_material(0) as StandardMaterial3D if ramp_deck != null and ramp_deck.mesh != null else null
 	var ramp_arrays := ramp_deck.mesh.surface_get_arrays(0) if ramp_deck != null and ramp_deck.mesh != null else []
 	var ramp_uvs: PackedVector2Array = ramp_arrays[Mesh.ARRAY_TEX_UV] if not ramp_arrays.is_empty() else PackedVector2Array()
 	var ramp_indices: PackedInt32Array = ramp_arrays[Mesh.ARRAY_INDEX] if not ramp_arrays.is_empty() else PackedInt32Array()
-	if ramp_deck == null or ramp_material == null or ramp_material.albedo_texture == null or ramp_uvs.size() < 4 or ramp_indices.size() < 6 or not bool(ramp_deck.get_meta("has_uv_mapped_deck", false)):
+	if ramp_assembly == null or ramp_body == null or ramp_deck == null or ramp_material == null or ramp_material.albedo_texture == null or ramp_uvs.size() < 4 or ramp_indices.size() < 6 or not bool(ramp_deck.get_meta("has_uv_mapped_deck", false)):
 		push_error("RUNNER_SMOKE_FAILED: ramp's upper ride surface has no real texture or UVs")
 		quit(1)
 		return
