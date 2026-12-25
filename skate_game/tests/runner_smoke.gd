@@ -1688,19 +1688,20 @@ func _run_runner_smoke() -> void:
 		if is_instance_valid(old_obstacle) and old_obstacle != ramp_test_node:
 			old_obstacle.set_meta("resolved", true)
 	instance.call("_check_obstacles")
-	var ramp_wedge := ramp_test_node.get_node_or_null("GroundedRampWedge") as MeshInstance3D
+	var ramp_wedge := ramp_test_node.find_child("GroundedRampWedge", true, false) as MeshInstance3D
 	if ramp_wedge == null or ramp_wedge.mesh == null or not bool(ramp_test_node.get_meta("ramp_grounded", false)) or absf(ramp_test_node.position.y) > 0.01 or float(ramp_test_node.get_meta("approach_trigger_range", 0.0)) < 3.0:
 		push_error("RUNNER_SMOKE_FAILED: ramp wedge is missing its road-flush grounded base or early trigger")
 		quit(1)
 		return
 	var ramp_bounds := ramp_wedge.mesh.get_aabb()
-	var ramp_body := ramp_test_node.get_node_or_null("RampWedgeBody") as MeshInstance3D
+	var ramp_body := ramp_test_node.find_child("RampWedgeBody", true, false) as MeshInstance3D
 	var body_bounds := ramp_body.mesh.get_aabb() if ramp_body != null and ramp_body.mesh != null else AABB()
 	var ramp_rise := float(ramp_test_node.get_meta("ramp_rise", 0.0))
 	var ramp_deck_material := ramp_wedge.mesh.surface_get_material(0) as StandardMaterial3D
 	var ramp_deck_arrays := ramp_wedge.mesh.surface_get_arrays(0)
 	var ramp_deck_uvs: PackedVector2Array = ramp_deck_arrays[Mesh.ARRAY_TEX_UV] if not ramp_deck_arrays.is_empty() else PackedVector2Array()
-	if ramp_body == null or absf(body_bounds.position.y + 0.12) > 0.02 or absf(body_bounds.end.y - ramp_rise) > 0.02 or absf(ramp_bounds.position.y) > 0.02 or absf(ramp_bounds.end.y - ramp_rise) > 0.02 or ramp_deck_material == null or ramp_deck_material.albedo_texture == null or ramp_deck_uvs.size() < 6:
+	var ramp_deck_indices: PackedInt32Array = ramp_deck_arrays[Mesh.ARRAY_INDEX] if not ramp_deck_arrays.is_empty() else PackedInt32Array()
+	if ramp_body == null or absf(body_bounds.position.y + 0.12) > 0.02 or absf(body_bounds.end.y - ramp_rise) > 0.02 or absf(ramp_bounds.position.y) > 0.02 or absf(ramp_bounds.end.y - ramp_rise) > 0.02 or ramp_deck_material == null or ramp_deck_material.albedo_texture == null or ramp_deck_uvs.size() < 4 or ramp_deck_indices.size() < 6:
 		push_error("RUNNER_SMOKE_FAILED: ramp's textured ride deck or solid wedge body does not match its grounded profile")
 		quit(1)
 		return
