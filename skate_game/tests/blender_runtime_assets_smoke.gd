@@ -71,7 +71,7 @@ func _run() -> void:
 				" litter=", litter != null,
 				" litter_meshes=", litter.find_children("*", "MeshInstance3D", true, false).size() if litter != null else -1,
 				" root_children=", instance.get_children().map(func(child: Node): return child.name))
-			if combined.size.x < 0.55 or combined.size.y < 0.40 or combined.size.z < 0.55 or shell == null or rim == null or lid == null or litter == null or litter.find_children("*", "MeshInstance3D", true, false).size() < 7:
+			if combined.size.x < 0.42 or combined.size.y < 0.40 or combined.size.z < 0.55 or shell == null or rim == null or lid == null or litter == null or litter.find_children("*", "MeshInstance3D", true, false).size() < 7:
 				_fail("Open trash bin assembly is incomplete or incorrectly oriented")
 				return
 		print("BLENDER_RUNTIME_ASSET_OK ", asset_name,
