@@ -203,10 +203,25 @@ func _run_runner_smoke() -> void:
 	var imported_bench := bench_model.find_child("BlenderArt_bench", true, false) as Node3D if bench_model != null else null
 	var fallback_seat_slats := bench_model.find_children("BenchSeatSlat*", "MeshInstance3D", true, false).size() if bench_model != null else 0
 	var fallback_back_slats := bench_model.find_children("BenchBackSlat*", "MeshInstance3D", true, false).size() if bench_model != null else 0
-	var imported_bench_meshes := imported_bench.find_children("*", "MeshInstance3D", true, false).size() if imported_bench != null else 0
-	var has_detailed_bench := (imported_bench != null and imported_bench_meshes >= 12) or (fallback_seat_slats == 4 and fallback_back_slats == 3)
+	var imported_bench_mesh_count := 0
+	var imported_bench_vertex_count := 0
+	if imported_bench != null:
+		var imported_bench_nodes: Array[Node] = [imported_bench]
+		imported_bench_nodes.append_array(imported_bench.find_children("*", "MeshInstance3D", true, false))
+		for imported_node in imported_bench_nodes:
+			if not imported_node is MeshInstance3D:
+				continue
+			var imported_mesh_instance := imported_node as MeshInstance3D
+			if imported_mesh_instance.mesh == null:
+				continue
+			imported_bench_mesh_count += 1
+			for surface_index in range(imported_mesh_instance.mesh.get_surface_count()):
+				var surface_arrays := imported_mesh_instance.mesh.surface_get_arrays(surface_index)
+				if surface_arrays.size() > Mesh.ARRAY_VERTEX and surface_arrays[Mesh.ARRAY_VERTEX] is PackedVector3Array:
+					imported_bench_vertex_count += (surface_arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+	var has_detailed_bench := (imported_bench_mesh_count > 0 and imported_bench_vertex_count >= 200) or (fallback_seat_slats == 4 and fallback_back_slats == 3)
 	if bench_model == null or not has_detailed_bench or absf(absf(bench_model.rotation.y) - PI * 0.5) > 0.02:
-		push_error("RUNNER_SMOKE_FAILED: sidewalk bench must have a detailed Blender mesh or four-seat/three-back slat fallback and align along the street; imported_meshes=" + str(imported_bench_meshes))
+		push_error("RUNNER_SMOKE_FAILED: sidewalk bench must have >=200 Blender mesh vertices or four-seat/three-back slat fallback and align along the street; imported_meshes=" + str(imported_bench_mesh_count) + " imported_vertices=" + str(imported_bench_vertex_count))
 		quit(1)
 		return
 	var right_sidewalk_bench := (chunks[0] as Node3D).find_child("StreetBench_Right", true, false) as Node3D
