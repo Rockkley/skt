@@ -322,7 +322,7 @@ func _run_runner_smoke() -> void:
 	world.call("_add_obstacle", feature_preview, 1, -50.0, "bench_rail")
 	world.call("_add_obstacle", feature_preview, 1, -60.0, "rail")
 	var ramp_preview := feature_preview.get_child(0) as Node3D
-	var ramp_deck := ramp_preview.get_node_or_null("GroundedRampWedge") as MeshInstance3D
+	var ramp_deck := ramp_preview.find_child("GroundedRampWedge", true, false) as MeshInstance3D
 	var ramp_material := ramp_deck.mesh.surface_get_material(0) as StandardMaterial3D if ramp_deck != null and ramp_deck.mesh != null else null
 	var ramp_arrays := ramp_deck.mesh.surface_get_arrays(0) if ramp_deck != null and ramp_deck.mesh != null else []
 	var ramp_uvs: PackedVector2Array = ramp_arrays[Mesh.ARRAY_TEX_UV] if not ramp_arrays.is_empty() else PackedVector2Array()
