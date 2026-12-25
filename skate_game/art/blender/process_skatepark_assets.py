@@ -516,8 +516,8 @@ def render_contact_sheet(output_root: Path):
     from mathutils import Vector
     clear_scene()
     asset_paths = sorted(output_root.glob("*.glb"))
-    if len(asset_paths) != 21:
-        raise RuntimeError(f"Expected 21 processed GLBs, found {len(asset_paths)}")
+    if len(asset_paths) != 22:
+        raise RuntimeError(f"Expected 22 processed GLBs, found {len(asset_paths)}")
 
     scene = bpy.context.scene
     columns = 5
