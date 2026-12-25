@@ -2330,7 +2330,7 @@ func _add_static_obstacle_collision(root: Node3D, exact_mesh_shapes: bool = fals
 		# The imported low rail is a single connected GLB mesh. Add two
 		# transformed convex support colliders so the empty span below the rail
 		# stays traversable instead of becoming one oversized AABB wall.
-		if root.name == "rail" and exact_shapes.size() == 1:
+		if root.name == "Obstacle_RAIL" and exact_shapes.size() == 1:
 			for support_z in [-1.8, 1.6]:
 				var support_mesh := BoxMesh.new()
 				support_mesh.size = Vector3(0.28, 0.32, 0.30)
