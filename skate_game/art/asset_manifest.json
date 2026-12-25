@@ -110,7 +110,7 @@
   "files": [
     {
       "path": "art/NEON_PUSH_ArtSource.blend",
-      "bytes": 1740446
+      "bytes": 1377247
     },
     {
       "path": "assets/skateboarder.glb",
@@ -130,91 +130,91 @@
     },
     {
       "path": "assets/environment/quarterpipe.glb",
-      "bytes": 35516
+      "bytes": 34852
     },
     {
       "path": "assets/environment/kicker.glb",
-      "bytes": 30484
+      "bytes": 29908
     },
     {
       "path": "assets/environment/stair_set.glb",
-      "bytes": 149080
+      "bytes": 140232
     },
     {
       "path": "assets/environment/handrail.glb",
-      "bytes": 18040
+      "bytes": 17092
     },
     {
       "path": "assets/environment/manual_pad.glb",
-      "bytes": 43664
+      "bytes": 43444
     },
     {
       "path": "assets/environment/bench.glb",
-      "bytes": 164360
+      "bytes": 151368
     },
     {
       "path": "assets/environment/street_lamp.glb",
-      "bytes": 46944
+      "bytes": 46328
     },
     {
       "path": "assets/environment/bus_stop.glb",
-      "bytes": 141260
+      "bytes": 139276
     },
     {
       "path": "assets/environment/trash_can.glb",
-      "bytes": 207312
+      "bytes": 209428
     },
     {
       "path": "assets/environment/street_tree.glb",
-      "bytes": 54816
+      "bytes": 51148
     },
     {
       "path": "assets/environment/palm_tree.glb",
-      "bytes": 958064
+      "bytes": 935236
     },
     {
       "path": "assets/environment/urban_apartment.glb",
-      "bytes": 3902828
+      "bytes": 835740
     },
     {
       "path": "assets/environment/urban_corner_shop.glb",
-      "bytes": 3470756
+      "bytes": 808872
     },
     {
       "path": "assets/environment/urban_warehouse.glb",
-      "bytes": 3425640
+      "bytes": 805524
     },
     {
       "path": "assets/environment/urban_residential.glb",
-      "bytes": 3442352
+      "bytes": 805500
     },
     {
       "path": "assets/environment/shipping_container.glb",
-      "bytes": 750392
+      "bytes": 755540
     },
     {
       "path": "assets/environment/wood_pallet.glb",
-      "bytes": 95372
+      "bytes": 96180
     },
     {
       "path": "assets/environment/forklift.glb",
-      "bytes": 155600
+      "bytes": 151984
     },
     {
       "path": "assets/environment/road_guardrail.glb",
-      "bytes": 83612
+      "bytes": 82764
     },
     {
       "path": "assets/environment/wind_turbine.glb",
-      "bytes": 64972
+      "bytes": 63488
     },
     {
       "path": "assets/environment/lifeguard_tower.glb",
-      "bytes": 193496
+      "bytes": 193852
     },
     {
       "path": "assets/environment/surfboard_rack.glb",
-      "bytes": 106364
+      "bytes": 107232
     }
   ]
 }
