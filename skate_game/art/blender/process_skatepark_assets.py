@@ -482,7 +482,7 @@ def build_open_trash_bin_asset(output_root: Path):
         (0.12, 0.30, -0.16)
     )
     carton.parent = trash_group
-    carton.position = (-0.02, -0.12, 0.20)
+    carton.location = (-0.02, -0.12, 0.20)
 
     cup = add_beveled_box(
         "PaperCup", (0.04, -0.10, 0.36),
@@ -490,7 +490,7 @@ def build_open_trash_bin_asset(output_root: Path):
         (0.32, -0.24, -0.18)
     )
     cup.parent = trash_group
-    cup.position = (0.04, -0.10, 0.36)
+    cup.location = (0.04, -0.10, 0.36)
 
     # Parent all loose barrel components under a clean imported scene root.
     parts = list(set(bpy.context.scene.objects) - before)
