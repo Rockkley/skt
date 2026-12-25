@@ -225,6 +225,20 @@ func _build_collision() -> void:
 	collision_layer = 2
 	collision_mask = 1
 
+func _load_gltf_scene_runtime(asset_path: String) -> Node3D:
+	# Import source GLB in-process. The project uses runtime-authored assets and
+	# must not depend on editor-only .glb.import sidecars being present.
+	var document := GLTFDocument.new()
+	var state := GLTFState.new()
+	var error := document.append_from_file(asset_path, state)
+	if error != OK:
+		push_warning("Could not parse GLB asset %s (error %d)" % [asset_path, error])
+		return null
+	var scene := document.generate_scene(state)
+	if scene == null:
+		push_warning("Could not generate GLB scene: " + asset_path)
+	return scene
+
 func _build_board() -> void:
 	board = Node3D.new()
 	board.name = "Skateboard"
@@ -237,15 +251,13 @@ func _build_board() -> void:
 	board_spin.name = "BoardSpin"
 	board.add_child(board_spin)
 
-	var board_resource := load("res://assets/skateboard.glb")
-	if board_resource is PackedScene:
-		var imported_board := (board_resource as PackedScene).instantiate() as Node3D
-		if imported_board != null:
-			imported_board.name = "Imported textured skateboard"
-			board_spin.add_child(imported_board)
-			_normalize_board_model(imported_board)
-			_collect_wheels(imported_board)
-			return
+	var imported_board := _load_gltf_scene_runtime("res://assets/skateboard.glb")
+	if imported_board != null:
+		imported_board.name = "Blender authored skateboard"
+		board_spin.add_child(imported_board)
+		_normalize_board_model(imported_board)
+		_collect_wheels(imported_board)
+		return
 
 	var geometry := Node3D.new()
 	geometry.name = "BoardGeometry"
@@ -287,12 +299,11 @@ func _build_board() -> void:
 
 
 func _build_skater() -> void:
-	var hero_resource := load("res://assets/skateboarder.glb")
-	if hero_resource is PackedScene:
+	var imported_hero := _load_gltf_scene_runtime("res://assets/skateboarder.glb")
+	if imported_hero != null:
 		skater_visual = Node3D.new()
 		skater_visual.name = "Skater model"
 		add_child(skater_visual)
-		var imported_hero := (hero_resource as PackedScene).instantiate() as Node3D
 		if imported_hero != null:
 			imported_hero.name = "Skater character mesh"
 			imported_hero.rotation.y = PI
@@ -320,13 +331,9 @@ func _setup_authored_skate_animation_source() -> void:
 	if not is_instance_valid(skater_visual) or not is_instance_valid(hero_skeleton):
 		return
 	var source_path := "res://assets/kenney_mini_skate/Models/GLB format/character-skate-boy.glb"
-	var packed := load(source_path) as PackedScene
-	if packed == null:
-		push_warning("Authored skate animation source is not available: " + source_path)
-		return
-	var source := packed.instantiate() as Node3D
+	var source := _load_gltf_scene_runtime(source_path)
 	if source == null:
-		push_warning("Kenney skate animation scene did not instantiate as Node3D.")
+		push_warning("Blender skate animation source is not available: " + source_path)
 		return
 	source.name = "Kenney Skate Animation Source"
 	skater_visual.add_child(source)
@@ -412,13 +419,9 @@ func _setup_ground_getup_animation_source() -> void:
 	if not is_instance_valid(skater_visual) or not is_instance_valid(hero_skeleton):
 		return
 	var source_path := "res://assets/animations/kinemiq/GLB/Move_get_up_from_the_ground.glb"
-	var packed := load(source_path) as PackedScene
-	if packed == null:
-		push_warning("Ground get-up source is missing: " + source_path)
-		return
-	var source := packed.instantiate() as Node3D
+	var source := _load_gltf_scene_runtime(source_path)
 	if source == null:
-		push_warning("Ground get-up animation scene could not be instantiated.")
+		push_warning("Ground get-up source could not be imported: " + source_path)
 		return
 	# Preserve the imported child path Move_get_up_from_the_ground/Scene/...:
 	# the source AnimationPlayer uses that path relative to its AuxScene root.
