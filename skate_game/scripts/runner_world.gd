@@ -1872,25 +1872,30 @@ func _build_seated_skater(parent: Node3D, side: float, z: float) -> void:
 
 
 func _build_grind_bench(parent: Node3D, length: float) -> void:
-	# Low street bench aligned with the road direction. Its long wooden seat
-	# becomes the sliding surface; metal end frames keep the deck readable.
 	var model := Node3D.new()
-	model.name = "BluntSlideBench"
-	# Slat sequence advances along local +Z, the same direction as the road.
-	model.rotation.y = 0.0
+	model.name = "BlenderGrindBench"
 	parent.add_child(model)
+	var packed := load("res://assets/blender/grind-bench.glb") as PackedScene
+	if packed != null:
+		var authored := packed.instantiate() as Node3D
+		if authored != null:
+			authored.name = "BlenderModeledGrindBench"
+			authored.scale = Vector3(1.0, 1.0, length / 3.36)
+			model.add_child(authored)
+			parent.set_meta("bench_grind_top_height", 0.54)
+			return
+	# Keep the original mesh construction as a defensive fallback for editor use
+	# when the Blender export step has not yet been run.
 	var half_length := length * 0.5
 	for slat_index in range(5):
 		var z := -half_length + 0.36 + float(slat_index) * ((length - 0.72) / 4.0)
-		var slat := _box(model, Vector3(0.70, 0.075, 0.69), Vector3(0.0, 0.54, z), bench_wood)
-		slat.name = "GrindSeatSlat_%02d" % slat_index
+		_box(model, Vector3(0.70, 0.075, 0.69), Vector3(0.0, 0.54, z), bench_wood)
 		_box(model, Vector3(0.78, 0.035, 0.055), Vector3(0.0, 0.505, z - 0.31), metal)
 		_box(model, Vector3(0.78, 0.035, 0.055), Vector3(0.0, 0.505, z + 0.31), metal)
 	for z in [-half_length + 0.48, half_length - 0.48]:
 		for side in [-1.0, 1.0]:
 			_box(model, Vector3(0.075, 0.49, 0.075), Vector3(side * 0.24, 0.255, z), metal)
 		_box(model, Vector3(0.62, 0.075, 0.20), Vector3(0.0, 0.06, z), metal)
-	# Two continuous polished end-edge strips hint at a grindable seat lip.
 	for side in [-1.0, 1.0]:
 		_box(model, Vector3(0.045, 0.035, length - 0.18), Vector3(side * 0.365, 0.585, 0.0), gold)
 	parent.set_meta("bench_grind_top_height", 0.54)
@@ -1900,18 +1905,24 @@ func _build_bench_model(parent: Node3D, width: float, along_street: bool = false
 	model.name = "BenchModel"
 	model.rotation.y = -street_side * PI * 0.5 if along_street else 0.0
 	parent.add_child(model)
+	var packed := load("res://assets/blender/street-bench.glb") as PackedScene
+	if packed != null:
+		var authored := packed.instantiate() as Node3D
+		if authored != null:
+			authored.name = "BlenderModeledStreetBench"
+			authored.scale = Vector3(width / 1.48, 1.0, 1.0)
+			model.add_child(authored)
+			return
 	var leg_spacing := width * 0.37
 	for slat in range(4):
 		var seat_z := -0.20 + float(slat) * 0.13
-		var seat := _box(model, Vector3(width, 0.065, 0.105), Vector3(0.0, 0.47, seat_z), bench_wood)
-		seat.name = "BenchSeatSlat_%02d" % slat
+		_box(model, Vector3(width, 0.065, 0.105), Vector3(0.0, 0.47, seat_z), bench_wood)
 	for side in [-1.0, 1.0]:
 		_box(model, Vector3(0.075, 0.48, 0.075), Vector3(side * leg_spacing, 0.24, 0.02), metal)
 		_box(model, Vector3(0.075, 0.62, 0.075), Vector3(side * leg_spacing, 0.74, -0.29), metal, Vector3(-0.10, 0.0, 0.0))
 		_box(model, Vector3(0.16, 0.075, 0.58), Vector3(side * leg_spacing, 0.10, -0.02), metal)
 	for slat in range(3):
-		var back := _box(model, Vector3(width, 0.095, 0.065), Vector3(0.0, 0.68 + float(slat) * 0.15, -0.33), bench_wood)
-		back.name = "BenchBackSlat_%02d" % slat
+		_box(model, Vector3(width, 0.095, 0.065), Vector3(0.0, 0.68 + float(slat) * 0.15, -0.33), bench_wood)
 	_box(model, Vector3(width * 0.82, 0.055, 0.055), Vector3(0.0, 0.63, -0.29), metal)
 
 
