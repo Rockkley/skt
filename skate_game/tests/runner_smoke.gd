@@ -622,8 +622,10 @@ func _run_runner_smoke() -> void:
 		return
 	var sidewalk_bench := (chunks[0] as Node3D).find_child("StreetBench_Left", true, false) as Node3D
 	var bench_model := sidewalk_bench.find_child("BenchModel", true, false) as Node3D if sidewalk_bench != null else null
-	if bench_model == null or bench_model.find_children("BenchSeatSlat*", "MeshInstance3D", true, false).size() != 4 or bench_model.find_children("BenchBackSlat*", "MeshInstance3D", true, false).size() != 3 or absf(absf(bench_model.rotation.y) - PI * 0.5) > 0.02:
-		push_error("RUNNER_SMOKE_FAILED: sidewalk bench is not detailed, single-level and aligned along the street")
+	var authored_sidewalk_bench := bench_model.find_child("BlenderModeledStreetBench", true, false) as Node3D if bench_model != null else null
+	var sidewalk_bench_meshes := authored_sidewalk_bench.find_children("*", "MeshInstance3D", true, false) if authored_sidewalk_bench != null else []
+	if bench_model == null or authored_sidewalk_bench == null or sidewalk_bench_meshes.size() < 20 or absf(absf(bench_model.rotation.y) - PI * 0.5) > 0.02:
+		push_error("RUNNER_SMOKE_FAILED: Blender-modeled sidewalk bench is missing detailed geometry or street alignment")
 		quit(1)
 		return
 	var right_sidewalk_bench := (chunks[0] as Node3D).find_child("StreetBench_Right", true, false) as Node3D
