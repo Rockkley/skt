@@ -221,6 +221,59 @@ def build_bench_models(output_root: Path):
     bpy.ops.wm.save_as_mainfile(filepath=str(source_path))
     print("BLENDER_BENCH_SOURCE_SAVED", source_path)
 
+
+def build_road_barrier_asset(output_root: Path):
+    orange = make_material("Traffic barrier safety orange", (0.88, 0.16, 0.035), 0.62)
+    reflective = make_material("Barrier reflective white", (0.92, 0.94, 0.88), 0.24, 0.12)
+    rubber = make_material("Barrier recycled rubber feet", (0.045, 0.055, 0.06), 0.9)
+    steel = make_material("Barrier galvanized steel", (0.34, 0.39, 0.42), 0.32, 0.82)
+    parts = []
+    parts.append(add_beveled_box("Barrier_MainShell", (0.0, 0.0, 0.36), (2.0, 0.48, 0.62), orange, 0.065))
+    parts.append(add_beveled_box("Barrier_TopRidge", (0.0, 0.0, 0.685), (1.92, 0.40, 0.055), steel, 0.025))
+    for index in range(7):
+        x = -0.75 + index * 0.25
+        for side in (-1.0, 1.0):
+            parts.append(add_beveled_box("ReflectiveStripe", (x, side * 0.247, 0.36), (0.105, 0.025, 0.52), reflective, 0.012, (0.0, 0.20, 0.0)))
+    for side in (-1.0, 1.0):
+        parts.append(add_beveled_box("BarrierRubberFoot", (side * 0.66, 0.0, 0.055), (0.42, 0.62, 0.11), rubber, 0.035))
+        parts.append(add_beveled_box("BarrierSteelBracket", (side * 0.66, 0.0, 0.17), (0.13, 0.13, 0.24), steel, 0.02))
+    export_collection_as_glb(parts, output_root / "road-barrier.glb")
+
+def build_traffic_cone_asset(output_root: Path):
+    orange = make_material("Cone safety orange", (0.95, 0.19, 0.025), 0.55)
+    reflective = make_material("Cone reflective bands", (0.94, 0.95, 0.88), 0.22, 0.08)
+    rubber = make_material("Cone weighted rubber base", (0.045, 0.055, 0.06), 0.92)
+    parts = []
+    parts.append(add_beveled_box("ConeRubberBase", (0.0, 0.0, 0.04), (0.50, 0.50, 0.08), rubber, 0.035))
+    bpy.ops.mesh.primitive_cone_add(vertices=32, radius1=0.22, radius2=0.035, depth=0.58, location=(0.0, 0.0, 0.37))
+    cone = bpy.context.object
+    cone.name = "ConeTaperedShell"
+    cone.data.materials.append(orange)
+    bevel = cone.modifiers.new("Soft molded plastic edges", "BEVEL")
+    bevel.width = 0.008
+    bevel.segments = 2
+    bpy.context.view_layer.objects.active = cone
+    bpy.ops.object.modifier_apply(modifier=bevel.name)
+    parts.append(cone)
+    bpy.ops.mesh.primitive_torus_add(major_radius=0.165, minor_radius=0.018, major_segments=32, minor_segments=8, location=(0.0, 0.0, 0.285))
+    lower_band = bpy.context.object
+    lower_band.name = "ConeReflectiveBand_Lower"
+    lower_band.data.materials.append(reflective)
+    parts.append(lower_band)
+    bpy.ops.mesh.primitive_torus_add(major_radius=0.105, minor_radius=0.016, major_segments=32, minor_segments=8, location=(0.0, 0.0, 0.445))
+    upper_band = bpy.context.object
+    upper_band.name = "ConeReflectiveBand_Upper"
+    upper_band.data.materials.append(reflective)
+    parts.append(upper_band)
+    parts.append(add_cylinder("ConeTopCap", (0.0, 0.0, 0.665), 0.045, 0.02, orange, 20))
+    export_collection_as_glb(parts, output_root / "traffic-cone.glb")
+
+def save_blender_source(output_root: Path):
+    source_path = output_root.parents[2] / "artifacts" / "bench_models.blend"
+    source_path.parent.mkdir(parents=True, exist_ok=True)
+    bpy.ops.wm.save_as_mainfile(filepath=str(source_path))
+    print("BLENDER_SOURCE_SAVED", source_path)
+
 def main():
     argv = args_after_separator()
     if len(argv) != 2:
@@ -238,7 +291,10 @@ def main():
             raise FileNotFoundError(source)
         process_asset(source, output_root / f"{name}.glb")
     build_bench_models(output_root)
-    print(f"BLENDER_BATCH_OK assets={len(names) + 3} version={bpy.app.version_string}")
+    build_road_barrier_asset(output_root)
+    build_traffic_cone_asset(output_root)
+    save_blender_source(output_root)
+    print(f"BLENDER_BATCH_OK assets={len(names) + 5} version={bpy.app.version_string}")
 
 if __name__ == "__main__":
     main()
