@@ -312,6 +312,199 @@ def build_street_cabinet_asset(output_root: Path):
         parts.append(add_beveled_box("Cabinet_Hinge", (x, -0.372, 0.38), (0.045, 0.025, 0.12), trim, 0.01))
     export_collection_as_glb(parts, output_root / "street-cabinet.glb")
 
+
+def build_open_trash_bin_asset(output_root: Path):
+    import bmesh
+    before = set(bpy.context.scene.objects)
+    shell_mat = make_material("Galvanized steel barrel", (0.16, 0.22, 0.25), 0.47, 0.74)
+    rim_mat = make_material("Worn zinc rolled rim", (0.49, 0.55, 0.57), 0.28, 0.86)
+    band_mat = make_material("Barrel reinforcement bands", (0.10, 0.14, 0.16), 0.38, 0.78)
+    interior_mat = make_material("Dark barrel interior", (0.018, 0.027, 0.032), 0.96)
+    lid_mat = make_material("Loose barrel lid", (0.28, 0.34, 0.36), 0.46, 0.68)
+    bottle_mat = make_material("Discarded translucent blue bottle", (0.055, 0.24, 0.31), 0.22, 0.06)
+    bottle_cap_mat = make_material("Bottle cap polymer", (0.87, 0.31, 0.075), 0.42)
+    can_mat = make_material("Crushed aluminium can", (0.68, 0.72, 0.70), 0.26, 0.82)
+    paper_mat = make_material("Crumpled paper", (0.78, 0.73, 0.62), 0.98)
+    carton_mat = make_material("Weathered cardboard", (0.49, 0.32, 0.18), 0.94)
+    handle_mat = make_material("Lid handle dark steel", (0.09, 0.12, 0.13), 0.34, 0.78)
+
+    root = bpy.data.objects.new("OpenStreetTrashBin", None)
+    bpy.context.collection.objects.link(root)
+
+    bpy.ops.mesh.primitive_cylinder_add(
+        vertices=32, radius=0.22, depth=0.58,
+        location=(0.0, 0.0, 0.24),
+        rotation=(1.57079632679, 0.0, 0.0)
+    )
+    shell = bpy.context.object
+    shell.name = "BinShell"
+    bm = bmesh.new()
+    bm.from_mesh(shell.data)
+    open_cap_faces = [face for face in bm.faces if face.normal.z > 0.90]
+    if not open_cap_faces:
+        bm.free()
+        raise RuntimeError("Trash bin shell could not identify its open mouth cap")
+    bmesh.ops.delete(bm, geom=open_cap_faces, context="FACES")
+    bm.to_mesh(shell.data)
+    bm.free()
+    shell.data.materials.append(shell_mat)
+    shell_bevel = shell.modifiers.new("Rolled steel lip and edge softening", "BEVEL")
+    shell_bevel.width = 0.008
+    shell_bevel.segments = 2
+    bpy.context.view_layer.objects.active = shell
+    bpy.ops.object.modifier_apply(modifier=shell_bevel.name)
+
+    bpy.ops.mesh.primitive_cylinder_add(
+        vertices=32, radius=0.185, depth=0.012,
+        location=(0.0, 0.275, 0.24),
+        rotation=(1.57079632679, 0.0, 0.0)
+    )
+    interior = bpy.context.object
+    interior.name = "BinInterior"
+    interior.data.materials.append(interior_mat)
+
+    for name, y, major, minor in [
+        ("BinOpenRim", -0.285, 0.211, 0.021),
+        ("BinReinforcementBand_A", 0.105, 0.215, 0.010),
+        ("BinReinforcementBand_B", -0.095, 0.215, 0.010),
+    ]:
+        bpy.ops.mesh.primitive_torus_add(
+            major_radius=major, minor_radius=minor,
+            major_segments=32, minor_segments=10,
+            location=(0.0, y, 0.24),
+            rotation=(1.57079632679, 0.0, 0.0)
+        )
+        detail = bpy.context.object
+        detail.name = name
+        detail.data.materials.append(rim_mat if name == "BinOpenRim" else band_mat)
+
+    lid_group = bpy.data.objects.new("BinLid_00", None)
+    bpy.context.collection.objects.link(lid_group)
+    lid_group.location = (0.34, -0.34, 0.025)
+    bpy.ops.mesh.primitive_cylinder_add(
+        vertices=32, radius=0.235, depth=0.035,
+        location=(0.34, -0.34, 0.025)
+    )
+    lid_disk = bpy.context.object
+    lid_disk.name = "LidDisk"
+    lid_disk.data.materials.append(lid_mat)
+    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+    lid_disk.parent = lid_group
+    lid_disk.location = (0.0, 0.0, 0.0)
+    lid_bevel = lid_disk.modifiers.new("Pressed lid rolled edge", "BEVEL")
+    lid_bevel.width = 0.009
+    lid_bevel.segments = 3
+    bpy.context.view_layer.objects.active = lid_disk
+    bpy.ops.object.modifier_apply(modifier=lid_bevel.name)
+
+    lid_handle = add_beveled_box(
+        "LidHandle", (0.34, -0.34, 0.053),
+        (0.095, 0.075, 0.035), handle_mat, 0.012
+    )
+    lid_handle.parent = lid_group
+    lid_handle.location = (0.0, 0.0, 0.028)
+
+    trash_group = bpy.data.objects.new("BinTrash_00", None)
+    bpy.context.collection.objects.link(trash_group)
+    # Bottle body, shoulder, neck and cap form one recognizable discarded prop.
+    bpy.ops.mesh.primitive_cylinder_add(
+        vertices=20, radius=0.046, depth=0.145,
+        location=(-0.075, -0.145, 0.285),
+        rotation=(1.57079632679, 0.0, -0.16)
+    )
+    bottle_body = bpy.context.object
+    bottle_body.name = "DiscardedBottle_Body"
+    bottle_body.data.materials.append(bottle_mat)
+    bottle_body.parent = trash_group
+    bpy.ops.mesh.primitive_cone_add(
+        vertices=20, radius1=0.046, radius2=0.022, depth=0.045,
+        location=(-0.075, -0.145, 0.382),
+        rotation=(1.57079632679, 0.0, -0.16)
+    )
+    bottle_shoulder = bpy.context.object
+    bottle_shoulder.name = "DiscardedBottle_Shoulder"
+    bottle_shoulder.data.materials.append(bottle_mat)
+    bottle_shoulder.parent = trash_group
+    bpy.ops.mesh.primitive_cylinder_add(
+        vertices=16, radius=0.019, depth=0.045,
+        location=(-0.075, -0.145, 0.418),
+        rotation=(1.57079632679, 0.0, -0.16)
+    )
+    bottle_neck = bpy.context.object
+    bottle_neck.name = "DiscardedBottle_Neck"
+    bottle_neck.data.materials.append(bottle_mat)
+    bottle_neck.parent = trash_group
+    bpy.ops.mesh.primitive_cylinder_add(
+        vertices=16, radius=0.023, depth=0.018,
+        location=(-0.075, -0.145, 0.449),
+        rotation=(1.57079632679, 0.0, -0.16)
+    )
+    bottle_cap = bpy.context.object
+    bottle_cap.name = "DiscardedBottle_Cap"
+    bottle_cap.data.materials.append(bottle_cap_mat)
+    bottle_cap.parent = trash_group
+
+    bpy.ops.mesh.primitive_cylinder_add(
+        vertices=24, radius=0.038, depth=0.105,
+        location=(0.105, -0.095, 0.19),
+        rotation=(1.57079632679, 0.0, 0.22)
+    )
+    can = bpy.context.object
+    can.name = "DiscardedCan"
+    can.data.materials.append(can_mat)
+    can.parent = trash_group
+    bpy.ops.mesh.primitive_torus_add(
+        major_radius=0.032, minor_radius=0.004,
+        major_segments=24, minor_segments=8,
+        location=(0.105, -0.095, 0.245),
+        rotation=(1.57079632679, 0.0, 0.22)
+    )
+    can_rim = bpy.context.object
+    can_rim.name = "DiscardedCan_Rim"
+    can_rim.data.materials.append(rim_mat)
+    can_rim.parent = trash_group
+
+    bpy.ops.mesh.primitive_ico_sphere_add(
+        subdivisions=2, radius=1.0,
+        location=(0.065, -0.18, 0.315)
+    )
+    paper = bpy.context.object
+    paper.name = "CrumpledPaper"
+    paper.scale = (0.075, 0.048, 0.036)
+    paper.data.materials.append(paper_mat)
+    for poly in paper.data.polygons:
+        poly.use_smooth = True
+    paper.parent = trash_group
+
+    carton = add_beveled_box(
+        "FlattenedCarton", (-0.02, -0.12, 0.20),
+        (0.12, 0.085, 0.10), carton_mat, 0.009,
+        (0.12, 0.30, -0.16)
+    )
+    carton.parent = trash_group
+    carton.position = (-0.02, -0.12, 0.20)
+
+    cup = add_beveled_box(
+        "PaperCup", (0.04, -0.10, 0.36),
+        (0.082, 0.055, 0.04), paper_mat, 0.008,
+        (0.32, -0.24, -0.18)
+    )
+    cup.parent = trash_group
+    cup.position = (0.04, -0.10, 0.36)
+
+    # Parent all loose barrel components under a clean imported scene root.
+    parts = list(set(bpy.context.scene.objects) - before)
+    for obj in parts:
+        if obj not in (root, lid_group, trash_group) and obj.parent is None:
+            obj.parent = root
+    lid_group.parent = root
+    trash_group.parent = root
+    export_collection_as_glb(parts, output_root / "street-trash-bin.glb")
+    source_dir = output_root.parents[2] / "artifacts"
+    source_dir.mkdir(parents=True, exist_ok=True)
+    bpy.ops.wm.save_as_mainfile(filepath=str(source_dir / "street_trash_bin.blend"))
+    print("BLENDER_TRASH_BIN_OK", "parts=", len(parts))
+
 def save_blender_source(output_root: Path):
     source_path = output_root.parents[2] / "artifacts" / "bench_models.blend"
     source_path.parent.mkdir(parents=True, exist_ok=True)
@@ -447,9 +640,10 @@ def main():
     build_traffic_cone_asset(output_root)
     build_street_lamp_asset(output_root)
     build_street_cabinet_asset(output_root)
+    build_open_trash_bin_asset(output_root)
     save_blender_source(output_root)
     render_contact_sheet(output_root)
-    print(f"BLENDER_BATCH_OK assets={len(names) + 7} version={bpy.app.version_string}")
+    print(f"BLENDER_BATCH_OK assets={len(names) + 8} version={bpy.app.version_string}")
 
 if __name__ == "__main__":
     main()
