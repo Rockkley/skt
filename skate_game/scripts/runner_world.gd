@@ -1128,6 +1128,8 @@ func _add_facade_edge_decals(parent: Node3D, center_x: float, width: float, heig
 func _load_gltf_scene_runtime(asset_path: String) -> Node3D:
 	# Parse source GLB files directly instead of relying on editor-generated
 	# import sidecars. This also works in headless smoke tests and Android export.
+	if not FileAccess.file_exists(asset_path):
+		return null
 	var document := GLTFDocument.new()
 	var state := GLTFState.new()
 	var error := document.append_from_file(asset_path, state)
@@ -1272,6 +1274,15 @@ func _build_city_edge_side(parent: Node3D, side: float) -> void:
 		Vector3(1.0, height / 7.85, 1.0)
 	)
 	if authored_building != null:
+		# Retain a high-resolution material-backed wall plane behind the raised
+		# window frames; the actual volume, ledges, balconies and roof come from Blender.
+		var facade_backing := _box(
+			parent,
+			Vector3(0.025, height, 30.0),
+			Vector3(x - side * width * 0.5, height * 0.5 - 0.12, -18.0),
+			building_material
+		)
+		facade_backing.name = "BuildingFacade_Left" if side < 0.0 else "BuildingFacade_Right"
 		_build_graffiti_tag(parent, Vector3(x - side * width * 0.22, 1.08, -2.875))
 		return
 	var building_wall := _box(parent, Vector3(width, height, 30.0), Vector3(x, height * 0.5 - 0.12, -18.0), building_material)
