@@ -111,6 +111,59 @@ def export_collection_as_glb(objects, destination):
         raise RuntimeError(f"Bench model export failed: {destination}")
     print(f"BLENDER_BENCH_OK {destination.name} objects={len(objects)} bytes={destination.stat().st_size}")
 
+
+def build_ramp_asset(output_root: Path):
+    clear_scene()
+    width, length, rise = 2.85, 2.80, 0.64
+    hw, hl = width * 0.5, length * 0.5
+    # Blender Z is up. Export converts to glTF/Godot Y-up.
+    vertices = [
+        (-hw, -hl, 0.0), (hw, -hl, 0.0),
+        (-hw, hl, rise), (hw, hl, rise)
+    ]
+    mesh = bpy.data.meshes.new("KickerRideDeckMesh")
+    mesh.from_pydata(vertices, [], [(0, 1, 3), (0, 3, 2)])
+    mesh.update()
+    uv_layer = mesh.uv_layers.new(name="RideDeckUV")
+    uv_by_vertex = {0: (0.0, 0.0), 1: (1.0, 0.0), 2: (0.0, 1.0), 3: (1.0, 1.0)}
+    for polygon in mesh.polygons:
+        for loop_index in polygon.loop_indices:
+            vertex_index = mesh.loops[loop_index].vertex_index
+            uv_layer.data[loop_index].uv = uv_by_vertex[vertex_index]
+    deck = bpy.data.objects.new("RideDeck", mesh)
+    bpy.context.collection.objects.link(deck)
+    deck.data.materials.append(make_material("Ramp deck neutral", (0.72, 0.72, 0.72), 0.78))
+
+    bottom = -0.12
+    body_vertices = vertices + [
+        (-hw, -hl, bottom), (hw, -hl, bottom),
+        (-hw, hl, bottom), (hw, hl, bottom)
+    ]
+    body_faces = [
+        (0, 2, 3, 1), (0, 4, 6, 2), (1, 3, 7, 5),
+        (0, 1, 5, 4), (2, 6, 7, 3), (4, 5, 7, 6)
+    ]
+    body_mesh = bpy.data.meshes.new("KickerWedgeBodyMesh")
+    body_mesh.from_pydata(body_vertices, [], body_faces)
+    body_mesh.update()
+    body = bpy.data.objects.new("RampWedgeBody", body_mesh)
+    bpy.context.collection.objects.link(body)
+    body.data.materials.append(make_material("Ramp body neutral", (0.24, 0.25, 0.27), 0.9))
+    bpy.ops.object.select_all(action="DESELECT")
+    deck.select_set(True)
+    body.select_set(True)
+    bpy.context.view_layer.objects.active = deck
+    bpy.ops.export_scene.gltf(
+        filepath=str(output_root / "ramp-kicker.glb"), export_format="GLB",
+        use_selection=True, export_apply=True, export_yup=True,
+        export_texcoords=True, export_normals=True, export_materials="EXPORT",
+        export_cameras=False, export_lights=False
+    )
+    destination = output_root / "ramp-kicker.glb"
+    if not destination.is_file() or destination.stat().st_size < 2048:
+        raise RuntimeError("Blender ramp-kicker export failed")
+    print("BLENDER_RAMP_OK", destination, "bytes=", destination.stat().st_size)
+
 def build_bench_models(output_root: Path):
     clear_scene()
     wood = make_material("Weathered warm walnut", (0.24, 0.105, 0.045), 0.76)
@@ -163,6 +216,7 @@ def build_bench_models(output_root: Path):
     for obj in grind_parts[1:]:
         obj.parent = grind
     export_collection_as_glb(grind_parts, output_root / "grind-bench.glb")
+    build_ramp_asset(output_root)
     bpy.ops.wm.save_as_mainfile(filepath=str(output_root / "bench_models.blend"))
     print("BLENDER_BENCH_SOURCE_SAVED", output_root / "bench_models.blend")
 
@@ -183,7 +237,7 @@ def main():
             raise FileNotFoundError(source)
         process_asset(source, output_root / f"{name}.glb")
     build_bench_models(output_root)
-    print(f"BLENDER_BATCH_OK assets={len(names) + 2} version={bpy.app.version_string}")
+    print(f"BLENDER_BATCH_OK assets={len(names) + 3} version={bpy.app.version_string}")
 
 if __name__ == "__main__":
     main()
