@@ -318,6 +318,114 @@ def save_blender_source(output_root: Path):
     bpy.ops.wm.save_as_mainfile(filepath=str(source_path))
     print("BLENDER_SOURCE_SAVED", source_path)
 
+
+def render_contact_sheet(output_root: Path):
+    from mathutils import Vector
+    clear_scene()
+    asset_paths = sorted(output_root.glob("*.glb"))
+    if len(asset_paths) != 21:
+        raise RuntimeError(f"Expected 21 processed GLBs, found {len(asset_paths)}")
+
+    scene = bpy.context.scene
+    columns = 5
+    spacing = 3.8
+    center_offset = (columns - 1) * spacing * 0.5
+    for index, asset_path in enumerate(asset_paths):
+        before = set(scene.objects)
+        bpy.ops.import_scene.gltf(filepath=str(asset_path))
+        imported = [obj for obj in scene.objects if obj not in before]
+        meshes = [obj for obj in imported if obj.type == "MESH"]
+        if not meshes:
+            raise RuntimeError(f"Contact preview has no mesh objects: {asset_path.name}")
+
+        corners = []
+        for obj in meshes:
+            corners.extend(obj.matrix_world @ Vector(corner) for corner in obj.bound_box)
+        minimum = Vector((
+            min(v.x for v in corners),
+            min(v.y for v in corners),
+            min(v.z for v in corners)
+        ))
+        maximum = Vector((
+            max(v.x for v in corners),
+            max(v.y for v in corners),
+            max(v.z for v in corners)
+        ))
+        center = (minimum + maximum) * 0.5
+        dimensions = maximum - minimum
+        scale = 2.15 / max(dimensions.x, dimensions.y, dimensions.z, 0.001)
+
+        root = bpy.data.objects.new(f"Asset_{asset_path.stem}", None)
+        scene.collection.objects.link(root)
+        cell_x = (index % columns) * spacing - center_offset
+        row = index // columns
+        cell_y = (2 - row) * spacing
+        root.scale = (scale, scale, scale)
+        root.location = (
+            cell_x - center.x * scale,
+            cell_y - center.y * scale,
+            -minimum.z * scale
+        )
+        for obj in imported:
+            world_matrix = obj.matrix_world.copy()
+            obj.parent = root
+            obj.matrix_world = world_matrix
+
+        bpy.ops.object.text_add(location=(cell_x, cell_y - 1.35, 0.015))
+        label = bpy.context.object
+        label.name = f"Label_{asset_path.stem}"
+        label.data.body = asset_path.stem.replace("-", " ").upper()
+        label.data.size = 0.24
+        label.data.align_x = "CENTER"
+        label.data.extrude = 0.001
+
+    bpy.ops.mesh.primitive_plane_add(size=24.0, location=(0.0, 0.0, -0.045))
+    ground = bpy.context.object
+    ground.name = "ContactSheetGround"
+    ground_material = bpy.data.materials.new("Neutral contact sheet ground")
+    ground_material.diffuse_color = (0.075, 0.095, 0.11, 1.0)
+    ground_material.use_nodes = True
+    ground_shader = ground_material.node_tree.nodes.get("Principled BSDF")
+    ground_shader.inputs["Base Color"].default_value = (0.075, 0.095, 0.11, 1.0)
+    ground_shader.inputs["Roughness"].default_value = 0.92
+    ground.data.materials.append(ground_material)
+
+    bpy.ops.object.camera_add(location=(0.0, -26.0, 42.0))
+    camera = bpy.context.object
+    camera.name = "AssetContactSheetCamera"
+    target = Vector((0.0, 0.0, 0.3))
+    camera.rotation_euler = (target - camera.location).to_track_quat("-Z", "Y").to_euler()
+    camera.data.type = "ORTHO"
+    camera.data.ortho_scale = 23.5
+    scene.camera = camera
+
+    bpy.ops.object.light_add(type="AREA", location=(0.0, -9.0, 18.0))
+    key = bpy.context.object
+    key.data.energy = 2600
+    key.data.shape = "DISK"
+    key.data.size = 13.0
+    bpy.ops.object.light_add(type="AREA", location=(11.0, 10.0, 13.0))
+    fill = bpy.context.object
+    fill.data.energy = 1500
+    fill.data.size = 10.0
+
+    scene.render.engine = "BLENDER_EEVEE_NEXT"
+    scene.render.resolution_x = 1800
+    scene.render.resolution_y = 1500
+    scene.render.resolution_percentage = 100
+    scene.render.image_settings.file_format = "PNG"
+    scene.render.filepath = str(output_root.parents[2] / "artifacts" / "asset-contact-sheet.png")
+    scene.render.film_transparent = False
+    scene.world.color = (0.12, 0.12, 0.12)
+    artifact_dir = output_root.parents[2] / "artifacts"
+    artifact_dir.mkdir(parents=True, exist_ok=True)
+    bpy.ops.wm.save_as_mainfile(filepath=str(artifact_dir / "neon_push_art_library.blend"))
+    bpy.ops.render.render(write_still=True)
+    preview_path = Path(scene.render.filepath)
+    if not preview_path.is_file() or preview_path.stat().st_size < 50000:
+        raise RuntimeError("Blender art contact sheet was not rendered")
+    print("BLENDER_CONTACT_SHEET_OK", preview_path, "bytes=", preview_path.stat().st_size)
+
 def main():
     argv = args_after_separator()
     if len(argv) != 2:
@@ -340,6 +448,7 @@ def main():
     build_street_lamp_asset(output_root)
     build_street_cabinet_asset(output_root)
     save_blender_source(output_root)
+    render_contact_sheet(output_root)
     print(f"BLENDER_BATCH_OK assets={len(names) + 7} version={bpy.app.version_string}")
 
 if __name__ == "__main__":
