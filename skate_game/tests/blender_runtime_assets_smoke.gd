@@ -45,6 +45,9 @@ func _run() -> void:
 				if not pbr_material.normal_enabled or pbr_material.normal_texture == null or pbr_material.roughness_texture == null or not pbr_material.ao_enabled or pbr_material.ao_texture == null:
 					_fail("PBR maps are incomplete on " + asset_name + " surface " + str(surface_index))
 					return
+				if pbr_material.metallic > 0.02 and pbr_material.metallic_texture == null:
+					_fail("Metallic material has no metallic map on " + asset_name + " surface " + str(surface_index))
+					return
 		if pbr_surface_count == 0:
 			_fail("No StandardMaterial3D surfaces received PBR maps: " + asset_name)
 			return
