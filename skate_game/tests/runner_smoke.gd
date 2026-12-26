@@ -709,8 +709,8 @@ func _run_runner_smoke() -> void:
 		quit(1)
 		return
 
-	# Front and side elevation windows keep their full material/detail count while
-	# using one MultiMesh draw each and retaining the original shadow casting.
+	# Front elevation window details remain batched; long side elevations are now
+	# modeled as Blender GLB geometry with individual frames and glazing.
 	var facade_frame_batch := (chunks[0] as Node3D).find_child("FacadeWindowFrameBatch", true, false) as MultiMeshInstance3D
 	var facade_glass_batch := (chunks[0] as Node3D).find_child("FacadeWindowGlassBatch", true, false) as MultiMeshInstance3D
 	var facade_trim_batch := (chunks[0] as Node3D).find_child("FacadeWindowTrimBatch", true, false) as MultiMeshInstance3D
@@ -718,7 +718,7 @@ func _run_runner_smoke() -> void:
 		push_error("RUNNER_SMOKE_FAILED: facade window details are not batched by material")
 		quit(1)
 		return
-	if facade_frame_batch.multimesh.instance_count < 16 or facade_glass_batch.multimesh.instance_count < 16 or facade_trim_batch.multimesh.instance_count < 25:
+	if facade_frame_batch.multimesh.instance_count < 12 or facade_glass_batch.multimesh.instance_count < 9 or facade_trim_batch.multimesh.instance_count < 27:
 		push_error("RUNNER_SMOKE_FAILED: batched facade lost window frames, glass panes or trim pieces")
 		quit(1)
 		return
