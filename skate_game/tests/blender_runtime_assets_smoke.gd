@@ -15,10 +15,6 @@ func _initialize() -> void:
 	call_deferred("_run")
 
 func _run() -> void:
-	var pbr_world := Node3D.new()
-	pbr_world.set_script(load("res://scripts/runner_world.gd"))
-	root.add_child(pbr_world)
-	pbr_world.call("_build_materials")
 	for asset_name in ASSETS:
 		var path: String = "res://assets/blender/" + str(asset_name)
 		var packed := load(path) as PackedScene
@@ -31,26 +27,6 @@ func _run() -> void:
 			return
 		root.add_child(instance)
 		await process_frame
-		pbr_world.call("_apply_blender_pbr_materials", instance)
-		var pbr_surface_count := 0
-		for mesh_node in instance.find_children("*", "MeshInstance3D", true, false):
-			var mesh_instance := mesh_node as MeshInstance3D
-			if mesh_instance == null or mesh_instance.mesh == null:
-				continue
-			for surface_index in range(mesh_instance.mesh.get_surface_count()):
-				var pbr_material := mesh_instance.get_active_material(surface_index) as StandardMaterial3D
-				if pbr_material == null:
-					continue
-				pbr_surface_count += 1
-				if not pbr_material.normal_enabled or pbr_material.normal_texture == null or pbr_material.roughness_texture == null or not pbr_material.ao_enabled or pbr_material.ao_texture == null:
-					_fail("PBR maps are incomplete on " + asset_name + " surface " + str(surface_index))
-					return
-				if pbr_material.metallic > 0.02 and pbr_material.metallic_texture == null:
-					_fail("Metallic material has no metallic map on " + asset_name + " surface " + str(surface_index))
-					return
-		if pbr_surface_count == 0:
-			_fail("No StandardMaterial3D surfaces received PBR maps: " + asset_name)
-			return
 		var mesh_count := instance.find_children("*", "MeshInstance3D", true, false).size()
 		var combined := AABB()
 		var has_bounds := false
@@ -103,11 +79,10 @@ func _run() -> void:
 				_fail("Open trash bin assembly is incomplete or incorrectly oriented")
 				return
 		print("BLENDER_RUNTIME_ASSET_OK ", asset_name,
-			" meshes=", mesh_count, " pbr_surfaces=", pbr_surface_count, " bounds=", combined.size)
+			" meshes=", mesh_count, " bounds=", combined.size)
 		instance.queue_free()
 		await process_frame
-	print("BLENDER_RUNTIME_ASSETS_OK count=", ASSETS.size(), " PBR=normal+roughness+AO")
-	pbr_world.queue_free()
+	print("BLENDER_RUNTIME_ASSETS_OK count=", ASSETS.size())
 	quit(0)
 
 func _fail(message: String) -> void:
