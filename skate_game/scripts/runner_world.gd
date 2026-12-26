@@ -57,7 +57,6 @@ var skatepark_surface: StandardMaterial3D
 var tile_joint: StandardMaterial3D
 var micro_grain_texture: Texture2D
 var shared_pbr_maps: Dictionary = {}
-var imported_pbr_material_cache: Dictionary = {}
 var facade_textures: Array[Texture2D] = []
 var facade_materials: Array[StandardMaterial3D] = []
 var edge_wear_texture: Texture2D
@@ -1040,18 +1039,13 @@ func _mat(color: Color, roughness: float = 0.8, metallic_value: float = 0.0, emi
 		# Share generated tangent-space maps by roughness bucket. This gives
 		# every procedural obstacle material real per-pixel normal and
 		# roughness response without allocating a new 256px map per prop.
-		var pbr_key := roundi(roughness * 20.0) * 101 + roundi(metallic_value * 100.0)
+		var pbr_key := roundi(roughness * 20.0)
 		if shared_pbr_maps.has(pbr_key):
 			var maps: Dictionary = shared_pbr_maps[pbr_key]
 			material.normal_enabled = true
 			material.normal_texture = maps["normal"]
 			material.normal_scale = float(maps["normal_scale"])
 			material.roughness_texture = maps["roughness"]
-			material.ao_enabled = true
-			material.ao_texture = maps["ao"]
-			material.ao_light_affect = 0.32
-			if metallic_value > 0.02:
-				material.metallic_texture = maps["metallic"]
 			material.heightmap_texture = maps["height"]
 			material.heightmap_enabled = false
 		else:
@@ -1060,8 +1054,6 @@ func _mat(color: Color, roughness: float = 0.8, metallic_value: float = 0.0, emi
 				"normal": material.normal_texture,
 				"normal_scale": material.normal_scale,
 				"roughness": material.roughness_texture,
-				"ao": material.ao_texture,
-				"metallic": material.metallic_texture,
 				"height": material.heightmap_texture
 			}
 	if energy > 0.0:
@@ -1097,31 +1089,15 @@ func _apply_pbr_maps(
 			var roughness_value := clampf(roughness_base + (1.0 - luminance) * 0.09 + absf(micro), 0.35, 1.0)
 			height_image.set_pixel(px, py, Color(height_value, height_value, height_value, 1.0))
 			roughness_image.set_pixel(px, py, Color(roughness_value, roughness_value, roughness_value, 1.0))
-	var ao_image := Image.create(256, 256, false, Image.FORMAT_RGBA8)
-	var metallic_image := Image.create(256, 256, false, Image.FORMAT_RGBA8)
-	for py in range(256):
-		for px in range(256):
-			var luminance := source_image.get_pixel(px, py).get_luminance()
-			var cavity := clampf(0.88 + luminance * 0.12, 0.72, 1.0)
-			var metallic_sample := clampf(material.metallic * (0.92 + (1.0 - luminance) * 0.12), 0.0, 1.0)
-			ao_image.set_pixel(px, py, Color(cavity, cavity, cavity, 1.0))
-			metallic_image.set_pixel(px, py, Color(metallic_sample, metallic_sample, metallic_sample, 1.0))
 	var normal_image := height_image.duplicate() as Image
 	normal_image.bump_map_to_normal_map(normal_strength)
 	normal_image.generate_mipmaps(true)
 	height_image.generate_mipmaps()
 	roughness_image.generate_mipmaps()
-	ao_image.generate_mipmaps()
-	metallic_image.generate_mipmaps()
 	material.normal_enabled = true
 	material.normal_texture = ImageTexture.create_from_image(normal_image)
 	material.normal_scale = clampf(normal_strength, 0.18, 0.62)
 	material.roughness_texture = ImageTexture.create_from_image(roughness_image)
-	material.ao_enabled = true
-	material.ao_texture = ImageTexture.create_from_image(ao_image)
-	material.ao_light_affect = 0.32
-	if material.metallic > 0.02:
-		material.metallic_texture = ImageTexture.create_from_image(metallic_image)
 	material.heightmap_texture = ImageTexture.create_from_image(height_image)
 	# StandardMaterial3D ignores height mapping while triplanar UVs are active.
 	# Keep large ground slabs triplanar and flat; enable inexpensive, single-step
@@ -1138,41 +1114,6 @@ func _apply_pbr_maps(
 	material.heightmap_deep_parallax = false
 	# Do not override uv1_triplanar or uv1_scale here. Each material keeps the
 	# projection mode and texel density assigned by its surface recipe above.
-
-
-func _apply_blender_pbr_materials(root: Node) -> void:
-	if root == null or micro_grain_texture == null:
-		return
-	var mesh_nodes: Array[Node] = []
-	if root is MeshInstance3D:
-		mesh_nodes.append(root)
-	mesh_nodes.append_array(root.find_children("*", "MeshInstance3D", true, false))
-	for node in mesh_nodes:
-		var mesh_instance := node as MeshInstance3D
-		if mesh_instance == null or mesh_instance.mesh == null:
-			continue
-		for surface_index in range(mesh_instance.mesh.get_surface_count()):
-			var source_material := mesh_instance.get_active_material(surface_index) as StandardMaterial3D
-			if source_material == null:
-				continue
-			var surface_arrays: Array = mesh_instance.mesh.surface_get_arrays(surface_index)
-			var uv_values: Variant = surface_arrays[Mesh.ARRAY_TEX_UV] if surface_arrays.size() > Mesh.ARRAY_TEX_UV else null
-			var has_uv := uv_values is PackedVector2Array and not (uv_values as PackedVector2Array).is_empty()
-			var cache_key := source_material.get_instance_id() * 2 + (0 if has_uv else 1)
-			var pbr_material := imported_pbr_material_cache.get(cache_key) as StandardMaterial3D
-			if pbr_material == null:
-				pbr_material = source_material.duplicate() as StandardMaterial3D
-				if pbr_material == null:
-					continue
-				var detail_source := pbr_material.albedo_texture if pbr_material.albedo_texture != null else micro_grain_texture
-				var normal_strength := 0.42 if pbr_material.metallic > 0.35 else 0.32
-				_apply_pbr_maps(pbr_material, detail_source, pbr_material.roughness, 0.0, normal_strength, false)
-				pbr_material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-				if not has_uv:
-					pbr_material.uv1_triplanar = true
-					pbr_material.uv1_scale = Vector3(1.6, 1.6, 1.6)
-				imported_pbr_material_cache[cache_key] = pbr_material
-			mesh_instance.set_surface_override_material(surface_index, pbr_material)
 
 
 func _queue_chunk_rebuild(chunk: Node3D, challenge: float) -> void:
@@ -1567,7 +1508,6 @@ func _build_city_edge_side(parent: Node3D, side: float) -> void:
 		building_shell.position = Vector3(x, -0.12, -18.0)
 		building_shell.scale.y = height / 7.2
 		parent.add_child(building_shell)
-		_apply_blender_pbr_materials(building_shell)
 		building_wall = building_shell.find_child("BuildingShell_MasonryCore", true, false) as MeshInstance3D
 		if building_wall != null:
 			building_wall.name = "BuildingFacade_Left" if side < 0.0 else "BuildingFacade_Right"
@@ -1745,7 +1685,6 @@ func _build_open_trash_bin(
 					bin.add_child(art_child)
 					art_child.global_transform = preserved_transform
 			blender_bin.queue_free()
-			_apply_blender_pbr_materials(bin)
 			bin.set_meta("blender_art_model", true)
 			return bin
 
@@ -1843,7 +1782,6 @@ func _build_street_details_side(parent: Node3D, side: float, theme: int) -> void
 			if side < 0.0:
 				authored_lamp.rotation.y = PI
 			lamp_post.add_child(authored_lamp)
-			_apply_blender_pbr_materials(authored_lamp)
 		else:
 			_cylinder(lamp_post, 0.075, 3.8, Vector3(0.0, 1.82, 0.0), metal)
 			_box(lamp_post, Vector3(0.48, 0.10, 0.18), Vector3(-side * 0.20, 3.65, 0.0), metal, Vector3(0.0, 0.0, side * 0.16))
@@ -1860,7 +1798,6 @@ func _build_street_details_side(parent: Node3D, side: float, theme: int) -> void
 	if authored_cabinet != null:
 		authored_cabinet.name = "BlenderStreetCabinet"
 		street_fixture.add_child(authored_cabinet)
-		_apply_blender_pbr_materials(authored_cabinet)
 	else:
 		_box(street_fixture, Vector3(0.72, 0.74, 0.68), Vector3(0.0, 0.27, 0.0), metal)
 		_box(street_fixture, Vector3(0.76, 0.08, 0.72), Vector3(0.0, 0.68, 0.0), [coral, teal, gold, violet][theme])
@@ -1989,7 +1926,6 @@ func _build_grind_bench(parent: Node3D, length: float) -> void:
 			authored.name = "BlenderModeledGrindBench"
 			authored.scale = Vector3(1.0, 1.0, length / 3.36)
 			model.add_child(authored)
-			_apply_blender_pbr_materials(authored)
 			parent.set_meta("bench_grind_top_height", 0.54)
 			return
 	# Keep the original mesh construction as a defensive fallback for editor use
@@ -2020,7 +1956,6 @@ func _build_bench_model(parent: Node3D, width: float, along_street: bool = false
 			authored.name = "BlenderModeledStreetBench"
 			authored.scale = Vector3(width / 1.48, 1.0, 1.0)
 			model.add_child(authored)
-			_apply_blender_pbr_materials(authored)
 			return
 	var leg_spacing := width * 0.37
 	for slat in range(4):
@@ -2075,7 +2010,6 @@ func _build_grounded_ramp_wedge(
 			assembly.name = "BlenderRampAssembly"
 			assembly.scale = Vector3(width / 2.85, 1.0, length / 2.80)
 			parent.add_child(assembly)
-			_apply_blender_pbr_materials(assembly)
 			var authored_deck := assembly.find_child("RideDeck", true, false) as MeshInstance3D
 			var authored_body := assembly.find_child("RampWedgeBody", true, false) as MeshInstance3D
 			if authored_deck != null and authored_body != null and authored_deck.mesh != null and authored_body.mesh != null:
@@ -2208,7 +2142,6 @@ func _add_obstacle(parent: Node3D, lane: int, z: float, kind: String) -> void:
 				if authored_barrier != null:
 					authored_barrier.name = "BlenderRoadBarrier"
 					root.add_child(authored_barrier)
-					_apply_blender_pbr_materials(authored_barrier)
 				else:
 					_build_fallback_road_barrier(root)
 			else:
@@ -2217,7 +2150,6 @@ func _add_obstacle(parent: Node3D, lane: int, z: float, kind: String) -> void:
 				if authored_jump_box != null:
 					authored_jump_box.name = "BlenderJumpBox"
 					root.add_child(authored_jump_box)
-					_apply_blender_pbr_materials(authored_jump_box)
 					_fit_authored_model_to_size(authored_jump_box, Vector3(2.0, 0.68, 0.48))
 				else:
 					_box(root, Vector3(2.0, 0.68, 0.48), Vector3(0.0, 0.34, 0.0), gold)
@@ -2240,7 +2172,6 @@ func _add_obstacle(parent: Node3D, lane: int, z: float, kind: String) -> void:
 					authored_rail.position = Vector3(0.0, 0.07, 0.0)
 					authored_rail.scale = Vector3(1.0, 1.0, 4.0)
 					root.add_child(authored_rail)
-					_apply_blender_pbr_materials(authored_rail)
 				else:
 					_build_fallback_rail_visual(root)
 			else:
@@ -2293,7 +2224,6 @@ func _add_obstacle(parent: Node3D, lane: int, z: float, kind: String) -> void:
 			if authored_cone != null:
 				authored_cone.name = "BlenderTrafficCone"
 				root.add_child(authored_cone)
-				_apply_blender_pbr_materials(authored_cone)
 			else:
 				var cone_mesh := CylinderMesh.new()
 				cone_mesh.top_radius = 0.035
