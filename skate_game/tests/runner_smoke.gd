@@ -388,6 +388,12 @@ func _run_runner_smoke() -> void:
 		push_error("RUNNER_SMOKE_FAILED: street buildings are missing dimensional roof, parapet and service geometry")
 		quit(1)
 		return
+	var authored_building := first_chunk_content.find_child("BlenderBuildingShell", true, false) as Node3D if first_chunk_content != null else null
+	var authored_building_facade := authored_building.find_child("BuildingFacade_Left", true, false) as MeshInstance3D if authored_building != null else null
+	if authored_building == null or authored_building_facade == null or authored_building_facade.mesh == null or authored_building.scale.y < 0.70:
+		push_error("RUNNER_SMOKE_FAILED: city building is not using the Blender-authored facade shell")
+		quit(1)
+		return
 	var surface_detail_root := first_chunk_content.get_node_or_null("RoadSurfaceDetails") as Node3D if first_chunk_content != null else null
 	var road_joint_batch := surface_detail_root.get_node_or_null("RoadJointBatch") as MultiMeshInstance3D if surface_detail_root != null else null
 	var remaining_seam_meshes := surface_detail_root.find_children("*", "MeshInstance3D", true, false).size() if surface_detail_root != null else 999
