@@ -1505,7 +1505,7 @@ func _build_city_edge_side(parent: Node3D, side: float) -> void:
 	var building_wall: MeshInstance3D
 	if building_shell != null:
 		building_shell.name = "BlenderBuildingShell"
-		building_shell.position = Vector3(x, height * 0.5 - 0.12, -18.0)
+		building_shell.position = Vector3(x, -0.12, -18.0)
 		building_shell.scale.y = height / 7.2
 		parent.add_child(building_shell)
 		building_wall = building_shell.find_child("BuildingShell_MasonryCore", true, false) as MeshInstance3D
