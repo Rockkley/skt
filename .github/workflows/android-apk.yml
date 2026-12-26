@@ -2,15 +2,18 @@ name: Build Android APK
 
 on:
   push:
-    branches: ["feature/**"]
+    branches: ["feature/**", "art/**"]
     paths:
       - "skate_game/**"
       - ".github/workflows/android-apk.yml"
   workflow_dispatch:
 
-# Source and level changes always run the full parse, gameplay smoke tests and APK export.
-# The artifact is built from the exact main-branch commit being validated.
-# Keep APK export and all smoke tests on every main-branch workflow revision.
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+# Every feature/art branch build is tied to its exact checked-out commit.
+# APK artifacts include build provenance; never infer version or source branch from a filename.
 permissions:
   contents: write
 
@@ -108,19 +111,48 @@ jobs:
             skateboard steps structure-platform structure-wood
           )
           BASE_URL="https://raw.githubusercontent.com/lalomorales22/threejskate/main/mini-skate/Models/GLB%20format"
+          CDN_BASE_URL="https://cdn.jsdelivr.net/gh/lalomorales22/threejskate@main/mini-skate/Models/GLB%20format"
+          fetch_asset() {
+            local relative_path="$1"
+            local destination="$2"
+            if ! curl -fL --connect-timeout 20 --max-time 90 --retry 5 --retry-all-errors --retry-delay 2 "$BASE_URL/$relative_path" -o "$destination"; then
+              echo "Primary raw GitHub source failed; retrying through jsDelivr: $relative_path"
+              curl -fL --connect-timeout 20 --max-time 90 --retry 5 --retry-all-errors --retry-delay 2 "$CDN_BASE_URL/$relative_path" -o "$destination"
+            fi
+          }
           for MODEL in "${MODELS[@]}"; do
-            curl -fL --retry 3 "$BASE_URL/$MODEL.glb" -o "$MODEL_DIR/$MODEL.glb"
+            fetch_asset "$MODEL.glb" "$MODEL_DIR/$MODEL.glb"
             test "$(stat -c%s "$MODEL_DIR/$MODEL.glb")" -gt 1000
           done
-          curl -fL --retry 3 "$BASE_URL/Textures/colormap.png" -o "$MODEL_DIR/Textures/colormap.png"
-          curl -fL --retry 3 "https://raw.githubusercontent.com/lalomorales22/threejskate/main/mini-skate/License.txt" -o "$ASSET_ROOT/License.txt"
+          fetch_asset "Textures/colormap.png" "$MODEL_DIR/Textures/colormap.png"
+          if ! curl -fL --connect-timeout 20 --max-time 90 --retry 5 --retry-all-errors --retry-delay 2 "https://raw.githubusercontent.com/lalomorales22/threejskate/main/mini-skate/License.txt" -o "$ASSET_ROOT/License.txt"; then
+            curl -fL --connect-timeout 20 --max-time 90 --retry 5 --retry-all-errors --retry-delay 2 "https://cdn.jsdelivr.net/gh/lalomorales22/threejskate@main/mini-skate/License.txt" -o "$ASSET_ROOT/License.txt"
+          fi
           test "$(find "$MODEL_DIR" -maxdepth 1 -type f -name '*.glb' | wc -l)" -eq "${#MODELS[@]}"
           echo "Kenney Mini Skate GLB models downloaded: ${#MODELS[@]}"
           echo "License: CC0, original pack by Kenney"
 
+      - name: Install Blender for production GLB processing
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y blender python3-numpy
+          export PYTHONPATH="/usr/lib/python3/dist-packages:${PYTHONPATH:-}"
+          blender --background --python-expr "import bpy, numpy; print('BLENDER_VERSION=' + bpy.app.version_string); print('NUMPY_VERSION=' + numpy.__version__)"
+
+      - name: Process skatepark models in Blender
+        run: |
+          set -euo pipefail
+          PYTHONPATH="/usr/lib/python3/dist-packages:${PYTHONPATH:-}" blender --background --python skate_game/art/blender/process_skatepark_assets.py -- \
+            "skate_game/assets/kenney_mini_skate/Models/GLB format" \
+            "skate_game/assets/blender"
+          test "$(find skate_game/assets/blender -maxdepth 1 -type f -name '*.glb' | wc -l)" -eq 23
+
       - name: Import and validate project
         run: |
           "$GODOT_BIN" --headless --editor --path skate_game --quit --import
+
+      - name: Smoke-test Blender-processed runtime models
+        run: timeout 45s "$GODOT_BIN" --headless --path skate_game --script res://tests/blender_runtime_assets_smoke.gd
 
       - name: Parse gameplay scripts before scene tests
         run: timeout 30s "$GODOT_BIN" --headless --path skate_game --script res://tests/script_parse_smoke.gd
@@ -133,6 +165,9 @@ jobs:
 
       - name: Inspect imported skater rig and animation clips
         run: timeout 30s "$GODOT_BIN" --headless --path skate_game --script res://tests/inspect_skater_asset.gd
+
+      - name: Enforce production skater asset contract
+        run: timeout 30s "$GODOT_BIN" --headless --path skate_game --script res://tests/production_art_contract.gd
 
       - name: Inspect imported CC0 humanoid animation library
         run: timeout 60s "$GODOT_BIN" --headless --path skate_game --script res://tests/inspect_animation_library.gd
@@ -158,12 +193,36 @@ jobs:
           "$GODOT_BIN" --headless --path skate_game --export-debug "Android" build/neon_push.apk
           test -s skate_game/build/neon_push.apk
           ls -lh skate_game/build/neon_push.apk
+          {
+            echo "commit=${GITHUB_SHA}"
+            echo "ref=${GITHUB_REF}"
+            echo "run_id=${GITHUB_RUN_ID}"
+            echo "run_attempt=${GITHUB_RUN_ATTEMPT}"
+            echo "version=$(grep '^config/version=' skate_game/project.godot | sed 's/.*="//; s/"//')"
+            echo "version_code=$(grep '^version/code=' skate_game/export_presets.cfg | cut -d= -f2)"
+            echo "apk_sha256=$(sha256sum skate_game/build/neon_push.apk | awk '{print $1}')"
+          } > skate_game/build/build-info.txt
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: neon-push-apk
-          path: skate_game/build/neon_push.apk
+          path: |
+            skate_game/build/neon_push.apk
+            skate_game/build/build-info.txt
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload Blender source and processed models
+        uses: actions/upload-artifact@v4
+        with:
+          name: neon-push-blender-art
+          path: |
+            skate_game/assets/blender/
+            skate_game/art/blender/
+            skate_game/assets/kenney_mini_skate/License.txt
+            skate_game/assets/kenney_mini_skate/Models/GLB format/
+            artifacts/
           if-no-files-found: error
           retention-days: 30
 

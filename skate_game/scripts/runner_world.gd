@@ -1500,8 +1500,21 @@ func _build_city_edge_side(parent: Node3D, side: float) -> void:
 	var width: float = rng.randf_range(4.20, 4.24)
 	var height: float = rng.randf_range(5.2, 9.2)
 	var building_material: StandardMaterial3D = facade_materials[theme]
-	var building_wall := _box(parent, Vector3(width, height, 30.0), Vector3(x, height * 0.5 - 0.12, -18.0), building_material)
-	building_wall.name = "BuildingFacade_Left" if side < 0.0 else "BuildingFacade_Right"
+	var building_scene := load("res://assets/blender/building-shell.glb") as PackedScene
+	var building_shell := building_scene.instantiate() as Node3D if building_scene != null else null
+	var building_wall: MeshInstance3D
+	if building_shell != null:
+		building_shell.name = "BlenderBuildingShell"
+		building_shell.position = Vector3(x, -0.12, -18.0)
+		building_shell.scale.y = height / 7.2
+		parent.add_child(building_shell)
+		building_wall = building_shell.find_child("BuildingShell_MasonryCore", true, false) as MeshInstance3D
+		if building_wall != null:
+			building_wall.name = "BuildingFacade_Left" if side < 0.0 else "BuildingFacade_Right"
+			building_wall.material_override = building_material
+	else:
+		building_wall = _box(parent, Vector3(width, height, 30.0), Vector3(x, height * 0.5 - 0.12, -18.0), building_material)
+		building_wall.name = "BuildingFacade_Left" if side < 0.0 else "BuildingFacade_Right"
 	_build_building_roof_volume(parent, x, width, height, side, theme)
 	# Street-facing facade: shopfront glazing, window reveals, lintels and sills.
 	# Accumulate the repeated boxes by material, then submit only three draw batches.
@@ -1523,13 +1536,7 @@ func _build_city_edge_side(parent: Node3D, side: float) -> void:
 	var inner_face_x: float = x - side * (width * 0.5 + 0.035)
 	parent.set_meta("building_inner_left_x" if side < 0.0 else "building_inner_right_x", inner_face_x)
 	var shop_door_z := -9.0 if side < 0.0 else -29.0
-	for side_window in range(4):
-		var window_z := -5.0 - float(side_window) * 7.0
-		for floor_index in range(2):
-			var window_y := 1.45 + float(floor_index) * 2.3
-			window_frame_transforms.append(_make_box_transform(Vector3(0.055, 0.82, 0.94), Vector3(inner_face_x, window_y, window_z)))
-			window_glass_transforms.append(_make_box_transform(Vector3(0.035, 0.68, 0.78), Vector3(inner_face_x - side * 0.035, window_y, window_z)))
-			window_trim_transforms.append(_make_box_transform(Vector3(0.07, 0.07, 1.02), Vector3(inner_face_x - side * 0.05, window_y - 0.44, window_z)))
+	# Long street-facing windows are part of the Blender building-shell GLB.
 	var facade_detail_bounds := AABB(
 		Vector3(x - width * 1.1, -0.4, -33.0),
 		Vector3(width * 2.2, height + 1.0, 34.0)
@@ -1658,6 +1665,29 @@ func _build_open_trash_bin(
 	bin.rotation.y = side * deg_to_rad(7.0 + float(bin_index) * 5.0)
 	parent.add_child(bin)
 
+	var blender_bin_scene := load("res://assets/blender/street-trash-bin.glb") as PackedScene
+	if blender_bin_scene != null:
+		var blender_bin := blender_bin_scene.instantiate() as Node3D
+		if blender_bin != null:
+			blender_bin.name = "BlenderOpenTrashBin"
+			bin.add_child(blender_bin)
+			for imported_root in blender_bin.get_children():
+				# The GLB scene has an Empty assembly wrapper. Flatten only that
+				# wrapper into the already-positioned game bin while preserving the
+				# imported parts' world transforms and nested lid/litter assemblies.
+				for art_child in imported_root.get_children():
+					var preserved_transform: Transform3D = art_child.global_transform
+					imported_root.remove_child(art_child)
+					if art_child.name == "BinLid_00":
+						art_child.name = "BinLid_%02d" % bin_index
+					elif art_child.name == "BinTrash_00":
+						art_child.name = "BinTrash_%02d" % bin_index
+					bin.add_child(art_child)
+					art_child.global_transform = preserved_transform
+			blender_bin.queue_free()
+			bin.set_meta("blender_art_model", true)
+			return bin
+
 	# The bin lies on its side: the missing top cap becomes a clearly visible
 	# open mouth facing the approaching camera instead of a closed upright can.
 	var shell_mesh := CylinderMesh.new()
@@ -1745,18 +1775,32 @@ func _build_street_details_side(parent: Node3D, side: float, theme: int) -> void
 		lamp_post.name = "StreetLamp_%s_%02d" % [str(side), lamp_index]
 		lamp_post.position = Vector3(x, 0.0, z)
 		parent.add_child(lamp_post)
-		_cylinder(lamp_post, 0.075, 3.8, Vector3(0.0, 1.82, 0.0), metal)
-		_box(lamp_post, Vector3(0.48, 0.10, 0.18), Vector3(-side * 0.20, 3.65, 0.0), metal, Vector3(0.0, 0.0, side * 0.16))
-		_box(lamp_post, Vector3(0.34, 0.08, 0.20), Vector3(-side * 0.36, 3.55, 0.0), lamp_glow)
-		_cylinder(lamp_post, 0.045, 0.24, Vector3(0.0, 3.45, 0.0), gold)
+		var lamp_scene := load("res://assets/blender/street-lamp.glb") as PackedScene
+		var authored_lamp := lamp_scene.instantiate() as Node3D if lamp_scene != null else null
+		if authored_lamp != null:
+			authored_lamp.name = "BlenderStreetLamp"
+			if side < 0.0:
+				authored_lamp.rotation.y = PI
+			lamp_post.add_child(authored_lamp)
+		else:
+			_cylinder(lamp_post, 0.075, 3.8, Vector3(0.0, 1.82, 0.0), metal)
+			_box(lamp_post, Vector3(0.48, 0.10, 0.18), Vector3(-side * 0.20, 3.65, 0.0), metal, Vector3(0.0, 0.0, side * 0.16))
+			_box(lamp_post, Vector3(0.34, 0.08, 0.20), Vector3(-side * 0.36, 3.55, 0.0), lamp_glow)
+			_cylinder(lamp_post, 0.045, 0.24, Vector3(0.0, 3.45, 0.0), gold)
 		_apply_decorative_hlod(lamp_post, 128.0, 12.0)
 	var prop_z := -13.0 - float(side > 0.0) * 10.0
 	var street_fixture := Node3D.new()
 	street_fixture.name = "StreetFixture_Left" if side < 0.0 else "StreetFixture_Right"
 	street_fixture.position = Vector3(side * 7.35, 0.0, prop_z)
 	parent.add_child(street_fixture)
-	_box(street_fixture, Vector3(0.72, 0.74, 0.68), Vector3(0.0, 0.27, 0.0), metal)
-	_box(street_fixture, Vector3(0.76, 0.08, 0.72), Vector3(0.0, 0.68, 0.0), [coral, teal, gold, violet][theme])
+	var cabinet_scene := load("res://assets/blender/street-cabinet.glb") as PackedScene
+	var authored_cabinet := cabinet_scene.instantiate() as Node3D if cabinet_scene != null else null
+	if authored_cabinet != null:
+		authored_cabinet.name = "BlenderStreetCabinet"
+		street_fixture.add_child(authored_cabinet)
+	else:
+		_box(street_fixture, Vector3(0.72, 0.74, 0.68), Vector3(0.0, 0.27, 0.0), metal)
+		_box(street_fixture, Vector3(0.76, 0.08, 0.72), Vector3(0.0, 0.68, 0.0), [coral, teal, gold, violet][theme])
 	_apply_decorative_hlod(street_fixture, 112.0, 10.0)
 	var street_bench := Node3D.new()
 	street_bench.name = "StreetBench_Left" if side < 0.0 else "StreetBench_Right"
@@ -1872,25 +1916,30 @@ func _build_seated_skater(parent: Node3D, side: float, z: float) -> void:
 
 
 func _build_grind_bench(parent: Node3D, length: float) -> void:
-	# Low street bench aligned with the road direction. Its long wooden seat
-	# becomes the sliding surface; metal end frames keep the deck readable.
 	var model := Node3D.new()
-	model.name = "BluntSlideBench"
-	# Slat sequence advances along local +Z, the same direction as the road.
-	model.rotation.y = 0.0
+	model.name = "BlenderGrindBench"
 	parent.add_child(model)
+	var packed := load("res://assets/blender/grind-bench.glb") as PackedScene
+	if packed != null:
+		var authored := packed.instantiate() as Node3D
+		if authored != null:
+			authored.name = "BlenderModeledGrindBench"
+			authored.scale = Vector3(1.0, 1.0, length / 3.36)
+			model.add_child(authored)
+			parent.set_meta("bench_grind_top_height", 0.54)
+			return
+	# Keep the original mesh construction as a defensive fallback for editor use
+	# when the Blender export step has not yet been run.
 	var half_length := length * 0.5
 	for slat_index in range(5):
 		var z := -half_length + 0.36 + float(slat_index) * ((length - 0.72) / 4.0)
-		var slat := _box(model, Vector3(0.70, 0.075, 0.69), Vector3(0.0, 0.54, z), bench_wood)
-		slat.name = "GrindSeatSlat_%02d" % slat_index
+		_box(model, Vector3(0.70, 0.075, 0.69), Vector3(0.0, 0.54, z), bench_wood)
 		_box(model, Vector3(0.78, 0.035, 0.055), Vector3(0.0, 0.505, z - 0.31), metal)
 		_box(model, Vector3(0.78, 0.035, 0.055), Vector3(0.0, 0.505, z + 0.31), metal)
 	for z in [-half_length + 0.48, half_length - 0.48]:
 		for side in [-1.0, 1.0]:
 			_box(model, Vector3(0.075, 0.49, 0.075), Vector3(side * 0.24, 0.255, z), metal)
 		_box(model, Vector3(0.62, 0.075, 0.20), Vector3(0.0, 0.06, z), metal)
-	# Two continuous polished end-edge strips hint at a grindable seat lip.
 	for side in [-1.0, 1.0]:
 		_box(model, Vector3(0.045, 0.035, length - 0.18), Vector3(side * 0.365, 0.585, 0.0), gold)
 	parent.set_meta("bench_grind_top_height", 0.54)
@@ -1900,18 +1949,24 @@ func _build_bench_model(parent: Node3D, width: float, along_street: bool = false
 	model.name = "BenchModel"
 	model.rotation.y = -street_side * PI * 0.5 if along_street else 0.0
 	parent.add_child(model)
+	var packed := load("res://assets/blender/street-bench.glb") as PackedScene
+	if packed != null:
+		var authored := packed.instantiate() as Node3D
+		if authored != null:
+			authored.name = "BlenderModeledStreetBench"
+			authored.scale = Vector3(width / 1.48, 1.0, 1.0)
+			model.add_child(authored)
+			return
 	var leg_spacing := width * 0.37
 	for slat in range(4):
 		var seat_z := -0.20 + float(slat) * 0.13
-		var seat := _box(model, Vector3(width, 0.065, 0.105), Vector3(0.0, 0.47, seat_z), bench_wood)
-		seat.name = "BenchSeatSlat_%02d" % slat
+		_box(model, Vector3(width, 0.065, 0.105), Vector3(0.0, 0.47, seat_z), bench_wood)
 	for side in [-1.0, 1.0]:
 		_box(model, Vector3(0.075, 0.48, 0.075), Vector3(side * leg_spacing, 0.24, 0.02), metal)
 		_box(model, Vector3(0.075, 0.62, 0.075), Vector3(side * leg_spacing, 0.74, -0.29), metal, Vector3(-0.10, 0.0, 0.0))
 		_box(model, Vector3(0.16, 0.075, 0.58), Vector3(side * leg_spacing, 0.10, -0.02), metal)
 	for slat in range(3):
-		var back := _box(model, Vector3(width, 0.095, 0.065), Vector3(0.0, 0.68 + float(slat) * 0.15, -0.33), bench_wood)
-		back.name = "BenchBackSlat_%02d" % slat
+		_box(model, Vector3(width, 0.095, 0.065), Vector3(0.0, 0.68 + float(slat) * 0.15, -0.33), bench_wood)
 	_box(model, Vector3(width * 0.82, 0.055, 0.055), Vector3(0.0, 0.63, -0.29), metal)
 
 
@@ -1948,6 +2003,57 @@ func _build_grounded_ramp_wedge(
 	material: Material,
 	top_material: Material = null
 ) -> MeshInstance3D:
+	var authored_scene := load("res://assets/blender/ramp-kicker.glb") as PackedScene
+	if authored_scene != null:
+		var assembly := authored_scene.instantiate() as Node3D
+		if assembly != null:
+			assembly.name = "BlenderRampAssembly"
+			assembly.scale = Vector3(width / 2.85, 1.0, length / 2.80)
+			parent.add_child(assembly)
+			var authored_deck := assembly.find_child("RideDeck", true, false) as MeshInstance3D
+			var authored_body := assembly.find_child("RampWedgeBody", true, false) as MeshInstance3D
+			if authored_deck != null and authored_body != null and authored_deck.mesh != null and authored_body.mesh != null:
+				authored_deck.name = "GroundedRampWedge"
+				authored_body.name = "RampWedgeBody"
+				# Keep the road entry at y=0 and the underside at y=-0.12 for
+				# every ramp variant. Scale the ride deck and wedge top separately
+				# instead of scaling the whole assembly through the road plane.
+				var deck_arrays := authored_deck.mesh.surface_get_arrays(0)
+				var deck_vertices: PackedVector3Array = deck_arrays[Mesh.ARRAY_VERTEX]
+				for vertex_index in range(deck_vertices.size()):
+					var deck_vertex := deck_vertices[vertex_index]
+					deck_vertex.y *= rise / 0.64
+					deck_vertices[vertex_index] = deck_vertex
+				deck_arrays[Mesh.ARRAY_VERTEX] = deck_vertices
+				var deck_normals := PackedVector3Array()
+				var deck_normal := Vector3(0.0, 1.0, rise / maxf(length, 0.001)).normalized()
+				for vertex_index in range(deck_vertices.size()):
+					deck_normals.append(deck_normal)
+				deck_arrays[Mesh.ARRAY_NORMAL] = deck_normals
+				var deck_mesh := ArrayMesh.new()
+				deck_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, deck_arrays)
+				deck_mesh.surface_set_material(0, top_material if top_material != null else material)
+				authored_deck.mesh = deck_mesh
+				var body_arrays := authored_body.mesh.surface_get_arrays(0)
+				var body_vertices: PackedVector3Array = body_arrays[Mesh.ARRAY_VERTEX]
+				for vertex_index in range(body_vertices.size()):
+					var body_vertex := body_vertices[vertex_index]
+					body_vertex.y = -0.12 if body_vertex.y < -0.06 else body_vertex.y * rise / 0.64
+					body_vertices[vertex_index] = body_vertex
+				body_arrays[Mesh.ARRAY_VERTEX] = body_vertices
+				var body_mesh := ArrayMesh.new()
+				body_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, body_arrays)
+				var body_tool := SurfaceTool.new()
+				body_tool.create_from(body_mesh, 0)
+				body_tool.generate_normals()
+				body_mesh = body_tool.commit()
+				body_mesh.surface_set_material(0, material)
+				authored_body.mesh = body_mesh
+				authored_deck.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+				authored_body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+				authored_deck.set_meta("has_uv_mapped_deck", true)
+				return authored_deck
+			assembly.queue_free()
 	var half_width := width * 0.5
 	var half_length := length * 0.5
 	# Entry is flush with the road. The far edge rises to the kicker crown.
@@ -2030,20 +2136,46 @@ func _add_obstacle(parent: Node3D, lane: int, z: float, kind: String) -> void:
 	var record_lane := lane
 	match kind:
 		"jump", "barrier":
-			_box(root, Vector3(2.0, 0.68, 0.48), Vector3(0.0, 0.34, 0.0), coral if kind == "barrier" else gold)
-			_box(root, Vector3(2.12, 0.10, 0.56), Vector3(0.0, 0.72, 0.0), metal)
-			for stripe in range(6):
-				_box(root, Vector3(0.12, 0.70, 0.52), Vector3(-0.84 + float(stripe) * 0.34, 0.35, -0.015), gold if stripe % 2 == 0 else coral, Vector3(0.0, 0.0, 0.18))
+			if kind == "barrier":
+				var barrier_scene := load("res://assets/blender/road-barrier.glb") as PackedScene
+				var authored_barrier := barrier_scene.instantiate() as Node3D if barrier_scene != null else null
+				if authored_barrier != null:
+					authored_barrier.name = "BlenderRoadBarrier"
+					root.add_child(authored_barrier)
+				else:
+					_build_fallback_road_barrier(root)
+			else:
+				var jump_box_scene := load("res://assets/blender/obstacle-middle.glb") as PackedScene
+				var authored_jump_box := jump_box_scene.instantiate() as Node3D if jump_box_scene != null else null
+				if authored_jump_box != null:
+					authored_jump_box.name = "BlenderJumpBox"
+					root.add_child(authored_jump_box)
+					_fit_authored_model_to_size(authored_jump_box, Vector3(2.0, 0.68, 0.48))
+				else:
+					_box(root, Vector3(2.0, 0.68, 0.48), Vector3(0.0, 0.34, 0.0), gold)
+				_box(root, Vector3(2.12, 0.10, 0.56), Vector3(0.0, 0.72, 0.0), metal)
+				for stripe in range(6):
+					_box(root, Vector3(0.12, 0.70, 0.52), Vector3(-0.84 + float(stripe) * 0.34, 0.35, -0.015), gold if stripe % 2 == 0 else coral, Vector3(0.0, 0.0, 0.18))
 		"wall":
 			_box(root, Vector3(2.18, 1.88, 0.82), Vector3(0.0, 0.94, 0.0), brick)
 			_box(root, Vector3(2.28, 0.18, 0.90), Vector3(0.0, 1.92, 0.0), metal)
 			_box(root, Vector3(0.20, 1.82, 0.05), Vector3(-0.52, 0.95, -0.44), gold)
 			_box(root, Vector3(0.20, 1.82, 0.05), Vector3(0.52, 0.95, -0.44), gold)
 		"rail":
-			_cylinder(root, 0.065, 4.0, Vector3(0.0, 0.48, -0.10), gold, Vector3(PI * 0.5, 0.0, 0.0))
-			for support_z in [-1.8, 1.6]:
-				_cylinder(root, 0.055, 0.42, Vector3(0.0, 0.22, support_z), metal)
-				_box(root, Vector3(0.44, 0.08, 0.32), Vector3(0.0, 0.04, support_z), metal)
+			# The runtime grind target now uses the Blender-processed, licensed Kenney
+			# rail mesh. Collision and grind metadata remain owned by this obstacle root.
+			var authored_rail_scene := load("res://assets/blender/rail-low.glb") as PackedScene
+			if authored_rail_scene != null:
+				var authored_rail := authored_rail_scene.instantiate() as Node3D
+				if authored_rail != null:
+					authored_rail.name = "BlenderProcessedStreetRail"
+					authored_rail.position = Vector3(0.0, 0.07, 0.0)
+					authored_rail.scale = Vector3(1.0, 1.0, 4.0)
+					root.add_child(authored_rail)
+				else:
+					_build_fallback_rail_visual(root)
+			else:
+				_build_fallback_rail_visual(root)
 		"bin":
 			# The bin is built upright in its own local space, then laid on its side
 			# with its long axis explicitly spanning the road (world X), not travel Z.
@@ -2087,13 +2219,19 @@ func _add_obstacle(parent: Node3D, lane: int, z: float, kind: String) -> void:
 						fruit.height = piece_size * 0.62
 						_mesh(root, fruit, teal if rng.randf() < 0.5 else coral, piece_position)
 		"cone":
-			var cone_mesh := CylinderMesh.new()
-			cone_mesh.top_radius = 0.035
-			cone_mesh.bottom_radius = 0.24
-			cone_mesh.height = 0.62
-			cone_mesh.radial_segments = 20
-			_mesh(root, cone_mesh, coral, Vector3(0.0, 0.31, 0.0))
-			_box(root, Vector3(0.50, 0.055, 0.50), Vector3(0.0, 0.035, 0.0), metal)
+			var cone_scene := load("res://assets/blender/traffic-cone.glb") as PackedScene
+			var authored_cone := cone_scene.instantiate() as Node3D if cone_scene != null else null
+			if authored_cone != null:
+				authored_cone.name = "BlenderTrafficCone"
+				root.add_child(authored_cone)
+			else:
+				var cone_mesh := CylinderMesh.new()
+				cone_mesh.top_radius = 0.035
+				cone_mesh.bottom_radius = 0.24
+				cone_mesh.height = 0.62
+				cone_mesh.radial_segments = 20
+				_mesh(root, cone_mesh, coral, Vector3(0.0, 0.31, 0.0))
+				_box(root, Vector3(0.50, 0.055, 0.50), Vector3(0.0, 0.035, 0.0), metal)
 		"debris":
 			for piece in range(5):
 				var size := rng.randf_range(0.18, 0.42)
@@ -2231,6 +2369,46 @@ func _add_obstacle(parent: Node3D, lane: int, z: float, kind: String) -> void:
 	obstacle_records.append({"node": root, "chunk": parent.get_parent(), "lane": record_lane, "kind": kind})
 
 
+
+
+func _fit_authored_model_to_size(model: Node3D, target_size: Vector3) -> bool:
+	var combined := AABB()
+	var has_bounds := false
+	for node in model.find_children("*", "VisualInstance3D", true, false):
+		var visual := node as VisualInstance3D
+		var bounds := visual.transform * visual.get_aabb()
+		if has_bounds:
+			combined = combined.merge(bounds)
+		else:
+			combined = bounds
+			has_bounds = true
+	if not has_bounds or combined.size.x <= 0.001 or combined.size.y <= 0.001 or combined.size.z <= 0.001:
+		return false
+	var fit_scale := Vector3(
+		target_size.x / combined.size.x,
+		target_size.y / combined.size.y,
+		target_size.z / combined.size.z
+	)
+	model.scale = fit_scale
+	model.position = Vector3(
+		-combined.position.x * fit_scale.x - target_size.x * 0.5,
+		-combined.position.y * fit_scale.y,
+		-combined.position.z * fit_scale.z - target_size.z * 0.5
+	)
+	return true
+
+func _build_fallback_road_barrier(root: Node3D) -> void:
+	_box(root, Vector3(2.0, 0.68, 0.62), Vector3(0.0, 0.34, 0.0), coral)
+	_box(root, Vector3(2.12, 0.10, 0.70), Vector3(0.0, 0.72, 0.0), metal)
+	for stripe in range(7):
+		_box(root, Vector3(0.12, 0.60, 0.035), Vector3(-0.75 + float(stripe) * 0.25, 0.35, -0.325), _mat(Color.WHITE, 0.35), Vector3(0.0, 0.0, 0.20))
+
+func _build_fallback_rail_visual(root: Node3D) -> void:
+	_cylinder(root, 0.065, 4.0, Vector3(0.0, 0.48, -0.10), gold, Vector3(PI * 0.5, 0.0, 0.0))
+	for support_z in [-1.8, 1.6]:
+		_cylinder(root, 0.055, 0.42, Vector3(0.0, 0.22, support_z), metal)
+		_box(root, Vector3(0.44, 0.08, 0.32), Vector3(0.0, 0.04, support_z), metal)
+
 func _on_stroller_body_entered(body: Node3D, stroller: Node3D) -> void:
 	if not is_instance_valid(body) or not is_instance_valid(stroller) or body.name != "RunnerSkater":
 		return
@@ -2276,6 +2454,20 @@ func _add_static_obstacle_collision(root: Node3D, exact_mesh_shapes: bool = fals
 				"transform": root_inverse * mesh_instance.global_transform,
 				"source": mesh_instance.name
 			})
+		# The imported low rail is a single connected GLB mesh. Add two
+		# transformed convex support colliders so the empty span below the rail
+		# stays traversable instead of becoming one oversized AABB wall.
+		if root.name == "Obstacle_RAIL" and exact_shapes.size() == 1:
+			for support_z in [-1.8, 1.6]:
+				var support_mesh := BoxMesh.new()
+				support_mesh.size = Vector3(0.28, 0.32, 0.30)
+				var support_shape := support_mesh.create_convex_shape()
+				if support_shape != null:
+					exact_shapes.append({
+						"shape": support_shape,
+						"transform": Transform3D(Basis.IDENTITY, Vector3(0.0, 0.16, support_z)),
+						"source": "rail_support"
+					})
 		if exact_shapes.size() >= 2:
 			var exact_body := StaticBody3D.new()
 			exact_body.name = "VisualBoundsCollision"

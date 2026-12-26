@@ -322,11 +322,14 @@ func _run_runner_smoke() -> void:
 	world.call("_add_obstacle", feature_preview, 1, -50.0, "bench_rail")
 	world.call("_add_obstacle", feature_preview, 1, -60.0, "rail")
 	var ramp_preview := feature_preview.get_child(0) as Node3D
-	var ramp_deck := ramp_preview.get_node_or_null("GroundedRampWedge") as MeshInstance3D
+	var ramp_assembly := ramp_preview.find_child("BlenderRampAssembly", true, false) as Node3D
+	var blender_ramp_body := ramp_preview.find_child("RampWedgeBody", true, false) as MeshInstance3D
+	var ramp_deck := ramp_preview.find_child("GroundedRampWedge", true, false) as MeshInstance3D
 	var ramp_material := ramp_deck.mesh.surface_get_material(0) as StandardMaterial3D if ramp_deck != null and ramp_deck.mesh != null else null
 	var ramp_arrays := ramp_deck.mesh.surface_get_arrays(0) if ramp_deck != null and ramp_deck.mesh != null else []
 	var ramp_uvs: PackedVector2Array = ramp_arrays[Mesh.ARRAY_TEX_UV] if not ramp_arrays.is_empty() else PackedVector2Array()
-	if ramp_deck == null or ramp_material == null or ramp_material.albedo_texture == null or ramp_uvs.size() < 6 or not bool(ramp_deck.get_meta("has_uv_mapped_deck", false)):
+	var ramp_indices: PackedInt32Array = ramp_arrays[Mesh.ARRAY_INDEX] if not ramp_arrays.is_empty() else PackedInt32Array()
+	if ramp_assembly == null or blender_ramp_body == null or ramp_deck == null or ramp_material == null or ramp_material.albedo_texture == null or ramp_uvs.size() < 4 or ramp_indices.size() < 6 or not bool(ramp_deck.get_meta("has_uv_mapped_deck", false)):
 		push_error("RUNNER_SMOKE_FAILED: ramp's upper ride surface has no real texture or UVs")
 		quit(1)
 		return
@@ -334,15 +337,17 @@ func _run_runner_smoke() -> void:
 	# The new low bench runs parallel to the road and is registered as a
 	# dedicated Bluntslide grind target rather than a generic collision.
 	var bench_preview := feature_preview.get_child(1) as Node3D
-	var bench_art := bench_preview.get_node_or_null("BluntSlideBench") as Node3D
-	var bench_slats := bench_art.find_children("GrindSeatSlat_*", "MeshInstance3D", true, false) if bench_art != null else []
-	if str(bench_preview.get_meta("grind_style", "")) != "BLUNTSLIDE" or absf(float(bench_preview.get_meta("grind_deck_height", 0.0)) - 0.42) > 0.01 or absf(float(bench_preview.get_meta("grind_trigger_range", 0.0)) - 2.35) > 0.01 or bench_art == null or absf(bench_art.rotation.y) > 0.001 or bench_slats.size() != 5:
-		push_error("RUNNER_SMOKE_FAILED: parallel bench does not expose its Bluntslide grind deck")
+	var bench_art := bench_preview.get_node_or_null("BlenderGrindBench") as Node3D
+	var authored_bench := bench_art.get_node_or_null("BlenderModeledGrindBench") as Node3D if bench_art != null else null
+	var bench_meshes := authored_bench.find_children("*", "MeshInstance3D", true, false) if authored_bench != null else []
+	if str(bench_preview.get_meta("grind_style", "")) != "BLUNTSLIDE" or absf(float(bench_preview.get_meta("grind_deck_height", 0.0)) - 0.42) > 0.01 or absf(float(bench_preview.get_meta("grind_trigger_range", 0.0)) - 2.35) > 0.01 or bench_art == null or absf(bench_art.rotation.y) > 0.001 or authored_bench == null or bench_meshes.size() < 12:
+		push_error("RUNNER_SMOKE_FAILED: Blender-modeled parallel bench does not expose its Bluntslide grind deck")
 		quit(1)
 		return
 	var rail_preview := feature_preview.get_child(2) as Node3D
-	if str(rail_preview.get_meta("grind_style", "")) != "BOARDSLIDE":
-		push_error("RUNNER_SMOKE_FAILED: standard street rail does not restore Boardslide as its grind style")
+	var authored_rail := rail_preview.find_child("BlenderProcessedStreetRail", true, false) as Node3D
+	if str(rail_preview.get_meta("grind_style", "")) != "BOARDSLIDE" or authored_rail == null:
+		push_error("RUNNER_SMOKE_FAILED: Blender-processed street rail or Boardslide metadata is missing")
 		quit(1)
 		return
 	instance.set("trick_active", false)
@@ -383,6 +388,13 @@ func _run_runner_smoke() -> void:
 		push_error("RUNNER_SMOKE_FAILED: street buildings are missing dimensional roof, parapet and service geometry")
 		quit(1)
 		return
+	var authored_building := first_chunk_content.find_child("BlenderBuildingShell", true, false) as Node3D if first_chunk_content != null else null
+	var authored_building_facade := authored_building.find_child("BuildingFacade_Left", true, false) as MeshInstance3D if authored_building != null else null
+	var authored_building_mesh_count := authored_building.find_children("*", "MeshInstance3D", true, false).size() if authored_building != null else 0
+	if authored_building == null or authored_building_facade == null or authored_building_facade.mesh == null or authored_building_mesh_count < 80 or authored_building.scale.y < 0.70:
+		push_error("RUNNER_SMOKE_FAILED: city building is not using the Blender-authored facade shell")
+		quit(1)
+		return
 	var surface_detail_root := first_chunk_content.get_node_or_null("RoadSurfaceDetails") as Node3D if first_chunk_content != null else null
 	var road_joint_batch := surface_detail_root.get_node_or_null("RoadJointBatch") as MultiMeshInstance3D if surface_detail_root != null else null
 	var remaining_seam_meshes := surface_detail_root.find_children("*", "MeshInstance3D", true, false).size() if surface_detail_root != null else 999
@@ -398,20 +410,27 @@ func _run_runner_smoke() -> void:
 	var bench_hlod := first_chunk_content.find_child("StreetBench_Left", true, false) as Node3D
 	var bins_hlod := first_chunk_content.find_child("StreetBins_-1*", true, false) as Node3D
 	var litter_hlod := first_chunk_content.find_child("StreetLitter_-1*", true, false) as Node3D
+	var authored_street_bench := bench_hlod.find_child("BlenderModeledStreetBench", true, false) as Node3D if bench_hlod != null else null
+	var authored_lamp := lamp_hlod.find_child("BlenderStreetLamp", true, false) as Node3D if lamp_hlod != null else null
+	var authored_fixture := fixture_hlod.find_child("BlenderStreetCabinet", true, false) as Node3D if fixture_hlod != null else null
 	var trash_bin_00 := bins_hlod.get_node_or_null("TrashBin_00") as Node3D if bins_hlod != null else null
 	var trash_bin_01 := bins_hlod.get_node_or_null("TrashBin_01") as Node3D if bins_hlod != null else null
 	for bin_index in range(2):
 		var bin_root := trash_bin_00 if bin_index == 0 else trash_bin_01
 		var shell_node := bin_root.get_node_or_null("BinShell") as MeshInstance3D if bin_root != null else null
-		var shell_mesh := shell_node.mesh as CylinderMesh if shell_node != null else null
+		var shell_mesh := shell_node.mesh as ArrayMesh if shell_node != null else null
+		var shell_bounds := shell_node.get_aabb() if shell_node != null and shell_node.mesh != null else AABB()
+		var rim_node := bin_root.get_node_or_null("BinOpenRim") as MeshInstance3D if bin_root != null else null
 		var lid_node := bin_root.get_node_or_null("BinLid_%02d" % bin_index) as Node3D if bin_root != null else null
 		var lid_disk := lid_node.get_node_or_null("LidDisk") as MeshInstance3D if lid_node != null else null
 		var trash_node := bin_root.get_node_or_null("BinTrash_%02d" % bin_index) as Node3D if bin_root != null else null
-		if shell_mesh == null or shell_mesh.cap_top or not shell_mesh.cap_bottom or absf(absf(shell_node.rotation.x) - PI * 0.5) > 0.01 or lid_disk == null or lid_node.position.length() < 0.30 or trash_node == null or trash_node.find_children("*", "MeshInstance3D", true, false).size() < 4:
-			push_error("RUNNER_SMOKE_FAILED: trash bin %d is not lying open with a detached lid and varied visible rubbish" % bin_index)
+		var shell_long_axis := maxf(shell_bounds.size.x, maxf(shell_bounds.size.y, shell_bounds.size.z))
+		var shell_diameter := minf(shell_bounds.size.x, minf(shell_bounds.size.y, shell_bounds.size.z))
+		if bin_root == null or not bool(bin_root.get_meta("blender_art_model", false)) or shell_mesh == null or shell_mesh.get_surface_count() == 0 or shell_long_axis < 0.55 or shell_diameter < 0.40 or rim_node == null or lid_disk == null or lid_disk.mesh == null or lid_node.position.length() < 0.30 or trash_node == null or trash_node.find_children("*", "MeshInstance3D", true, false).size() < 7:
+			push_error("RUNNER_SMOKE_FAILED: Blender trash bin %d is missing its open shell, rolled rim, detached lid or modeled rubbish" % bin_index)
 			quit(1)
 			return
-	if not _has_expected_decorative_hlod(lamp_hlod, 128.0, 4) or not _has_expected_decorative_hlod(fixture_hlod, 112.0, 2) or not _has_expected_decorative_hlod(bench_hlod, 116.0, 10) or not _has_expected_decorative_hlod(bins_hlod, 96.0, 2) or not _has_expected_decorative_hlod(litter_hlod, 88.0, 1):
+	if authored_street_bench == null or authored_lamp == null or authored_lamp.find_children("*", "MeshInstance3D", true, false).size() < 8 or authored_fixture == null or authored_fixture.find_children("*", "MeshInstance3D", true, false).size() < 10 or not _has_expected_decorative_hlod(lamp_hlod, 128.0, 4) or not _has_expected_decorative_hlod(fixture_hlod, 112.0, 2) or not _has_expected_decorative_hlod(bench_hlod, 116.0, 10) or not _has_expected_decorative_hlod(bins_hlod, 96.0, 2) or not _has_expected_decorative_hlod(litter_hlod, 88.0, 1):
 		push_error("RUNNER_SMOKE_FAILED: decorative street HLOD groups are missing, inconsistent or include gameplay collision objects")
 		quit(1)
 		return
@@ -616,8 +635,10 @@ func _run_runner_smoke() -> void:
 		return
 	var sidewalk_bench := (chunks[0] as Node3D).find_child("StreetBench_Left", true, false) as Node3D
 	var bench_model := sidewalk_bench.find_child("BenchModel", true, false) as Node3D if sidewalk_bench != null else null
-	if bench_model == null or bench_model.find_children("BenchSeatSlat*", "MeshInstance3D", true, false).size() != 4 or bench_model.find_children("BenchBackSlat*", "MeshInstance3D", true, false).size() != 3 or absf(absf(bench_model.rotation.y) - PI * 0.5) > 0.02:
-		push_error("RUNNER_SMOKE_FAILED: sidewalk bench is not detailed, single-level and aligned along the street")
+	var authored_sidewalk_bench := bench_model.find_child("BlenderModeledStreetBench", true, false) as Node3D if bench_model != null else null
+	var sidewalk_bench_meshes := authored_sidewalk_bench.find_children("*", "MeshInstance3D", true, false) if authored_sidewalk_bench != null else []
+	if bench_model == null or authored_sidewalk_bench == null or sidewalk_bench_meshes.size() < 20 or absf(absf(bench_model.rotation.y) - PI * 0.5) > 0.02:
+		push_error("RUNNER_SMOKE_FAILED: Blender-modeled sidewalk bench is missing detailed geometry or street alignment")
 		quit(1)
 		return
 	var right_sidewalk_bench := (chunks[0] as Node3D).find_child("StreetBench_Right", true, false) as Node3D
@@ -638,15 +659,15 @@ func _run_runner_smoke() -> void:
 		push_error("RUNNER_SMOKE_FAILED: left facade, sidewalk or bench geometry is missing")
 		quit(1)
 		return
-	var facade_box := left_facade.mesh as BoxMesh
+	var facade_bounds := left_facade.get_aabb()
 	var sidewalk_box := left_sidewalk.mesh as BoxMesh
-	var sidewalk_outer_edge := absf(left_sidewalk.position.x) + sidewalk_box.size.x * 0.5
-	var facade_inner_edge := absf(left_facade.position.x) - facade_box.size.x * 0.5
+	var sidewalk_outer_edge := absf(left_sidewalk.global_position.x) + left_sidewalk.global_basis.get_scale().x * sidewalk_box.size.x * 0.5
+	var facade_inner_edge := absf(left_facade.global_position.x) - left_facade.global_basis.get_scale().x * facade_bounds.size.x * 0.5
 	if facade_inner_edge < sidewalk_outer_edge - 0.04:
 		push_error("RUNNER_SMOKE_FAILED: left building wall overlaps the sidewalk surface")
 		quit(1)
 		return
-	if absf((facade_inner_edge - absf(sidewalk_bench.position.x)) - 0.33) > 0.06 or absf(sidewalk_bench.position.x) + 0.20 > sidewalk_outer_edge:
+	if absf((facade_inner_edge - absf(sidewalk_bench.global_position.x)) - 0.33) > 0.06 or absf(sidewalk_bench.global_position.x) + 0.20 > sidewalk_outer_edge:
 		push_error("RUNNER_SMOKE_FAILED: left sidewalk bench is not flush to the building and within the pavement")
 		quit(1)
 		return
@@ -688,8 +709,8 @@ func _run_runner_smoke() -> void:
 		quit(1)
 		return
 
-	# Front and side elevation windows keep their full material/detail count while
-	# using one MultiMesh draw each and retaining the original shadow casting.
+	# Front elevation window details remain batched; long side elevations are now
+	# modeled as Blender GLB geometry with individual frames and glazing.
 	var facade_frame_batch := (chunks[0] as Node3D).find_child("FacadeWindowFrameBatch", true, false) as MultiMeshInstance3D
 	var facade_glass_batch := (chunks[0] as Node3D).find_child("FacadeWindowGlassBatch", true, false) as MultiMeshInstance3D
 	var facade_trim_batch := (chunks[0] as Node3D).find_child("FacadeWindowTrimBatch", true, false) as MultiMeshInstance3D
@@ -697,7 +718,7 @@ func _run_runner_smoke() -> void:
 		push_error("RUNNER_SMOKE_FAILED: facade window details are not batched by material")
 		quit(1)
 		return
-	if facade_frame_batch.multimesh.instance_count < 16 or facade_glass_batch.multimesh.instance_count < 16 or facade_trim_batch.multimesh.instance_count < 25:
+	if facade_frame_batch.multimesh.instance_count < 12 or facade_glass_batch.multimesh.instance_count < 9 or facade_trim_batch.multimesh.instance_count < 27:
 		push_error("RUNNER_SMOKE_FAILED: batched facade lost window frames, glass panes or trim pieces")
 		quit(1)
 		return
@@ -770,11 +791,23 @@ func _run_runner_smoke() -> void:
 
 	var shadow_probe_parent := Node3D.new()
 	world.add_child(shadow_probe_parent)
-	for probe_kind in ["bin", "cone", "debris", "bench", "rail", "ramp", "barrier", "pedestrian", "rolling_stroller"]:
+	for probe_kind in ["bin", "cone", "debris", "bench", "rail", "ramp", "barrier", "jump", "pedestrian", "rolling_stroller"]:
 		var probe_holder := Node3D.new()
 		shadow_probe_parent.add_child(probe_holder)
 		world.call("_add_obstacle", probe_holder, 1, -2.0, probe_kind)
 		var probe_root := probe_holder.get_child(0) as Node3D
+		if probe_kind == "barrier" and probe_root.find_child("BlenderRoadBarrier", true, false) == null:
+			push_error("RUNNER_SMOKE_FAILED: road barrier is not using the Blender model")
+			quit(1)
+			return
+		if probe_kind == "cone" and probe_root.find_child("BlenderTrafficCone", true, false) == null:
+			push_error("RUNNER_SMOKE_FAILED: traffic cone is not using the Blender model")
+			quit(1)
+			return
+		if probe_kind == "jump" and probe_root.find_child("BlenderJumpBox", true, false) == null:
+			push_error("RUNNER_SMOKE_FAILED: jump box is not using the textured skatepark GLB")
+			quit(1)
+			return
 		if probe_kind == "rolling_stroller":
 			var stroller_area := probe_root.get_node_or_null("FallPivot/StrollerContactArea") as Area3D
 			if stroller_area == null or stroller_area.get_node_or_null("CollisionShape3D") == null or stroller_area.collision_mask != 2:
@@ -1682,19 +1715,21 @@ func _run_runner_smoke() -> void:
 		if is_instance_valid(old_obstacle) and old_obstacle != ramp_test_node:
 			old_obstacle.set_meta("resolved", true)
 	instance.call("_check_obstacles")
-	var ramp_wedge := ramp_test_node.get_node_or_null("GroundedRampWedge") as MeshInstance3D
+	var ramp_wedge := ramp_test_node.find_child("GroundedRampWedge", true, false) as MeshInstance3D
 	if ramp_wedge == null or ramp_wedge.mesh == null or not bool(ramp_test_node.get_meta("ramp_grounded", false)) or absf(ramp_test_node.position.y) > 0.01 or float(ramp_test_node.get_meta("approach_trigger_range", 0.0)) < 3.0:
 		push_error("RUNNER_SMOKE_FAILED: ramp wedge is missing its road-flush grounded base or early trigger")
 		quit(1)
 		return
-	var ramp_bounds := ramp_wedge.mesh.get_aabb()
-	var ramp_body := ramp_test_node.get_node_or_null("RampWedgeBody") as MeshInstance3D
-	var body_bounds := ramp_body.mesh.get_aabb() if ramp_body != null and ramp_body.mesh != null else AABB()
+	var ramp_root_inverse := ramp_test_node.global_transform.affine_inverse()
+	var ramp_bounds := (ramp_root_inverse * ramp_wedge.global_transform) * ramp_wedge.get_aabb()
+	var ramp_body := ramp_test_node.find_child("RampWedgeBody", true, false) as MeshInstance3D
+	var body_bounds := (ramp_root_inverse * ramp_body.global_transform) * ramp_body.get_aabb() if ramp_body != null and ramp_body.mesh != null else AABB()
 	var ramp_rise := float(ramp_test_node.get_meta("ramp_rise", 0.0))
 	var ramp_deck_material := ramp_wedge.mesh.surface_get_material(0) as StandardMaterial3D
 	var ramp_deck_arrays := ramp_wedge.mesh.surface_get_arrays(0)
 	var ramp_deck_uvs: PackedVector2Array = ramp_deck_arrays[Mesh.ARRAY_TEX_UV] if not ramp_deck_arrays.is_empty() else PackedVector2Array()
-	if ramp_body == null or absf(body_bounds.position.y + 0.12) > 0.02 or absf(body_bounds.end.y - ramp_rise) > 0.02 or absf(ramp_bounds.position.y) > 0.02 or absf(ramp_bounds.end.y - ramp_rise) > 0.02 or ramp_deck_material == null or ramp_deck_material.albedo_texture == null or ramp_deck_uvs.size() < 6:
+	var ramp_deck_indices: PackedInt32Array = ramp_deck_arrays[Mesh.ARRAY_INDEX] if not ramp_deck_arrays.is_empty() else PackedInt32Array()
+	if ramp_body == null or absf(body_bounds.position.y + 0.12) > 0.02 or absf(body_bounds.end.y - ramp_rise) > 0.02 or absf(ramp_bounds.position.y) > 0.02 or absf(ramp_bounds.end.y - ramp_rise) > 0.02 or ramp_deck_material == null or ramp_deck_material.albedo_texture == null or ramp_deck_uvs.size() < 4 or ramp_deck_indices.size() < 6:
 		push_error("RUNNER_SMOKE_FAILED: ramp's textured ride deck or solid wedge body does not match its grounded profile")
 		quit(1)
 		return
