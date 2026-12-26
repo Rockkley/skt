@@ -1500,8 +1500,21 @@ func _build_city_edge_side(parent: Node3D, side: float) -> void:
 	var width: float = rng.randf_range(4.20, 4.24)
 	var height: float = rng.randf_range(5.2, 9.2)
 	var building_material: StandardMaterial3D = facade_materials[theme]
-	var building_wall := _box(parent, Vector3(width, height, 30.0), Vector3(x, height * 0.5 - 0.12, -18.0), building_material)
-	building_wall.name = "BuildingFacade_Left" if side < 0.0 else "BuildingFacade_Right"
+	var building_scene := load("res://assets/blender/building-shell.glb") as PackedScene
+	var building_shell := building_scene.instantiate() as Node3D if building_scene != null else null
+	var building_wall: MeshInstance3D
+	if building_shell != null:
+		building_shell.name = "BlenderBuildingShell"
+		building_shell.position = Vector3(x, height * 0.5 - 0.12, -18.0)
+		building_shell.scale.y = height / 7.2
+		parent.add_child(building_shell)
+		building_wall = building_shell.find_child("BuildingShell_MasonryCore", true, false) as MeshInstance3D
+		if building_wall != null:
+			building_wall.name = "BuildingFacade_Left" if side < 0.0 else "BuildingFacade_Right"
+			building_wall.material_override = building_material
+	else:
+		building_wall = _box(parent, Vector3(width, height, 30.0), Vector3(x, height * 0.5 - 0.12, -18.0), building_material)
+		building_wall.name = "BuildingFacade_Left" if side < 0.0 else "BuildingFacade_Right"
 	_build_building_roof_volume(parent, x, width, height, side, theme)
 	# Street-facing facade: shopfront glazing, window reveals, lintels and sills.
 	# Accumulate the repeated boxes by material, then submit only three draw batches.
