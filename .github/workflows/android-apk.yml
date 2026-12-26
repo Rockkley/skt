@@ -219,6 +219,9 @@ jobs:
           name: neon-push-blender-art
           path: |
             skate_game/assets/blender/
+            skate_game/art/blender/
+            skate_game/assets/kenney_mini_skate/License.txt
+            skate_game/assets/kenney_mini_skate/Models/GLB format/
             artifacts/
           if-no-files-found: error
           retention-days: 30
