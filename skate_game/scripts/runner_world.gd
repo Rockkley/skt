@@ -1669,7 +1669,7 @@ func _build_open_trash_bin(
 				# wrapper into the already-positioned game bin while preserving the
 				# imported parts' world transforms and nested lid/litter assemblies.
 				for art_child in imported_root.get_children():
-					var preserved_transform := art_child.global_transform
+					var preserved_transform: Transform3D = art_child.global_transform
 					imported_root.remove_child(art_child)
 					if art_child.name == "BinLid_00":
 						art_child.name = "BinLid_%02d" % bin_index
