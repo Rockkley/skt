@@ -59,7 +59,7 @@ func _run() -> void:
 		if asset_name == "street-cabinet.glb" and (combined.size.x < 0.70 or combined.size.y < 0.65 or combined.size.z < 0.65):
 			_fail("Street cabinet dimensions are invalid: " + str(combined.size))
 			return
- 		if asset_name == "building-shell.glb" and (combined.size.x < 4.0 or combined.size.x > 4.6 or combined.size.y < 7.0 or combined.size.y > 7.5 or combined.size.z < 29.5):
+		if asset_name == "building-shell.glb" and (combined.size.x < 4.0 or combined.size.x > 4.6 or combined.size.y < 7.0 or combined.size.y > 7.5 or combined.size.z < 29.5):
 			_fail("Blender building shell dimensions or axis orientation are invalid: " + str(combined.size))
 			return
 		if asset_name == "street-trash-bin.glb":
