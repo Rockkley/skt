@@ -1155,7 +1155,10 @@ func _apply_blender_pbr_materials(root: Node) -> void:
 			var source_material := mesh_instance.get_active_material(surface_index) as StandardMaterial3D
 			if source_material == null:
 				continue
-			var cache_key := source_material.get_instance_id()
+			var surface_arrays: Array = mesh_instance.mesh.surface_get_arrays(surface_index)
+			var uv_values: Variant = surface_arrays[Mesh.ARRAY_TEX_UV] if surface_arrays.size() > Mesh.ARRAY_TEX_UV else null
+			var has_uv := uv_values is PackedVector2Array and not (uv_values as PackedVector2Array).is_empty()
+			var cache_key := source_material.get_instance_id() * 2 + (0 if has_uv else 1)
 			var pbr_material := imported_pbr_material_cache.get(cache_key) as StandardMaterial3D
 			if pbr_material == null:
 				pbr_material = source_material.duplicate() as StandardMaterial3D
@@ -1165,6 +1168,9 @@ func _apply_blender_pbr_materials(root: Node) -> void:
 				var normal_strength := 0.42 if pbr_material.metallic > 0.35 else 0.32
 				_apply_pbr_maps(pbr_material, detail_source, pbr_material.roughness, 0.0, normal_strength, false)
 				pbr_material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+				if not has_uv:
+					pbr_material.uv1_triplanar = true
+					pbr_material.uv1_scale = Vector3(1.6, 1.6, 1.6)
 				imported_pbr_material_cache[cache_key] = pbr_material
 			mesh_instance.set_surface_override_material(surface_index, pbr_material)
 
