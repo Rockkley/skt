@@ -1040,13 +1040,18 @@ func _mat(color: Color, roughness: float = 0.8, metallic_value: float = 0.0, emi
 		# Share generated tangent-space maps by roughness bucket. This gives
 		# every procedural obstacle material real per-pixel normal and
 		# roughness response without allocating a new 256px map per prop.
-		var pbr_key := roundi(roughness * 20.0)
+		var pbr_key := roundi(roughness * 20.0) * 101 + roundi(metallic_value * 100.0)
 		if shared_pbr_maps.has(pbr_key):
 			var maps: Dictionary = shared_pbr_maps[pbr_key]
 			material.normal_enabled = true
 			material.normal_texture = maps["normal"]
 			material.normal_scale = float(maps["normal_scale"])
 			material.roughness_texture = maps["roughness"]
+			material.ao_enabled = true
+			material.ao_texture = maps["ao"]
+			material.ao_light_affect = 0.32
+			if metallic_value > 0.02:
+				material.metallic_texture = maps["metallic"]
 			material.heightmap_texture = maps["height"]
 			material.heightmap_enabled = false
 		else:
@@ -1055,6 +1060,8 @@ func _mat(color: Color, roughness: float = 0.8, metallic_value: float = 0.0, emi
 				"normal": material.normal_texture,
 				"normal_scale": material.normal_scale,
 				"roughness": material.roughness_texture,
+				"ao": material.ao_texture,
+				"metallic": material.metallic_texture,
 				"height": material.heightmap_texture
 			}
 	if energy > 0.0:
