@@ -603,7 +603,12 @@ def render_contact_sheet(output_root: Path):
     fill.data.energy = 1500
     fill.data.size = 10.0
 
-    scene.render.engine = "BLENDER_EEVEE"
+    # Use CPU Cycles for deterministic headless rendering. EEVEE requires
+    # an EGL/OpenGL context, which GitHub-hosted headless runners do not expose.
+    scene.render.engine = "CYCLES"
+    scene.cycles.device = "CPU"
+    scene.cycles.samples = 16
+    scene.cycles.use_denoising = True
     scene.render.resolution_x = 1800
     scene.render.resolution_y = 1500
     scene.render.resolution_percentage = 100
