@@ -505,6 +505,32 @@ def build_open_trash_bin_asset(output_root: Path):
     bpy.ops.wm.save_as_mainfile(filepath=str(source_dir / "street_trash_bin.blend"))
     print("BLENDER_TRASH_BIN_OK", "parts=", len(parts))
 
+def build_building_shell_asset(output_root: Path):
+    masonry = make_material("Urban facade warm mineral render", (0.34, 0.31, 0.27), 0.88, 0.0)
+    stone = make_material("Facade cut stone trim", (0.56, 0.51, 0.43), 0.72, 0.0)
+    dark = make_material("Facade recessed shadow joints", (0.105, 0.12, 0.13), 0.92, 0.0)
+    metal = make_material("Facade balcony and roof metal", (0.12, 0.16, 0.18), 0.42, 0.72)
+    parts = []
+    # Main building volume: 4.24 m deep, 30 m long, 7.2 m high.
+    parts.append(add_beveled_box("BuildingShell_MasonryCore", (0.0, 0.0, 3.60), (4.24, 30.0, 7.20), masonry, 0.035))
+    # Deep plinth and four continuous horizontal string courses.
+    parts.append(add_beveled_box("BuildingShell_StonePlinth", (2.115, 0.0, 0.34), (0.13, 30.08, 0.42), stone, 0.035))
+    for z in (2.42, 4.78, 7.02):
+        parts.append(add_beveled_box("BuildingShell_StringCourse", (2.13, 0.0, z), (0.16, 30.10, 0.13), stone, 0.025))
+    # Vertical facade piers frame the window bays without covering their openings.
+    for y in (-29.0, -22.0, -15.0, -8.0, -1.0):
+        parts.append(add_beveled_box("BuildingShell_Pilaster", (2.115, y, 3.60), (0.16, 0.18, 7.05), stone, 0.025))
+        parts.append(add_beveled_box("BuildingShell_PilasterBase", (2.18, y, 0.48), (0.20, 0.32, 0.30), stone, 0.025))
+        parts.append(add_beveled_box("BuildingShell_PilasterCap", (2.18, y, 6.78), (0.20, 0.32, 0.30), stone, 0.025))
+    # Recessed dark service bays and metal louvres on the end return.
+    for y in (-29.6, -0.4):
+        parts.append(add_beveled_box("BuildingShell_EndReturnTrim", (0.0, y, 3.58), (4.28, 0.16, 7.16), stone, 0.025))
+    # Roof parapet, coping and subtle service-side metal coping.
+    parts.append(add_beveled_box("BuildingShell_RoofParapet", (2.12, 0.0, 7.17), (0.20, 30.0, 0.22), masonry, 0.025))
+    parts.append(add_beveled_box("BuildingShell_RoofCoping", (2.17, 0.0, 7.30), (0.28, 30.12, 0.08), metal, 0.018))
+    export_collection_as_glb(parts, output_root / "building-shell.glb")
+    print("BLENDER_BUILDING_SHELL_OK meshes=", len(parts))
+
 def save_blender_source(output_root: Path):
     source_path = output_root.parents[2] / "artifacts" / "bench_models.blend"
     source_path.parent.mkdir(parents=True, exist_ok=True)
@@ -516,8 +542,8 @@ def render_contact_sheet(output_root: Path):
     from mathutils import Matrix, Vector
     clear_scene()
     asset_paths = sorted(output_root.glob("*.glb"))
-    if len(asset_paths) != 22:
-        raise RuntimeError(f"Expected 22 processed GLBs, found {len(asset_paths)}")
+    if len(asset_paths) != 23:
+        raise RuntimeError(f"Expected 23 processed GLBs, found {len(asset_paths)}")
 
     scene = bpy.context.scene
     columns = 5
@@ -647,9 +673,10 @@ def main():
     build_street_lamp_asset(output_root)
     build_street_cabinet_asset(output_root)
     build_open_trash_bin_asset(output_root)
+    build_building_shell_asset(output_root)
     save_blender_source(output_root)
     render_contact_sheet(output_root)
-    print(f"BLENDER_BATCH_OK assets={len(names) + 8} version={bpy.app.version_string}")
+    print(f"BLENDER_BATCH_OK assets={len(names) + 9} version={bpy.app.version_string}")
 
 if __name__ == "__main__":
     main()
