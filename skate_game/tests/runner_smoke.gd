@@ -390,7 +390,8 @@ func _run_runner_smoke() -> void:
 		return
 	var authored_building := first_chunk_content.find_child("BlenderBuildingShell", true, false) as Node3D if first_chunk_content != null else null
 	var authored_building_facade := authored_building.find_child("BuildingFacade_Left", true, false) as MeshInstance3D if authored_building != null else null
-	if authored_building == null or authored_building_facade == null or authored_building_facade.mesh == null or authored_building.scale.y < 0.70:
+	var authored_building_mesh_count := authored_building.find_children("*", "MeshInstance3D", true, false).size() if authored_building != null else 0
+	if authored_building == null or authored_building_facade == null or authored_building_facade.mesh == null or authored_building_mesh_count < 80 or authored_building.scale.y < 0.70:
 		push_error("RUNNER_SMOKE_FAILED: city building is not using the Blender-authored facade shell")
 		quit(1)
 		return
