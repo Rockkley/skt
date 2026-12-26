@@ -1536,13 +1536,7 @@ func _build_city_edge_side(parent: Node3D, side: float) -> void:
 	var inner_face_x: float = x - side * (width * 0.5 + 0.035)
 	parent.set_meta("building_inner_left_x" if side < 0.0 else "building_inner_right_x", inner_face_x)
 	var shop_door_z := -9.0 if side < 0.0 else -29.0
-	for side_window in range(4):
-		var window_z := -5.0 - float(side_window) * 7.0
-		for floor_index in range(2):
-			var window_y := 1.45 + float(floor_index) * 2.3
-			window_frame_transforms.append(_make_box_transform(Vector3(0.055, 0.82, 0.94), Vector3(inner_face_x, window_y, window_z)))
-			window_glass_transforms.append(_make_box_transform(Vector3(0.035, 0.68, 0.78), Vector3(inner_face_x - side * 0.035, window_y, window_z)))
-			window_trim_transforms.append(_make_box_transform(Vector3(0.07, 0.07, 1.02), Vector3(inner_face_x - side * 0.05, window_y - 0.44, window_z)))
+	# Long street-facing windows are part of the Blender building-shell GLB.
 	var facade_detail_bounds := AABB(
 		Vector3(x - width * 1.1, -0.4, -33.0),
 		Vector3(width * 2.2, height + 1.0, 34.0)
