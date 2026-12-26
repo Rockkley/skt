@@ -658,15 +658,15 @@ func _run_runner_smoke() -> void:
 		push_error("RUNNER_SMOKE_FAILED: left facade, sidewalk or bench geometry is missing")
 		quit(1)
 		return
-	var facade_box := left_facade.mesh as BoxMesh
+	var facade_bounds := left_facade.get_aabb()
 	var sidewalk_box := left_sidewalk.mesh as BoxMesh
-	var sidewalk_outer_edge := absf(left_sidewalk.position.x) + sidewalk_box.size.x * 0.5
-	var facade_inner_edge := absf(left_facade.position.x) - facade_box.size.x * 0.5
+	var sidewalk_outer_edge := absf(left_sidewalk.global_position.x) + left_sidewalk.global_basis.get_scale().x * sidewalk_box.size.x * 0.5
+	var facade_inner_edge := absf(left_facade.global_position.x) - left_facade.global_basis.get_scale().x * facade_bounds.size.x * 0.5
 	if facade_inner_edge < sidewalk_outer_edge - 0.04:
 		push_error("RUNNER_SMOKE_FAILED: left building wall overlaps the sidewalk surface")
 		quit(1)
 		return
-	if absf((facade_inner_edge - absf(sidewalk_bench.position.x)) - 0.33) > 0.06 or absf(sidewalk_bench.position.x) + 0.20 > sidewalk_outer_edge:
+	if absf((facade_inner_edge - absf(sidewalk_bench.global_position.x)) - 0.33) > 0.06 or absf(sidewalk_bench.global_position.x) + 0.20 > sidewalk_outer_edge:
 		push_error("RUNNER_SMOKE_FAILED: left sidewalk bench is not flush to the building and within the pavement")
 		quit(1)
 		return
