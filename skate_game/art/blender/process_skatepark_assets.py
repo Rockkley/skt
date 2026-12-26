@@ -518,12 +518,12 @@ def build_building_shell_asset(output_root: Path):
     for z in (2.42, 4.78, 7.02):
         parts.append(add_beveled_box("BuildingShell_StringCourse", (2.13, 0.0, z), (0.16, 30.10, 0.13), stone, 0.025))
     # Vertical facade piers frame the window bays without covering their openings.
-    for y in (-29.0, -22.0, -15.0, -8.0, -1.0):
+    for y in (-14.0, -7.0, 0.0, 7.0, 14.0):
         parts.append(add_beveled_box("BuildingShell_Pilaster", (2.115, y, 3.60), (0.16, 0.18, 7.05), stone, 0.025))
         parts.append(add_beveled_box("BuildingShell_PilasterBase", (2.18, y, 0.48), (0.20, 0.32, 0.30), stone, 0.025))
         parts.append(add_beveled_box("BuildingShell_PilasterCap", (2.18, y, 6.78), (0.20, 0.32, 0.30), stone, 0.025))
     # Recessed dark service bays and metal louvres on the end return.
-    for y in (-29.6, -0.4):
+    for y in (-14.6, 14.6):
         parts.append(add_beveled_box("BuildingShell_EndReturnTrim", (0.0, y, 3.58), (4.28, 0.16, 7.16), stone, 0.025))
     # Roof parapet, coping and subtle service-side metal coping.
     parts.append(add_beveled_box("BuildingShell_RoofParapet", (2.12, 0.0, 7.17), (0.20, 30.0, 0.22), masonry, 0.025))
