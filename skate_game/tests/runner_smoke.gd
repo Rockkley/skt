@@ -417,7 +417,9 @@ func _run_runner_smoke() -> void:
 		var lid_node := bin_root.get_node_or_null("BinLid_%02d" % bin_index) as Node3D if bin_root != null else null
 		var lid_disk := lid_node.get_node_or_null("LidDisk") as MeshInstance3D if lid_node != null else null
 		var trash_node := bin_root.get_node_or_null("BinTrash_%02d" % bin_index) as Node3D if bin_root != null else null
-		if bin_root == null or not bool(bin_root.get_meta("blender_art_model", false)) or shell_mesh == null or shell_mesh.get_surface_count() == 0 or shell_bounds.size.z < 0.50 or rim_node == null or lid_disk == null or lid_disk.mesh == null or lid_node.position.length() < 0.30 or trash_node == null or trash_node.find_children("*", "MeshInstance3D", true, false).size() < 7:
+		var shell_long_axis := maxf(shell_bounds.size.x, maxf(shell_bounds.size.y, shell_bounds.size.z))
+		var shell_diameter := minf(shell_bounds.size.x, minf(shell_bounds.size.y, shell_bounds.size.z))
+		if bin_root == null or not bool(bin_root.get_meta("blender_art_model", false)) or shell_mesh == null or shell_mesh.get_surface_count() == 0 or shell_long_axis < 0.55 or shell_diameter < 0.40 or rim_node == null or lid_disk == null or lid_disk.mesh == null or lid_node.position.length() < 0.30 or trash_node == null or trash_node.find_children("*", "MeshInstance3D", true, false).size() < 7:
 			push_error("RUNNER_SMOKE_FAILED: Blender trash bin %d is missing its open shell, rolled rim, detached lid or modeled rubbish" % bin_index)
 			quit(1)
 			return
