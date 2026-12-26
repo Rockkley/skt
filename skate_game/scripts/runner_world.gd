@@ -1664,13 +1664,19 @@ func _build_open_trash_bin(
 		if blender_bin != null:
 			blender_bin.name = "BlenderOpenTrashBin"
 			bin.add_child(blender_bin)
-			for art_child in blender_bin.get_children():
-				blender_bin.remove_child(art_child)
-				if art_child.name == "BinLid_00":
-					art_child.name = "BinLid_%02d" % bin_index
-				elif art_child.name == "BinTrash_00":
-					art_child.name = "BinTrash_%02d" % bin_index
-				bin.add_child(art_child)
+			for imported_root in blender_bin.get_children():
+				# The GLB scene has an Empty assembly wrapper. Flatten only that
+				# wrapper into the already-positioned game bin while preserving the
+				# imported parts' world transforms and nested lid/litter assemblies.
+				for art_child in imported_root.get_children():
+					var preserved_transform := art_child.global_transform
+					imported_root.remove_child(art_child)
+					if art_child.name == "BinLid_00":
+						art_child.name = "BinLid_%02d" % bin_index
+					elif art_child.name == "BinTrash_00":
+						art_child.name = "BinTrash_%02d" % bin_index
+					bin.add_child(art_child)
+					art_child.global_transform = preserved_transform
 			blender_bin.queue_free()
 			bin.set_meta("blender_art_model", true)
 			return bin
