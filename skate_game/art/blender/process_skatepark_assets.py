@@ -518,13 +518,28 @@ def build_building_shell_asset(output_root: Path):
     for z in (2.42, 4.78, 7.02):
         parts.append(add_beveled_box("BuildingShell_StringCourse", (2.13, 0.0, z), (0.16, 30.10, 0.13), stone, 0.025))
     # Vertical facade piers frame the window bays without covering their openings.
-    for y in (-14.0, -7.0, 0.0, 7.0, 14.0):
+    for y in (-14.5, -11.5, -4.5, 2.5, 9.5, 14.5):
         parts.append(add_beveled_box("BuildingShell_Pilaster", (2.115, y, 3.60), (0.16, 0.18, 7.05), stone, 0.025))
         parts.append(add_beveled_box("BuildingShell_PilasterBase", (2.18, y, 0.48), (0.20, 0.32, 0.30), stone, 0.025))
         parts.append(add_beveled_box("BuildingShell_PilasterCap", (2.18, y, 6.78), (0.20, 0.32, 0.30), stone, 0.025))
     # Recessed dark service bays and metal louvres on the end return.
     for y in (-14.6, 14.6):
         parts.append(add_beveled_box("BuildingShell_EndReturnTrim", (0.0, y, 3.58), (4.28, 0.16, 7.16), stone, 0.025))
+    # Eight genuinely modeled street-facing windows: inset glazing, four-sided
+    # frames, cross muntins, stone sills and projecting lintels.
+    glass = make_material("Urban window smoked blue glass", (0.055, 0.12, 0.15), 0.19, 0.22)
+    frame = make_material("Urban window dark anodized frame", (0.10, 0.14, 0.16), 0.38, 0.74)
+    for window_y in (13.0, 6.0, -1.0, -8.0):
+        for window_z in (1.45, 3.75):
+            parts.append(add_beveled_box("BuildingWindow_Glass", (2.165, window_y, window_z), (0.035, 0.72, 0.68), glass, 0.012))
+            for offset in (-0.43, 0.43):
+                parts.append(add_beveled_box("BuildingWindow_FrameVertical", (2.205, window_y + offset, window_z), (0.12, 0.09, 0.88), frame, 0.018))
+            for offset in (-0.395, 0.395):
+                parts.append(add_beveled_box("BuildingWindow_FrameHorizontal", (2.205, window_y, window_z + offset), (0.12, 0.92, 0.09), frame, 0.018))
+            parts.append(add_beveled_box("BuildingWindow_MuntinVertical", (2.215, window_y, window_z), (0.055, 0.045, 0.66), stone, 0.012))
+            parts.append(add_beveled_box("BuildingWindow_MuntinHorizontal", (2.215, window_y, window_z), (0.055, 0.72, 0.045), stone, 0.012))
+            parts.append(add_beveled_box("BuildingWindow_StoneSill", (2.205, window_y, window_z - 0.49), (0.19, 1.05, 0.075), stone, 0.018))
+            parts.append(add_beveled_box("BuildingWindow_StoneLintel", (2.195, window_y, window_z + 0.49), (0.15, 1.02, 0.075), stone, 0.018))
     # Roof parapet, coping and subtle service-side metal coping.
     parts.append(add_beveled_box("BuildingShell_RoofParapet", (2.12, 0.0, 7.17), (0.20, 30.0, 0.22), masonry, 0.025))
     parts.append(add_beveled_box("BuildingShell_RoofCoping", (2.17, 0.0, 7.30), (0.28, 30.12, 0.08), metal, 0.018))
