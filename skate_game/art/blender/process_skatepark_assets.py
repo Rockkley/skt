@@ -603,7 +603,7 @@ def render_contact_sheet(output_root: Path):
     fill.data.energy = 1500
     fill.data.size = 10.0
 
-    scene.render.engine = "BLENDER_EEVEE_NEXT"
+    scene.render.engine = "BLENDER_EEVEE"
     scene.render.resolution_x = 1800
     scene.render.resolution_y = 1500
     scene.render.resolution_percentage = 100
